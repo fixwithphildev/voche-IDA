@@ -116,7 +116,7 @@ export default function StaffLogin() {
         </div>
         <Note>
           {step === 'password' && <>First time here, or forgot your password? Ask the IT department or HR for a code.<br /></>}
-          Not staff? <Link to="/login" className="text-primary hover:underline">Sign in to VOCHE here</Link>.
+          Not staff? <Link to="/login" className="text-primary hover:underline">Go to the public login</Link>.
         </Note>
       </Card>
     </div>

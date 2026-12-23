@@ -94,7 +94,7 @@ export default function MobileMenu({ items, isAuthenticated }: MobileMenuProps) 
                 <Link to="/signup" onClick={close}>Join VOCHE</Link>
               </Button>
               <Button asChild variant="outline" className="w-full">
-                <Link to="/login" onClick={close}>Sign in</Link>
+                <Link to="/sign-in" onClick={close}>Sign in</Link>
               </Button>
             </div>
           )}

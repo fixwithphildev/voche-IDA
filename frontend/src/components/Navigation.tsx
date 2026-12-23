@@ -289,7 +289,7 @@ export default function Navigation() {
               asChild
               className="hidden sm:inline-flex font-black text-[11px] uppercase tracking-wider md:tracking-[0.2em] rounded-full h-11 px-3 md:px-8 hover:bg-muted/40 transition-all border-0 shadow-none cursor-pointer"
             >
-              <Link to="/login">Sign In</Link>
+              <Link to="/sign-in">Sign In</Link>
             </Button>
 
             <Button

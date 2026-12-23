@@ -169,6 +169,13 @@ export default function Login() {
               Sign up for free
             </Link>
           </div>
+
+          <div className="text-center text-sm">
+            <span className="text-muted-foreground">Do you work for VOCHE? </span>
+            <Link to="/staff/login" className="font-semibold text-primary-color hover:text-primary-color/80 transition-colors">
+              Staff login
+            </Link>
+          </div>
         </div>
       </div>
     </div>
