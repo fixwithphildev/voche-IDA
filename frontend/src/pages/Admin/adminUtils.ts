@@ -6,7 +6,7 @@ const TONES: Record<Tone, { light: string; dark: string }> = {
   red: { light: 'bg-red-50 text-red-700 border-red-200', dark: 'bg-red-500/15 text-red-300 border-red-500/30' },
   amber: { light: 'bg-amber-50 text-amber-800 border-amber-200', dark: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
   green: { light: 'bg-emerald-50 text-emerald-700 border-emerald-200', dark: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
-  blue: { light: 'bg-sky-50 text-sky-700 border-sky-200', dark: 'bg-sky-500/15 text-sky-300 border-sky-500/30' },
+  blue: { light: 'trust-blue border-primary/30', dark: 'trust-blue border-primary/30' },
   gray: { light: 'bg-zinc-100 text-zinc-700 border-zinc-200', dark: 'bg-zinc-500/15 text-zinc-300 border-zinc-500/30' },
 };
 

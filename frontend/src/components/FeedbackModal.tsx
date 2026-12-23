@@ -120,10 +120,10 @@ export default function FeedbackModal() {
       <button
         onClick={() => setOpen(true)}
         hidden={pathname.startsWith('/messages')}
-        className="fixed bottom-6 right-6 z-50 p-4 bg-gradient-to-br from-[hsl(var(--primary))] to-[hsl(var(--teal))] text-white rounded-full shadow-[0_8px_30px_rgba(0,0,0,0.25)] hover:scale-110 active:scale-95 transition-all duration-300 group cursor-pointer border-0"
+        className="fixed bottom-6 right-6 z-50 p-4 bg-primary text-primary-foreground hover:bg-primary-hover rounded-full shadow-lg transition-colors cursor-pointer border-0"
         title="Share Feedback"
       >
-        <MessageSquare size={24} className="group-hover:rotate-12 transition-transform duration-300 text-white" />
+        <MessageSquare size={24} aria-hidden="true" />
       </button>
 
       {/* Feedback Modal */}

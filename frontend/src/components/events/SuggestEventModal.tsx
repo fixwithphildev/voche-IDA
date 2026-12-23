@@ -245,7 +245,7 @@ export function SuggestEventModal({ children }: { children?: React.ReactNode }) 
                                         className={`pl-9 ${fieldClass}`}
                                     />
                                 </div>
-                                {linkError && <p className="text-xs text-red-500" role="alert">{linkError}</p>}
+                                {linkError && <p className="text-xs text-destructive" role="alert">{linkError}</p>}
                             </div>
                         ) : (
                             <div className="relative">

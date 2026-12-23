@@ -118,14 +118,13 @@ export default function EventDetail() {
       <PageHeader
         title={event.title}
         description={event.description}
-        variant="green"
         badgeText={`${event.type} • ${distanceText}`}
         action={
           <div className="flex gap-3">
             <Button
-              variant="secondary"
+              variant="hero"
               size="lg"
-              className="shadow-lg hover:scale-105 transition-transform font-bold gap-2 cursor-pointer"
+              className="font-semibold gap-2 cursor-pointer"
               onClick={handleAddToCalendar}
             >
               <CalendarPlus size={20} />
@@ -140,27 +139,27 @@ export default function EventDetail() {
         <div className="lg:col-span-2 space-y-8">
           <Card className="p-8 border-border/60 shadow-sm">
             <h2 className="text-xl font-bold mb-6 flex items-center gap-2">
-              <Building className="text-accent-color" />
+              <Building className="text-accent" />
               Event Details
             </h2>
 
             <div className="grid md:grid-cols-2 gap-6 mb-8">
               <div className="space-y-4">
-                <div className="flex items-start gap-4 p-4 rounded-xl bg-gradient-to-br from-orange-100/90 to-orange-200/40 dark:from-orange-950/40 dark:to-orange-900/20 border border-orange-200/80 dark:border-orange-900/30 transition-all hover:shadow-sm hover:from-orange-100 dark:hover:from-orange-950/50">
-                  <Calendar className="text-orange-700 dark:text-orange-400 mt-0.5 shrink-0" size={22} />
+                <div className="flex items-start gap-4 p-4 rounded-xl border border-border bg-muted/50">
+                  <Calendar className="text-coral-text mt-0.5 shrink-0" size={22} />
                   <div>
-                    <h4 className="font-semibold text-sm text-zinc-900 dark:text-zinc-100">Date</h4>
-                    <p className="text-zinc-800 dark:text-zinc-300 text-sm font-semibold mt-0.5">
+                    <h4 className="font-semibold text-sm text-foreground">Date</h4>
+                    <p className="text-foreground text-sm font-semibold mt-0.5">
                       {new Date(event.event_date).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-start gap-4 p-4 rounded-xl bg-gradient-to-br from-blue-100/90 to-blue-200/40 dark:from-blue-950/40 dark:to-blue-900/20 border border-blue-200/80 dark:border-blue-900/30 transition-all hover:shadow-sm hover:from-blue-100 dark:hover:from-blue-950/50">
-                  <Clock className="text-blue-700 dark:text-blue-400 mt-0.5 shrink-0" size={22} />
+                <div className="flex items-start gap-4 p-4 rounded-xl border border-border bg-muted/50">
+                  <Clock className="text-muted-foreground mt-0.5 shrink-0" size={22} />
                   <div>
-                    <h4 className="font-semibold text-sm text-zinc-900 dark:text-zinc-100">Time</h4>
-                    <p className="text-zinc-800 dark:text-zinc-300 text-sm font-semibold mt-0.5">
+                    <h4 className="font-semibold text-sm text-foreground">Time</h4>
+                    <p className="text-foreground text-sm font-semibold mt-0.5">
                       {event.event_time}
                     </p>
                   </div>
@@ -168,19 +167,19 @@ export default function EventDetail() {
               </div>
 
               <div className="space-y-4">
-                <div className="flex items-start gap-4 p-4 rounded-xl bg-gradient-to-br from-green-100/90 to-green-200/40 dark:from-green-950/40 dark:to-green-900/20 border border-green-200/80 dark:border-green-900/30 transition-all hover:shadow-sm hover:from-green-100 dark:hover:from-green-950/50">
-                  <MapPin className="text-green-700 dark:text-green-400 mt-0.5 shrink-0" size={22} />
+                <div className="flex items-start gap-4 p-4 rounded-xl border border-border bg-muted/50">
+                  <MapPin className="text-teal-color mt-0.5 shrink-0" size={22} />
                   <div>
-                    <h4 className="font-semibold text-sm text-zinc-900 dark:text-zinc-100">Location</h4>
-                    <p className="text-zinc-800 dark:text-zinc-300 text-sm font-semibold mt-0.5">{locationText}</p>
+                    <h4 className="font-semibold text-sm text-foreground">Location</h4>
+                    <p className="text-foreground text-sm font-semibold mt-0.5">{locationText}</p>
                   </div>
                 </div>
 
-                <div className="flex items-start gap-4 p-4 rounded-xl bg-gradient-to-br from-purple-100/90 to-purple-200/40 dark:from-purple-950/40 dark:to-purple-900/20 border border-purple-200/80 dark:border-purple-900/30 transition-all hover:shadow-sm hover:from-purple-100 dark:hover:from-purple-950/50">
-                  <Users className="text-purple-700 dark:text-purple-400 mt-0.5 shrink-0" size={22} />
+                <div className="flex items-start gap-4 p-4 rounded-xl border border-border bg-muted/50">
+                  <Users className="text-purple-color mt-0.5 shrink-0" size={22} />
                   <div>
-                    <h4 className="font-semibold text-sm text-zinc-900 dark:text-zinc-100">Organizer</h4>
-                    <p className="text-zinc-800 dark:text-zinc-300 text-sm font-semibold mt-0.5">
+                    <h4 className="font-semibold text-sm text-foreground">Organizer</h4>
+                    <p className="text-foreground text-sm font-semibold mt-0.5">
                       {event.organizer}
                     </p>
                   </div>
@@ -206,8 +205,8 @@ export default function EventDetail() {
             <h3 className="font-bold mb-4">Registration Status</h3>
 
             {isRegistered ? (
-              <div className="text-center p-5 bg-green-500/10 dark:bg-green-500/15 border border-green-500/20 rounded-xl mb-4 text-green-700 dark:text-green-400">
-                <CheckCircle2 className="mx-auto mb-2 text-green-600 dark:text-green-400 animate-bounce" size={28} />
+              <div className="text-center p-5 bg-success/5 border border-success/30 rounded-xl mb-4 text-success">
+                <CheckCircle2 className="mx-auto mb-2 text-success" size={28} />
                 <p className="text-sm font-bold">
                   You are registered
                 </p>
@@ -216,12 +215,12 @@ export default function EventDetail() {
                 </p>
               </div>
             ) : isEventPassed(event) ? (
-              <Button className="w-full mb-4 cursor-pointer text-white bg-zinc-400 dark:bg-zinc-700 hover:bg-zinc-400 dark:hover:bg-zinc-700 font-bold py-6 text-base rounded-xl" disabled>
+              <Button className="w-full mb-4 cursor-pointer bg-secondary text-secondary-foreground hover:bg-secondary font-bold py-6 text-base rounded-xl" disabled>
                 Event Passed
               </Button>
             ) : (
               <Button 
-                className="w-full mb-4 cursor-pointer bg-gradient-to-r from-primary to-teal-color hover:opacity-90 font-bold transition-all shadow-md py-6 text-base rounded-xl" 
+                className="w-full mb-4 cursor-pointer font-bold shadow-md py-6 text-base rounded-xl" 
                 onClick={handleRegister}
               >
                 Register Now

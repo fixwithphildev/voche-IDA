@@ -19,7 +19,7 @@ export function RequestTypeBadge({ type, className }: { type: RequestType; class
   const info = REQUEST_TYPES[type];
   const Icon = info.icon;
   return (
-    <span className={cn(PILL, 'bg-teal-500/10 text-teal-800 dark:text-teal-300', className)}>
+    <span className={cn(PILL, 'trust-teal', className)}>
       <Icon size={13} aria-hidden="true" />
       {info.offering ? 'Offering' : 'Seeking'}: {info.label}
     </span>

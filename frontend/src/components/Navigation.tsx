@@ -1,5 +1,6 @@
 import { NavLink, Link, useNavigate } from "react-router-dom";
-import idaLogo from "../assets/ida.webp";
+import MobileMenu, { type NavItem } from "./MobileMenu";
+import { VocheLogo } from "./ui/VocheLogo";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
 import {
@@ -16,7 +17,6 @@ import {
   User as UserIcon,
   BellRing,
   ChevronDown,
-  ShieldCheck,
   ShieldAlert,
   BellDot,
   ClipboardList,
@@ -42,14 +42,14 @@ import { Avatar, AvatarFallback, AvatarImage } from "../components/ui/avatar";
 import { accountLabel, isSecurity } from '../utils/userTypes';
 import { dashboardPathFor } from '../utils/dashboard';
 
-const navItems = [
+const navItems: NavItem[] = [
   { path: "/", label: "Home", icon: Home },
   { path: "/trials", label: "Trials", icon: FlaskConical },
   { path: "/requests", label: "Requests", icon: Handshake },
   { path: "/community", label: "Community", icon: Users },
   { path: "/resources", label: "Resources", icon: BookOpen },
   { path: "/events", label: "Events", icon: Calendar },
-  { path: "/assistant", label: "Voche", icon: MessageCircle }
+  { path: "/assistant", label: "Voche", menuLabel: "Voche Assistant", icon: MessageCircle }
 ];
 
 export default function Navigation() {
@@ -96,27 +96,11 @@ export default function Navigation() {
     }`;
 
   return (
-    <header className="flex-shrink-0 flex items-center justify-between px-10 py-3 bg-background/80 backdrop-blur-3xl sticky top-0 z-50 transition-all duration-500 border-0">
+    <header className="flex-shrink-0 flex items-center justify-between gap-2 px-4 md:px-10 py-3 bg-background/80 backdrop-blur-3xl sticky top-0 z-50 transition-all duration-500 border-0">
 
       {/* Logo */}
-      <Link to="/" className="flex items-center gap-4 active:scale-95 transition-transform group cursor-pointer">
-        <div className="relative">
-          <div className="absolute inset-0 bg-primary-color/30 rounded-2xl blur-xl group-hover:blur-3xl transition-all opacity-0 group-hover:opacity-100"></div>
-          <img
-            src={idaLogo}
-            alt="Voche Logo"
-            className="w-12 h-12 relative z-10 object-contain rounded-2xl shadow-2xl transition-all duration-500 border-0 group-hover:rotate-12"
-          />
-        </div>
-
-        <div className="hidden lg:block relative">
-          <div className="flex items-center gap-2">
-            <h1 className="font-black text-xl text-foreground tracking-tighter uppercase italic leading-none">
-              voche
-            </h1>
-            <ShieldCheck size={14} className="text-primary-color opacity-30 group-hover:opacity-100 transition-opacity" />
-          </div>
-        </div>
+      <Link to="/" className="shrink-0 cursor-pointer rounded-lg">
+        <VocheLogo className="w-[132px] md:w-36" />
       </Link>
 
       {/* Navigation Links */}
@@ -137,7 +121,7 @@ export default function Navigation() {
       </nav>
 
       {/* Right Side Actions */}
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-2 md:gap-4">
 
         <div className="hidden md:flex items-center bg-muted/20 p-2 rounded-full border-0 gap-2">
           <Button
@@ -162,7 +146,7 @@ export default function Navigation() {
             >
               <MessageSquare size={20} className="text-foreground/70" />
               {messageCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-primary-color text-white text-[10px] font-bold flex items-center justify-center shadow">
+                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-primary-color text-primary-foreground text-[10px] font-bold flex items-center justify-center shadow">
                   {messageCount > 99 ? '99+' : messageCount}
                 </span>
               )}
@@ -174,7 +158,7 @@ export default function Navigation() {
               variant="ghost"
               size="icon"
               className={`relative rounded-full w-12 h-12 transition-all duration-700 border-0 cursor-pointer active:scale-90
-                ${unreadCount > 0 ? "bg-primary-color text-white shadow-primary-color/40 hover:bg-primary-color/90 shadow-2xl" : "bg-background/40 hover:bg-background shadow-sm"}`}
+                ${unreadCount > 0 ? "bg-primary-color text-primary-foreground shadow-primary-color/40 hover:bg-primary-hover shadow-2xl" : "bg-background/40 hover:bg-background shadow-sm"}`}
               onClick={() => navigate('/notifications')}
             >
               {unreadCount > 0 
@@ -184,7 +168,7 @@ export default function Navigation() {
               {unreadCount > 0 && (
                 <span className="absolute -top-1 -right-1 flex h-6 w-6 items-center justify-center">
                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary-color opacity-75"></span>
-                   <div className="relative inline-flex rounded-full h-4 w-4 bg-white text-primary-color text-[9px] font-black items-center justify-center shadow-lg">
+                   <div className="relative inline-flex rounded-full h-4 w-4 bg-white text-brand-blue text-[9px] font-black items-center justify-center shadow-lg">
                       {unreadCount}
                    </div>
                 </span>
@@ -225,7 +209,7 @@ export default function Navigation() {
                   </Avatar>
                   <div className="flex flex-col space-y-0.5">
                     <p className="font-bold text-sm tracking-tight">{user.display_name}</p>
-                    <Badge variant="secondary" className="w-fit px-2 py-0 h-4 text-[8px] font-black uppercase tracking-wider bg-secondary-color/10 text-secondary-color border-0">
+                    <Badge variant="secondary" className="w-fit px-2 py-0 h-4 text-[8px] font-black uppercase tracking-wider bg-secondary text-secondary-foreground border-0">
                        {accountLabel(user)}
                     </Badge>
                   </div>
@@ -288,11 +272,11 @@ export default function Navigation() {
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-1 md:gap-4">
             <Button
               variant="ghost"
               asChild
-              className="font-black text-[11px] uppercase tracking-[0.2em] rounded-full h-11 px-8 hover:bg-muted/40 transition-all border-0 shadow-none cursor-pointer"
+              className="hidden sm:inline-flex font-black text-[11px] uppercase tracking-wider md:tracking-[0.2em] rounded-full h-11 px-3 md:px-8 hover:bg-muted/40 transition-all border-0 shadow-none cursor-pointer"
             >
               <Link to="/login">Sign In</Link>
             </Button>
@@ -300,12 +284,14 @@ export default function Navigation() {
             <Button
               variant="default"
               asChild
-              className="bg-primary-color text-primary-foreground font-black text-[11px] uppercase tracking-[0.2em] rounded-full h-11 px-10 shadow-2xl shadow-primary-color/20 hover:shadow-primary-color/50 hover:-translate-y-1 transition-all border-0 cursor-pointer active:scale-95"
+              className="bg-primary-color text-primary-foreground font-black text-[11px] uppercase tracking-wider md:tracking-[0.2em] rounded-full h-11 px-4 md:px-10 shadow-2xl shadow-primary-color/20 hover:shadow-primary-color/50 hover:-translate-y-1 transition-all border-0 cursor-pointer active:scale-95"
             >
               <Link to="/signup">Join voche</Link>
             </Button>
           </div>
         )}
+
+        <MobileMenu items={navItems} isAuthenticated={isAuthenticated} />
       </div>
     </header>
   );

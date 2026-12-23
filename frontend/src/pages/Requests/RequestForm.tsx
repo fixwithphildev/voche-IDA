@@ -230,7 +230,7 @@ export default function RequestForm() {
           selected ? 'border-primary-color bg-primary-color/5' : 'border-border hover:bg-muted/50',
         )}
       >
-        <Icon size={20} className="shrink-0 mt-0.5 text-teal-700 dark:text-teal-300" aria-hidden="true" />
+        <Icon size={20} className="shrink-0 mt-0.5 text-teal-color" aria-hidden="true" />
         <span>
           <span className="block font-semibold">{info.label}</span>
           <span className="block text-sm text-muted-foreground">{info.hint}</span>
@@ -262,7 +262,7 @@ export default function RequestForm() {
               aria-current={index === step ? 'step' : undefined}
               className={cn(
                 'rounded-full px-3 py-1 text-xs font-semibold border',
-                index === step ? 'bg-primary-color text-white border-primary-color'
+                index === step ? 'bg-primary-color text-primary-foreground border-primary-color'
                   : index < step ? 'border-primary-color text-primary-color cursor-pointer' : 'border-border text-muted-foreground',
               )}
             >

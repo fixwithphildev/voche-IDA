@@ -72,7 +72,7 @@ export function DangerZone() {
     return (
         <Card className="p-6 border-red-600/30 shadow-lg relative overflow-hidden mb-8">
             <div className="absolute top-0 right-0 left-0 h-1 bg-red-600/50"></div>
-            <div className="flex items-center gap-2 mb-4 text-red-600">
+            <div className="flex items-center gap-2 mb-4 text-destructive">
                 <AlertTriangle size={20} className="animate-pulse" />
                 <h3 className="text-lg font-bold tracking-tight">System Danger Zone</h3>
             </div>
@@ -80,10 +80,10 @@ export function DangerZone() {
             <div className="space-y-6">
                 <div className="flex flex-col md:flex-row items-start md:items-center justify-between p-5 bg-background rounded-xl border-2 border-red-600/20 shadow-inner gap-4">
                     <div>
-                        <div className="font-bold text-red-600 text-base">Delete My Account</div>
+                        <div className="font-bold text-destructive text-base">Delete My Account</div>
                         <div className="text-sm text-muted-foreground mt-1 max-w-xl">
                             {isScheduled ? (
-                                <span className="flex items-center gap-1.5 text-orange-500 font-semibold animate-pulse">
+                                <span className="flex items-center gap-1.5 text-warning font-semibold animate-pulse">
                                     <Calendar size={16} />
                                     Your account will be deleted on {new Date(user!.deletion_scheduled_at!).toLocaleDateString()}. You can cancel this until then.
                                 </span>
@@ -96,7 +96,7 @@ export function DangerZone() {
                     {isScheduled ? (
                         <Button 
                             variant="outline" 
-                            className="font-semibold border-amber-600/50 text-amber-600 bg-amber-600/10 hover:bg-amber-600/20 cursor-pointer"
+                            className="font-semibold border-warning/50 text-warning bg-warning/10 hover:bg-warning/20 cursor-pointer"
                             onClick={handleCancelDeletion}
                             disabled={isCancelling}
                         >
@@ -115,7 +115,7 @@ export function DangerZone() {
                             </DialogTrigger>
                             <DialogContent className="sm:max-w-[425px] border-red-600/30 bg-background/95 backdrop-blur-md">
                                 <DialogHeader>
-                                    <DialogTitle className="flex items-center gap-2 text-red-600 font-bold">
+                                    <DialogTitle className="flex items-center gap-2 text-destructive font-bold">
                                         <AlertTriangle size={18} />
                                         Confirm Account Deletion
                                     </DialogTitle>
@@ -125,7 +125,7 @@ export function DangerZone() {
                                 </DialogHeader>
                                 <div className="py-4 space-y-3">
                                     <Label htmlFor="confirmDelete" className="text-sm font-semibold">
-                                        To confirm, type <span className="font-black text-red-600 select-all">DELETE</span> below:
+                                        To confirm, type <span className="font-black text-destructive select-all">DELETE</span> below:
                                     </Label>
                                     <Input
                                         id="confirmDelete"

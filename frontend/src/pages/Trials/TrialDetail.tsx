@@ -155,24 +155,20 @@ export default function TrialDetail() {
       <PageHeader
         title={trial.title}
         description={trial.summary || ""} 
-        variant="green"
         badgeText={`${trial.disease_area} • ${trial.phase}`} 
         className="mb-8"
         action={
           <div className="flex flex-col sm:flex-row gap-3 min-w-[200px] justify-center sm:justify-end">
             {isVerifiedHcp && ["Recruiting", "Not yet recruiting"].includes(trial.status) && (
               <ReferPatientModal trialId={trial.trial_id ?? id!}>
-                <Button className="font-bold shadow-lg h-12 px-6 rounded-xl transition-all hover:scale-105 bg-white text-primary-color hover:bg-white/90 cursor-pointer">
+                <Button variant="hero" className="font-semibold h-12 px-6 cursor-pointer">
                   Refer a Patient
                 </Button>
               </ReferPatientModal>
             )}
             <Button
-              className={`font-bold shadow-lg h-12 px-6 rounded-xl transition-all hover:scale-105 ${
-                isConnected
-                  ? "text-success-color hover:text-success-color/90 text-success-foreground cursor-default"
-                  : "bg-white text-primary-color hover:bg-white/90 cursor-pointer"
-              }`}
+              variant="hero"
+              className="font-semibold h-12 px-6 cursor-pointer"
               onClick={handleConnect}
               disabled={isConnected || isConnecting}
             >
@@ -312,7 +308,6 @@ export default function TrialDetail() {
                 <EligibilityScreenerModal trialId={trial.trial_id ?? id!} rules={rules} onConnect={handleConnect}
                   onEnroll={trial.status === "Recruiting" && (!user || user.user_type === "patient") ? handleEnroll : undefined}>
                   <Button
-                    style={{ backgroundColor: "hsl(var(--primary))", color: "white" }}
                     size="lg"
                     className="shadow-md rounded-xl px-8 cursor-pointer"
                   >

@@ -1,5 +1,5 @@
 
-import { useTheme } from '../../contexts/ThemeContext';
+import { useTheme, VOCHE_COLORS } from '../../contexts/ThemeContext';
 import { Card } from '../ui/card';
 import { Label } from '../ui/label';
 import { Button } from '../ui/button';
@@ -10,20 +10,20 @@ import { toast } from 'sonner';
 
 const PRESETS = [
     {
-        name: "Forest Green",
-        colors: { primary: '142 70% 35%', secondary: '170 50% 30%', accent: '80 60% 45%' }
+        name: "VOCHE Blue",
+        colors: VOCHE_COLORS
     },
     {
-        name: "Classic Blue",
-        colors: { primary: '215 100% 35%', secondary: '175 80% 30%', accent: '25 100% 55%' }
+        name: "Forest Green",
+        colors: { primary: '142 70% 28%', secondary: '142 30% 92%', accent: '80 60% 45%' }
     },
     {
         name: "Sunset Orange",
-        colors: { primary: '25 90% 50%', secondary: '260 50% 40%', accent: '45 100% 50%' }
+        colors: { primary: '20 90% 38%', secondary: '25 45% 93%', accent: '45 100% 50%' }
     },
     {
         name: "Royal Purple",
-        colors: { primary: '265 80% 40%', secondary: '280 50% 30%', accent: '35 100% 50%' }
+        colors: { primary: '265 60% 42%', secondary: '265 35% 94%', accent: '35 100% 50%' }
     },
 ];
 
@@ -37,6 +37,7 @@ export function DesignSettings() {
     };
 
     const applyPreset = (presetColors: typeof PRESETS[0]['colors']) => {
+        if (presetColors === VOCHE_COLORS) return handleReset();
         Object.entries(presetColors).forEach(([key, value]) => {
             updateColor(key as any, value);
         });

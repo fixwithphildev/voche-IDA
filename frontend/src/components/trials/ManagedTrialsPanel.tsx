@@ -37,7 +37,7 @@ function TrialRow({ trial }: { trial: ManagedTrial }) {
             <h4 className="font-bold hover:text-primary-color transition-colors cursor-pointer" onClick={() => navigate(`/trials/${trial.trial_id}`)}>
               {trial.title}
             </h4>
-            <Badge variant="secondary" className="text-white">{trial.status}</Badge>
+            <Badge variant="secondary">{trial.status}</Badge>
           </div>
           <p className="text-xs text-muted-foreground">
             {[trial.phase, trial.disease_area].filter(Boolean).join(' · ')}

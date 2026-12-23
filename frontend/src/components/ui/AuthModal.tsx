@@ -72,7 +72,7 @@ export function AuthModal({ isOpen, onClose, message }: AuthModalProps) {
         <div className="space-y-3">
           <Button 
             onClick={handleLogin}
-            className="w-full cursor-pointer bg-primary-color text-white hover:bg-primary-color/90 transition-all font-bold h-12 rounded-xl shadow-lg flex items-center justify-center gap-2 hover:scale-[1.02] active:scale-[0.98]"
+            className="w-full cursor-pointer bg-primary-color text-primary-foreground hover:bg-primary-hover transition-all font-bold h-12 rounded-xl shadow-lg flex items-center justify-center gap-2 hover:scale-[1.02] active:scale-[0.98]"
           >
             <LogIn size={18} />
             Sign In / Log In

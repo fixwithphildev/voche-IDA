@@ -30,9 +30,9 @@ const TYPE_LABELS: Record<QuestionType, string> = {
 };
 
 const STATUS_STYLES: Record<SurveyStatus, string> = {
-  draft: 'bg-gray-100 text-gray-700',
-  active: 'bg-green-100 text-green-700',
-  closed: 'bg-red-100 text-red-700',
+  draft: 'trust-grey',
+  active: 'trust-teal',
+  closed: 'trust-coral',
 };
 
 interface DraftQuestion {
@@ -238,7 +238,6 @@ export default function SurveyBuilder() {
         title="Manage Surveys"
         description="Create surveys with branching questions, publish them, assign them to patients and follow the results."
         badgeText={`${surveys.length} ${surveys.length === 1 ? "Survey" : "Surveys"}`}
-        variant="green"
         action={!creating ? (
           <Button variant="hero" className="gap-2 font-semibold transition-transform hover:scale-105 cursor-pointer" onClick={() => setCreating(true)}>
             <Plus size={20} className="stroke-[3px]" /> New Survey

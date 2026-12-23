@@ -13,17 +13,11 @@ const SelectTrigger = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Trigger>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger>
 >(({ className, children, ...props }, ref) => {
-  const { theme } = useTheme();
-  const isDark = theme === "dark";
-
   return (
     <SelectPrimitive.Trigger
       ref={ref}
       className={cn(
-        "flex h-10 w-full items-center justify-between rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1 cursor-pointer",
-        !isDark 
-          ? "bg-white text-zinc-950 border-zinc-200" 
-          : "bg-zinc-900 text-white border-zinc-800",
+        "flex h-11 w-full items-center justify-between rounded-lg border border-input bg-card text-card-foreground px-3 py-2 text-sm focus:outline-none focus:ring-[3px] focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1 cursor-pointer",
         className
       )}
       {...props}

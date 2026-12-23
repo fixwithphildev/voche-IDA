@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { BrandArcs } from '../../components/ui/BrandArcs';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
@@ -7,7 +8,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { Checkbox } from '../../components/ui/checkbox';
 import { Eye, EyeOff, Loader2, KeyRound, Mail, ArrowRight } from 'lucide-react';
 import { GoogleSignInButton, isGoogleSignInEnabled } from '../../components/auth/GoogleSignInButton';
-import idaLogo from '../../assets/ida.webp';
+import { VocheLogo } from '../../components/ui/VocheLogo';
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -35,23 +36,16 @@ export default function Login() {
   return (
     <div className="min-h-screen flex animate-in fade-in duration-500">
       {/* Branding Section */}
-      <div className="hidden lg:flex lg:w-1/2 relative bg-[#0f172a] text-white flex-col justify-between p-12 overflow-hidden">
-        <div className="absolute inset-0 z-0">
-          <div className="absolute top-[-10%] right-[-10%] w-[500px] h-[500px] bg-primary-color/20 rounded-full blur-3xl rounded-full"></div>
-          <div className="absolute bottom-[-10%] left-[-10%] w-[500px] h-[500px] bg-secondary-color/20 rounded-full blur-3xl rounded-full"></div>
-          <div className="absolute top-[40%] left-[20%] w-[300px] h-[300px] bg-accent-color/20 rounded-full blur-3xl rounded-full"></div>
-        </div>
+      <div className="hidden lg:flex lg:w-1/2 relative bg-brand-ink text-white flex-col justify-between p-12 overflow-hidden">
+        <BrandArcs className="-right-52 -top-52 h-[34rem] w-[34rem] opacity-30" />
 
         <div className="z-10 relative">
-          <div className="flex items-center gap-3 mb-6">
-            <img src={idaLogo} alt="Voche Logo" className="w-10 h-10 object-contain rounded-xl shadow-lg shadow-primary/20" />
-            <span className="font-bold text-2xl tracking-tight">Voche Platform</span>
-          </div>
+          <VocheLogo onDark className="w-48 mb-6 -ml-2" />
         </div>
 
         <div className="z-10 relative max-w-lg mb-20 space-y-6">
           <h1 className="text-5xl font-bold leading-tight tracking-tight">
-            Advancing Health <span className="gradient-text-login">Equity</span> Together
+            Advancing Health <span className="text-brand-aqua">Equity</span> Together
           </h1>
           <p className="text-lg text-slate-300 leading-relaxed">
             Join a global community dedicated to making clinical trials and health resources accessible to everyone, everywhere.
@@ -70,9 +64,8 @@ export default function Login() {
       {/* Login Form Section */}
       <div className="flex-1 flex items-center justify-center p-8 bg-background relative">
         <div className="w-full max-w-md space-y-8">
-          <div className="lg:hidden absolute top-8 left-8 flex items-center gap-2">
-            <img src={idaLogo} alt="Voche Logo" className="w-8 h-8 object-contain rounded-lg" />
-            <span className="font-bold text-xl">voche</span>
+          <div className="lg:hidden absolute top-8 left-8">
+            <VocheLogo className="w-36 -ml-1.5" />
           </div>
 
           <div className="space-y-2 text-center lg:text-left">

@@ -55,7 +55,7 @@ export function ChatList({ chats, selectedId, myId, onSelect }: ChatListProps) {
                   )}
                 </span>
                 {chat.request && (
-                  <span className="block truncate text-xs text-teal-700 dark:text-teal-300">About: {chat.request.title}</span>
+                  <span className="block truncate text-xs text-teal-color">About: {chat.request.title}</span>
                 )}
                 <span className="flex items-center gap-2">
                   <span className={cn('truncate text-sm', chat.unread ? 'text-foreground' : 'text-muted-foreground',
@@ -63,7 +63,7 @@ export function ChatList({ chats, selectedId, myId, onSelect }: ChatListProps) {
                     {preview(chat)}
                   </span>
                   {chat.unread > 0 && (
-                    <span className="ml-auto shrink-0 min-w-[20px] h-5 px-1.5 rounded-full bg-primary-color text-white text-xs font-bold flex items-center justify-center"
+                    <span className="ml-auto shrink-0 min-w-[20px] h-5 px-1.5 rounded-full bg-primary-color text-primary-foreground text-xs font-bold flex items-center justify-center"
                           aria-label={`${chat.unread} unread`}>
                       {chat.unread}
                     </span>

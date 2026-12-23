@@ -95,7 +95,7 @@ export default function AdminDashboard() {
               onClick={() => setParams(t.id === 'moderation' ? {} : { tab: t.id }, { replace: true })}
               className={`flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium border transition-colors cursor-pointer ${
                 active
-                  ? 'bg-primary-color text-white border-primary-color shadow-sm'
+                  ? 'bg-primary-color text-primary-foreground border-primary-color shadow-sm'
                   : 'border-[hsl(var(--border))] text-muted-foreground hover:text-foreground hover:bg-muted/40'
               }`}
             >
@@ -104,7 +104,7 @@ export default function AdminDashboard() {
               {!!count && (
                 <span
                   className={`min-w-[22px] h-[22px] px-1.5 rounded-full text-xs font-bold flex items-center justify-center ${
-                    critical ? 'bg-red-600 text-white' : active ? 'bg-white/25 text-white' : 'bg-primary-color/15 text-primary-color'
+                    critical ? 'bg-red-600 text-white' : active ? 'bg-primary-foreground text-primary' : 'trust-blue'
                   }`}
                   title={critical ? `${critical} urgent` : undefined}
                 >

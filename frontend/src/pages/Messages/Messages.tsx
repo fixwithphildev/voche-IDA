@@ -80,7 +80,7 @@ export default function Messages() {
           >
             {label}
             {id === 'connections' && waiting > 0 && (
-              <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-primary-color text-white text-xs font-bold flex items-center justify-center"
+              <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-primary-color text-primary-foreground text-xs font-bold flex items-center justify-center"
                     aria-label={`${waiting} waiting`}>
                 {waiting}
               </span>

@@ -137,11 +137,11 @@ export default function Events() {
 
   const getEventTypeColor = (type: string) => {
     switch (type) {
-      case 'webinar': return 'bg-blue-100 text-blue-700';
-      case 'conference': return 'bg-purple-100 text-purple-700';
-      case 'training': return 'bg-green-100 text-green-700';
-      case 'roundtable': return 'bg-orange-100 text-orange-700';
-      default: return 'bg-gray-100 text-gray-700';
+      case 'webinar': return 'trust-blue';
+      case 'conference': return 'trust-purple';
+      case 'training': return 'trust-teal';
+      case 'roundtable': return 'trust-coral';
+      default: return 'trust-grey';
     }
   };
 
@@ -173,7 +173,6 @@ export default function Events() {
         title="Global Events & Training"
         description="Join webinars, conferences, and training sessions from leading experts worldwide."
         badgeText={`${filteredEvents.length} Upcoming Events`}
-        variant="green"
         action={
           isAuthenticated ? (
             <SuggestEventModal>
@@ -284,7 +283,7 @@ export default function Events() {
                 </div>
                 <div className="flex gap-2 pt-2">
                   <Button
-                    className={`flex-1 shadow-sm transition-all cursor-pointer ${event.is_registered ? 'bg-green-600 hover:bg-green-700 text-white' : ''}`}
+                    className={`flex-1 shadow-sm transition-all cursor-pointer ${event.is_registered ? 'bg-success hover:bg-success/90 text-success-foreground' : ''}`}
                     onClick={(e) => handleRegister(e, event)}
                     disabled={pendingEventId !== null || isEventPassed(event)}
                   >
@@ -382,7 +381,7 @@ export default function Events() {
               <div className="flex flex-col justify-center gap-2 min-w-[140px]">
                 <Button
                   size="sm"
-                  className={`w-full shadow-sm cursor-pointer ${event.is_registered ? 'bg-green-600 hover:bg-green-700 text-white' : ''}`}
+                  className={`w-full shadow-sm cursor-pointer ${event.is_registered ? 'bg-success hover:bg-success/90 text-success-foreground' : ''}`}
                   variant={event.is_registered ? 'default' : 'outline'}
                   onClick={(e) => handleRegister(e, event)}
                   disabled={pendingEventId !== null || isEventPassed(event)}

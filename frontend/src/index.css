@@ -3,27 +3,178 @@
 /* dark: follows the site's own theme switch (the .dark class), not the computer's setting */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+  VOCHE theme "Calm Town Square" (theme document of 9 December 2026).
+  Every colour of the site is set here:
+  - blue means "do something": buttons, links and focus rings, and nothing else
+  - purple, coral and teal are the arcs of the logo: icons, badges and decoration
+  - each text and background pair has at least 4.5:1 contrast in both modes (icons and field borders 3:1)
+*/
+@layer base {
+  :root {
+    --radius: 0.5rem;
+
+    --background: 216 45.5% 97.8%;          /* #F7F9FC */
+    --foreground: 232.7 34.7% 18.6%;        /* ink #1F2340 */
+    --card: 0 0% 100%;
+    --card-foreground: 232.7 34.7% 18.6%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 232.7 34.7% 18.6%;
+
+    --border: 218.6 22.6% 87.8%;            /* #D9DEE7 */
+    --input: 228 14% 58%;                   /* #858BA3, field borders */
+    --ring: 204.7 100% 48%;                 /* #0090F5, logo blue a touch darker so it shows on the page */
+
+    --primary: 210 100% 40%;                /* blue-600 #0066CC */
+    --primary-hover: 210.2 100% 31.2%;      /* blue-700 #004F9F */
+    --primary-foreground: 0 0% 100%;
+    --primary-muted: 208.8 100% 95.1%;      /* blue-50 #E6F3FF */
+
+    --secondary: 220 29% 93.9%;             /* neutral grey */
+    --secondary-foreground: 232.7 34.7% 18.6%;
+    --muted: 217.5 30.8% 94.9%;
+    --muted-foreground: 242.3 13.4% 38%;    /* slate #55546E */
+
+    --accent: 11.1 82.7% 61.6%;             /* coral-500 #EE6A4C: icons and decoration, not text */
+    --accent-foreground: 232.7 34.7% 18.6%;
+    --coral-text: 17.5 88.3% 40.4%;         /* coral-700 #C2410C */
+    --teal: 176.2 83.5% 26.1%;              /* teal-700 #0B7A73 */
+    --teal-foreground: 0 0% 100%;
+    --purple: 262.4 56.7% 45.3%;            /* purple-600 #6332B5 */
+    --purple-foreground: 0 0% 100%;
+
+    --success: 142.4 71.8% 29.2%;           /* #15803D */
+    --success-foreground: 0 0% 100%;
+    --warning: 26 90.5% 37.1%;              /* #B45309 */
+    --warning-foreground: 0 0% 100%;
+    --destructive: 0 73.7% 41.8%;           /* #B91C1C */
+    --destructive-foreground: 0 0% 100%;
+  }
+
+  .dark {
+    --background: 225.7 41.2% 10%;          /* #0F1424 */
+    --foreground: 224 48.4% 93.9%;          /* #E8ECF7 */
+    --card: 227.1 37.8% 14.5%;              /* #171D33 */
+    --card-foreground: 224 48.4% 93.9%;
+    --popover: 227.1 37.8% 14.5%;
+    --popover-foreground: 224 48.4% 93.9%;
+
+    --border: 225.8 31.1% 23.9%;            /* #2A3350 */
+    --input: 228.7 21.8% 52.4%;
+    --ring: 206.1 100% 68%;
+
+    --primary: 206.1 100% 68%;              /* #5CB8FF, with dark text on it */
+    --primary-hover: 207.1 100% 77.5%;
+    --primary-foreground: 225.7 41.2% 10%;
+    --primary-muted: 212.5 65.6% 18.2%;
+
+    --secondary: 226.7 32.7% 21.6%;
+    --secondary-foreground: 224 48.4% 93.9%;
+    --muted: 227.6 36.2% 18.4%;
+    --muted-foreground: 228.3 25.7% 72.5%;  /* #A7AECB */
+
+    --accent: 11.3 100% 76.1%;
+    --accent-foreground: 225.7 41.2% 10%;
+    --coral-text: 11.3 100% 76.1%;
+    --teal: 175.2 54.6% 59.4%;
+    --teal-foreground: 225.7 41.2% 10%;
+    --purple: 259.7 78.5% 81.8%;
+    --purple-foreground: 225.7 41.2% 10%;
+
+    --success: 142.8 54.6% 59.4%;
+    --success-foreground: 225.7 41.2% 10%;
+    --warning: 38.9 89.5% 62.5%;
+    --warning-foreground: 225.7 41.2% 10%;
+    --destructive: 0 100% 77.1%;
+    --destructive-foreground: 225.7 41.2% 10%;
+  }
+}
+
+/* The names above as classes: bg-card, text-primary, border-border, bg-primary-color/10 ... */
+@theme inline {
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+  --color-primary: hsl(var(--primary));
+  --color-primary-color: hsl(var(--primary));
+  --color-primary-hover: hsl(var(--primary-hover));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-primary-muted: hsl(var(--primary-muted));
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-coral-text: hsl(var(--coral-text));
+  --color-teal-color: hsl(var(--teal));
+  --color-teal-foreground: hsl(var(--teal-foreground));
+  --color-purple-color: hsl(var(--purple));
+  --color-purple-foreground: hsl(var(--purple-foreground));
+  --color-success: hsl(var(--success));
+  --color-success-color: hsl(var(--success));
+  --color-success-foreground: hsl(var(--success-foreground));
+  --color-warning: hsl(var(--warning));
+  --color-warning-foreground: hsl(var(--warning-foreground));
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+}
+
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+
+  /* The same in light and dark: page headers and the sign-in panel */
+  --color-brand-ink: #1f2340;
+  --color-brand-blue: #0066cc;
+  --color-brand-tint: #e6f3ff;
+  --color-brand-lilac: #b79bf0;
+  --color-brand-coral: #ee6a4c;
+  --color-brand-aqua: #3fd3c6;
+
+  /* The pop-up windows and menus are built with the zinc greys: these are VOCHE's own greys */
+  --color-zinc-50: #f7f9fc;
+  --color-zinc-100: #eef1f6;
+  --color-zinc-200: #d9dee7;
+  --color-zinc-300: #c3c9df;
+  --color-zinc-400: #a7aecb;
+  --color-zinc-500: #63627e;
+  --color-zinc-600: #55546e;
+  --color-zinc-700: #3a4060;
+  --color-zinc-800: #2a3350;
+  --color-zinc-900: #171d33;
+  --color-zinc-950: #0f1424;
+}
+
+@layer base {
+  *, ::before, ::after, ::backdrop, ::file-selector-button {
+    border-color: hsl(var(--border));
+  }
+
+  body {
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 3px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
+}
+
 @layer components {
-  .btn-hero {
-    background-color: white;
-    color: hsl(var(--primary));
-    box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
-  }
-  .btn-hero:hover {
-    background-color: rgb(255 255 255 / 0.9);
-  }
-
-  .select-item-active {
-    background-color: hsl(var(--primary));
-    color: white;
-    border-radius: 0.5rem;
-  }
-
   /* Badge variants */
-  .badge-default  { background-color: hsl(var(--primary)); color: white; }
+  .badge-default  { background-color: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
   .badge-outline  { border-color: hsl(var(--primary) / 0.3); color: hsl(var(--primary)); }
   .badge-soft     { background-color: hsl(var(--primary) / 0.1); color: hsl(var(--primary)); }
- 
+
   /* Trust badges (docs/contracts/shared-blocks.md). Text has at least 4.5:1 contrast in both modes. */
   .trust-teal   { background-color: #e3f5f3; color: #0b7a73; }
   .trust-blue   { background-color: #e6f3ff; color: #0066cc; }
@@ -37,187 +188,17 @@
   .dark .trust-purple { background-color: #2e2152; color: #cdb8f8; }
   .dark .trust-amber  { background-color: #3d2c0b; color: #fcd34d; }
   .dark .trust-grey   { background-color: #2a314b; color: #c3c9df; }
-
-  /* Text color utilities */
-  .text-primary-color  { color: hsl(var(--primary)); }
-  .text-primary-foreground { color: hsl(var(--primary-foreground));}
-  .text-secondary-color  { color: hsl(var(--secondary)); }
-  .text-secondary-foreground { color: hsl(var(--primary-secondary));}
-  .text-teal-color     { color: hsl(var(--teal)); }
-  .text-lime-color     { color: hsl(var(--lime)); }
-  .text-blue-color     { color: hsl(var(--blue)); }
-  .text-accent-color   { color: hsl(var(--accent)); }
-  .text-accent-foreground   { color: hsl(var(--accent-foreground)); }
-  .text-success-color  { color: hsl(var(--success)); }
-  .text-success-foreground  { color: hsl(var(--success-foreground)); }
-  .text-muted  { color: hsl(var(--muted)); }
-  .text-muted-foreground  { color: hsl(var(--muted-foreground)); }
-  .text-destructive-color  { color: hsl(var(--destructive)); }
-  .text-destructive-foreground  { color: hsl(var(--destructive-foreground)); }
-
-  /* Background color utilities */
-  .bg-primary-color    { background-color: hsl(var(--primary)); }
-  .bg-secondary-color    { background-color: hsl(var(--secondary)); }
-  .bg-teal-color       { background-color: hsl(var(--teal)); }
-  .bg-lime-color       { background-color: hsl(var(--lime)); }
-  .bg-blue-color       { background-color: hsl(var(--blue)); }
-  .bg-accent-color       { background-color: hsl(var(--accent)); }
-  .bg-info-color       { background-color: hsl(var(--info)); }
- 
-  /* Border utilities */
-  .border-primary-soft { border-color: hsl(var(--primary) / 0.3); }
- 
-  /* Category card active states — one class per category dot color */
-  .category-active-primary { background-color: hsl(var(--primary)); color: white; }
-  .category-active-teal    { background-color: hsl(var(--teal)); color: white; }
-  .category-active-blue    { background-color: #3b82f6; color: white; }
-  .category-active-green   { background-color: #22c55e; color: white; }
-  .category-active-yellow  { background-color: #eab308; color: white; }
-  .category-active-purple  { background-color: #a855f7; color: white; }
-  .category-active-red     { background-color: #ef4444; color: white; }
-  .category-active-blue-bg     { background-color: #236f93; color: white; }
-
-  .gradient-text-login {
-    background-image: linear-gradient(to right, hsl(var(--primary)), hsl(var(--lime)));
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-  }
-
-  
-  .gradient-text-signup {
-    background-image: linear-gradient(to right, hsl(var(--teal)), hsl(var(--blue)));
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-  }
-
 }
 
-@layer base {
-  :root {
-    --radius: 0.5rem;
+/* Motion: 150ms at most, and none for people who ask their device for less */
+[class*="duration-"] { transition-duration: 150ms !important; }
 
-    --background: 220 14% 94%;
-    --foreground: 222 47% 11%;
-
-    --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-
-    --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-
-    --border: 220 13% 88%;
-    --input: 220 13% 88%;
-    --ring: 142 71% 45%;
-
-    --primary: 142 70% 40%;
-    --primary-foreground: 0 0% 100%;
-    --primary-muted: 142 40% 88%;
-
-    --secondary: 142 35% 94%;
-    --secondary-foreground: 142 60% 22%;
-    --secondary-muted: 142 25% 90%;
-
-    --teal: 165 60% 35%;
-    --teal-foreground: 0 0% 100%;
-
-    --lime: 85 65% 45%;
-    --lime-foreground: 0 0% 100%;
-
-    --blue: 217 85% 55%;
-    --blue-foreground: 0 0% 100%;
-
-    --accent: 142 35% 94%;
-    --accent-foreground: 142 60% 22%;
-    --accent-muted: 142 25% 90%;
-
-    --muted: 220 14% 96%;
-    --muted-foreground: 215 16% 47%;
-
-    --success: 142 70% 45%;
-    --success-foreground: 0 0% 100%;
-    --warning: 38 92% 50%;
-    --warning-foreground: 0 0% 100%;
-    --info: 217 85% 55%;
-    --info-foreground: 0 0% 100%;
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 0 0% 100%;
-
-    --sidebar-background: 0 0% 100%;
-    --sidebar-foreground: 222 47% 11%;
-    --sidebar-primary: 142 70% 40%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 142 35% 94%;
-    --sidebar-accent-foreground: 142 60% 22%;
-    --sidebar-border: 220 13% 88%;
-    --sidebar-ring: 142 71% 45%;
-
-    --gradient-primary: 135deg,
-      hsl(142 70% 40%),
-      hsl(165 60% 35%),
-      hsl(217 85% 55%);
-    --gradient-accent: 135deg,
-      hsl(85 65% 75%),
-      hsl(142 50% 70%),
-      hsl(217 85% 55%);
-  }
-
-  /* dark mode */
-  .dark :root,
-  .dark {
-    --background: 222 47% 8%;
-    --foreground: 210 40% 96%;
-
-    --card: 222 47% 11%;
-    --card-foreground: 210 40% 96%;
-
-    --popover: 222 47% 11%;
-    --popover-foreground: 210 40% 96%;
-
-    --border: 217 33% 20%;
-    --input: 217 33% 20%;
-    --ring: 142 71% 45%;
-
-    --primary: 142 70% 45%;
-    --primary-foreground: 0 0% 100%;
-    --primary-muted: 142 40% 20%;
-
-    --secondary: 142 30% 15%;
-    --secondary-foreground: 142 50% 80%;
-    --secondary-muted: 142 20% 18%;
-
-    --accent: 142 30% 15%;
-    --accent-foreground: 142 50% 80%;
-    --accent-muted: 142 20% 18%;
-
-    --muted: 217 33% 14%;
-    --muted-foreground: 215 20% 58%;
-
-    --success: 142 65% 40%;
-    --success-foreground: 0 0% 100%;
-    --warning: 38 85% 45%;
-    --warning-foreground: 0 0% 100%;
-    --info: 217 80% 60%;
-    --info-foreground: 0 0% 100%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 100%;
-
-    --sidebar-background: 222 47% 10%;
-    --sidebar-foreground: 210 40% 96%;
-    --sidebar-primary: 142 70% 45%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 142 30% 15%;
-    --sidebar-accent-foreground: 142 50% 80%;
-    --sidebar-border: 217 33% 20%;
-    --sidebar-ring: 142 71% 45%;
-  }
-
-  body {
-    background-color: hsl(var(--background));
-    color: hsl(var(--foreground));
-    font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
-    -webkit-font-smoothing: antialiased;
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -233,33 +214,6 @@
   .app-container {
     padding: 2.5rem 2rem;
   }
-}
-
-/* ── Navigation items ── */
-.voce-nav-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.65rem 1rem;
-  border-radius: 999px;
-  color: hsl(var(--muted-foreground));
-  text-decoration: none;
-  transition: color 0.2s ease, background-color 0.2s ease, transform 0.15s ease;
-}
-
-.voce-nav-item:hover {
-  background-color: hsl(var(--secondary));
-  color: hsl(var(--primary));
-}
-
-.voce-nav-item.active {
-  background-color: hsl(var(--primary));
-  color: hsl(var(--primary-foreground));
-  font-weight: 500;
-}
-
-.voce-nav-item svg {
-  color: currentColor;
 }
 
 /* Custom Scrollbar */

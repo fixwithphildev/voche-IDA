@@ -4,10 +4,10 @@ import type { ReferralStatus } from '../../types/db';
 const STATUS: Record<ReferralStatus, { label: string; className: string }> = {
     sent: { label: 'Sent', className: 'border-[hsl(var(--border))] text-muted-foreground' },
     viewed: { label: 'Viewed', className: 'border-[hsl(var(--primary)/0.3)] text-primary-color' },
-    consent_pending: { label: 'Consent pending', className: 'border-amber-400/50 text-amber-600 dark:text-amber-400' },
+    consent_pending: { label: 'Consent pending', className: 'border-warning/40 text-warning' },
     enrolled: { label: 'Enrolled', className: 'border-[hsl(var(--success)/0.4)] text-success-color' },
-    declined: { label: 'Declined', className: 'border-red-400/40 text-red-500' },
-    ineligible: { label: 'Not eligible', className: 'border-red-400/40 text-red-500' },
+    declined: { label: 'Declined', className: 'border-destructive/40 text-destructive' },
+    ineligible: { label: 'Not eligible', className: 'border-destructive/40 text-destructive' },
 };
 
 export function ReferralStatusBadge({ status }: { status: ReferralStatus }) {

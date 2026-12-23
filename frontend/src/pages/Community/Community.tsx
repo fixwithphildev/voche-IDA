@@ -205,13 +205,13 @@ export default function Community() {
       id: "all",
       name: "All Discussions",
       count: communities.reduce((acc, curr) => acc + curr.post_count, 0),
-      dot: "bg-blue-500",
+      dot: "bg-accent",
     },
     ...communities.map((c) => ({
       id: c.community_id,
       name: c.name,
       count: c.post_count,
-      dot: "bg-blue-500",
+      dot: "bg-accent",
     })),
   ];
 
@@ -221,7 +221,6 @@ export default function Community() {
         title="Community Forum"
         description="Connect, share experiences, and support each other on the journey to better health."
         badgeText="Safe & Supportive Community"
-        variant="green"
         action={
           <Dialog 
             open={isNewPostOpen} 
@@ -375,7 +374,7 @@ export default function Community() {
                 <span
                   className={`text-[10px] px-2 py-0.5 rounded-full ${
                     selectedCategory === category.id
-                      ? "bg-white/20 text-white"
+                      ? "bg-primary-foreground text-primary"
                       : !isDark
                         ? "text-zinc-500 bg-zinc-100"
                         : "text-zinc-400 bg-zinc-800"
@@ -433,13 +432,13 @@ export default function Community() {
             value: communities
               .reduce((a, c) => a + c.member_count, 0)
               .toLocaleString(),
-            color: "text-primary-color",
+            color: "text-purple-color",
           },
           {
             icon: MessageSquare,
             label: "Discussions",
             value: feedPosts.length.toString(),
-            color: "text-blue-500",
+            color: "text-muted-foreground",
           },
           {
             icon: Reply,
@@ -447,13 +446,13 @@ export default function Community() {
             value: feedPosts
               .reduce((a, p) => a + p.replies_count, 0)
               .toString(),
-            color: "text-accent-color",
+            color: "text-accent",
           },
           {
             icon: TrendingUp,
             label: "Communities",
             value: communities.length.toString(),
-            color: "text-success-color",
+            color: "text-teal-color",
           },
         ].map((stat, i) => (
           <Card
@@ -464,7 +463,7 @@ export default function Community() {
               <div className="text-2xl font-bold">{stat.value}</div>
               <div className="text-sm text-muted-foreground">{stat.label}</div>
             </div>
-            <div className={`p-3 rounded-xl bg-muted/50 ${stat.color}`}>
+            <div className={`hidden sm:block p-3 rounded-xl bg-muted/50 ${stat.color}`}>
               <stat.icon size={24} />
             </div>
           </Card>
@@ -477,7 +476,7 @@ export default function Community() {
             <Card key={i} className="p-6 border-0">
               <div className="flex gap-4">
                 <Skeleton className="w-12 h-12 rounded-full shrink-0" />
-                <div className="flex-1 space-y-3">
+                <div className="flex-1 min-w-0 space-y-3">
                   <Skeleton className="h-5 w-3/4" />
                   <Skeleton className="h-4 w-full" />
                   <Skeleton className="h-4 w-2/3" />
@@ -520,7 +519,7 @@ export default function Community() {
                 >
                   <div className="flex gap-4">
                     <Avatar className="w-12 h-12 shadow-sm bg-primary-color group-hover:scale-105 transition-transform">
-                      <AvatarFallback className="bg-gradient-to-br from-primary to-secondary text-primary-foreground font-bold">
+                      <AvatarFallback className="bg-primary-muted text-primary font-bold">
                         {(post.author_name ?? "AN")
                           .split(" ")
                           .map((n: string) => n[0])
@@ -528,7 +527,7 @@ export default function Community() {
                       </AvatarFallback>
                     </Avatar>
 
-                    <div className="flex-1 space-y-3">
+                    <div className="flex-1 min-w-0 space-y-3">
                       <div className="flex items-start justify-between gap-2">
                         <div className="space-y-1 min-w-0">
                           <h3 className="text-lg font-bold text-foreground group-hover:text-primary transition-colors">
@@ -606,10 +605,10 @@ export default function Community() {
                         ))}
                       </div>
 
-                      <div className="flex items-center justify-between pt-3 border-t border-dashed border-border">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-dashed border-border">
                         <div className="flex items-center gap-4 text-sm font-medium">
                           <button
-                            className={`flex items-center gap-1.5 transition-colors hover:text-red-500 ${isLiked ? "text-red-500" : "text-muted-foreground"}`}
+                            className={`flex items-center gap-1.5 transition-colors hover:text-destructive ${isLiked ? "text-destructive" : "text-muted-foreground"}`}
                             onClick={(e) => handleToggleLike(post.post_id, e)}
                           >
                             <Heart

@@ -155,7 +155,7 @@ function AuditLog({ isAdmin }: { isAdmin: boolean }) {
             aria-selected={category === c.id}
             onClick={() => reset(setCategory)(c.id)}
             className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors cursor-pointer ${
-              category === c.id ? 'bg-primary-color text-white border-primary-color' : 'border-[hsl(var(--border))] text-muted-foreground hover:text-foreground'
+              category === c.id ? 'bg-primary-color text-primary-foreground border-primary-color' : 'border-[hsl(var(--border))] text-muted-foreground hover:text-foreground'
             }`}
           >
             {c.label}

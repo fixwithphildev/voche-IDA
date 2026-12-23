@@ -82,7 +82,7 @@ export default function RequestDemand() {
   const demand = useQuery({ queryKey: ['admin', 'requests', 'demand', days], queryFn: () => requestService.demand(days) });
 
   const pill = (active: boolean) => `px-4 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer ${
-    active ? 'bg-primary-color text-white' : 'text-muted-foreground hover:text-foreground'}`;
+    active ? 'bg-primary-color text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`;
 
   const data = demand.data;
   const totals = data?.totals;

@@ -13,7 +13,7 @@ export default function ModerationPanel({ flags, resourceCount, eventCount }: {
   const view: View = params.get('view') === 'approvals' ? 'approvals' : 'flags';
   const submissions = (resourceCount ?? 0) + (eventCount ?? 0);
   const pill = (active: boolean) => `px-4 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer ${
-    active ? 'bg-primary-color text-white' : 'text-muted-foreground hover:text-foreground'}`;
+    active ? 'bg-primary-color text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`;
   const show = (next: View) => setParams(next === 'flags' ? {} : { tab: 'moderation', view: next }, { replace: true });
 
   return (

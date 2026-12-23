@@ -268,14 +268,13 @@ export default function PostDetail() {
       <PageHeader
         title={post.title}
         description={`Posted by ${post.author_name ?? 'Anonymous'} • ${new Date(post.created_at).toLocaleDateString()}`}
-        variant="green"
         badgeText={post.post_type}
         action={
           <div className="flex items-center gap-2">
             {post.user_id === user?.id && (
               <Button
                 variant="destructive"
-                className="cursor-pointer bg-red-650 hover:bg-red-750 text-white flex items-center gap-1.5"
+                className="cursor-pointer bg-red-700 hover:bg-red-800 text-white flex items-center gap-1.5"
                 onClick={handleDeletePostClick}
                 disabled={deletePostMutation.isPending}
               >
@@ -286,7 +285,7 @@ export default function PostDetail() {
             {post.user_id !== user?.id && !reportedItems.includes(post.post_id) && (
               <Button
                 variant="outline"
-                className="border-white/30 text-white hover:bg-white/10 cursor-pointer"
+                className="border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white cursor-pointer"
                 onClick={() => openReportModal('post', post.post_id)}
               >
                 <Flag size={16} className="mr-2" />
@@ -347,7 +346,7 @@ export default function PostDetail() {
                 <Button
                   variant={isLiked ? 'secondary' : 'ghost'}
                   size="sm"
-                  className={`gap-2 transition-all cursor-pointer ${isLiked ? 'text-red-500 bg-red-500/10 hover:bg-red-500/20' : 'hover:bg-red-500/5 hover:text-red-500'}`}
+                  className={`gap-2 transition-all cursor-pointer ${isLiked ? 'text-destructive bg-red-500/10 hover:bg-red-500/20' : 'hover:bg-red-500/5 hover:text-red-500'}`}
                   onClick={handleLike}
                   disabled={likePost.isPending || unlikePost.isPending}
                 >
@@ -415,7 +414,7 @@ export default function PostDetail() {
               <Card key={reply.comment_id} className="p-6 hover:bg-muted/10 transition-colors border-border/40">
                 <div className="flex gap-4">
                   <Avatar className="w-10 h-10 shadow-sm bg-primary-color shrink-0">
-                    <AvatarFallback className="bg-primary from-primary to-secondary text-primary-foreground font-bold text-xs">
+                    <AvatarFallback className="bg-primary-muted text-primary font-bold text-xs">
                       {(reply.author_name ?? 'CM')
                         .split(' ')
                         .map((n: string) => n[0])
@@ -473,7 +472,7 @@ export default function PostDetail() {
                     <Button
                       variant="ghost"
                       size="sm"
-                      className={`h-8 px-2 gap-1.5 text-xs cursor-pointer ${isReplyLiked ? 'text-red-500 bg-red-500/5' : 'text-muted-foreground hover:text-red-500'}`}
+                      className={`h-8 px-2 gap-1.5 text-xs cursor-pointer ${isReplyLiked ? 'text-destructive bg-red-500/5' : 'text-muted-foreground hover:text-red-500'}`}
                       onClick={() => handleReplyLike(reply.comment_id)}
                       disabled={likeReply.isPending || unlikeReply.isPending}
                     >

@@ -14,7 +14,7 @@ function Spinner({ size = "md", className, ...props }: SpinnerProps) {
   return (
     <div
       className={cn(
-        "animate-spin rounded-full border-muted border-t-accent",
+        "animate-spin rounded-full border-muted border-t-primary",
         sizeClasses[size],
         className
       )}

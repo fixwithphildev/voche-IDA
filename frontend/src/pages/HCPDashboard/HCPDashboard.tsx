@@ -218,7 +218,6 @@ export default function HCPDashboard() {
         title={formData.name}
         description={formData.bio}
         badgeText={roleLabelFor(user?.user_type, user?.platform_role)}
-        variant="green"
         className="mb-0"
         action={
           <div className="relative group">
@@ -243,7 +242,7 @@ export default function HCPDashboard() {
             )}
 
             <div className="absolute bottom-0 right-0">
-              <label className="p-2.5 bg-primary-color hover:bg-primary-color/90 text-white rounded-full cursor-pointer transition-all shadow-xl border-2 border-background flex items-center justify-center z-20 hover:scale-110 relative" title="Upload Photo">
+              <label className="p-2.5 bg-primary-color hover:bg-primary-hover text-primary-foreground rounded-full cursor-pointer transition-all shadow-xl border-2 border-background flex items-center justify-center z-20 hover:scale-110 relative" title="Upload Photo">
                 {isAvatarLoading ? <Loader2 size={16} className="animate-spin" /> : <Camera size={16} />}
                 <input
                   type="file"

@@ -49,7 +49,7 @@ export default function Requests() {
         badgeText="Marketplace"
         description="Ask for help or offer it: people for a study, patient input, partners, speakers, translators, courses, mentoring and funding."
         action={
-          <Button size="lg" variant="secondary" className="cursor-pointer" onClick={postRequest}>
+          <Button size="lg" variant="hero" className="cursor-pointer" onClick={postRequest}>
             <Plus /> Post a Request
           </Button>
         }

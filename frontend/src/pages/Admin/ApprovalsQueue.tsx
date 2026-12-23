@@ -92,7 +92,7 @@ export default function ApprovalsQueue({ resourceCount, eventCount }: { resource
             aria-selected={kind === tab.id}
             onClick={() => setKind(tab.id)}
             className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer ${
-              kind === tab.id ? 'bg-primary-color text-white' : 'text-muted-foreground hover:text-foreground'
+              kind === tab.id ? 'bg-primary-color text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
             }`}
           >
             {tab.label}{tab.count ? ` (${tab.count})` : ''}

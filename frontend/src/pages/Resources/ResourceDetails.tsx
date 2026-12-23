@@ -352,7 +352,6 @@ export default function ResourceDetail() {
       <PageHeader
         title={resource.title}
         description={resource.description}
-        variant="green"
         badgeText={`${resource.category} • ${resource.type.charAt(0).toUpperCase() + resource.type.slice(1)}`}
         action={
           <div className="hidden md:flex gap-4 items-center bg-white/10 p-3 rounded-xl backdrop-blur-sm">
@@ -417,7 +416,7 @@ export default function ResourceDetail() {
                   <Badge
                     key={tag}
                     variant="secondary"
-                    className="bg-secondary-color text-white hover:bg-secondary/90 transition-colors cursor-pointer px-3 py-1 border-none shadow-sm"
+                    className="px-3 py-1"
                   >
                     #{tag}
                   </Badge>
@@ -548,10 +547,6 @@ export default function ResourceDetail() {
                       className="w-full cursor-pointer"
                       onClick={() => ratingMutation.mutate()}
                       disabled={ratingMutation.isPending}
-                      style={{
-                        backgroundColor: "hsl(var(--primary))",
-                        color: "white",
-                      }}
                     >
                       {ratingMutation.isPending
                         ? "Submitting..."

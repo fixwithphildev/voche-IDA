@@ -10,16 +10,14 @@ export default function NotFound() {
       <div className="w-full max-w-lg text-center space-y-8 animate-in fade-in slide-in-from-bottom-5 duration-500">
         {/* Animated 404 Header Icon */}
         <div className="relative mx-auto w-36 h-36 flex items-center justify-center">
-          {/* Pulsing Gradient Rings */}
-          <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-primary-color to-lime/20 animate-ping opacity-25"></div>
           <div className="absolute inset-2 rounded-full bg-card border border-border shadow-inner flex items-center justify-center">
-            <FileQuestion className="text-primary-color animate-bounce duration-1000" size={56} />
+            <FileQuestion className="text-muted-foreground" size={56} />
           </div>
         </div>
 
         {/* Text Details */}
         <div className="space-y-3">
-          <h1 className="text-5xl font-extrabold tracking-tight bg-gradient-to-r from-primary-color to-lime bg-clip-text text-transparent">
+          <h1 className="text-5xl font-extrabold tracking-tight text-foreground">
             404
           </h1>
           <h2 className="text-2xl font-bold tracking-tight text-foreground">
@@ -42,7 +40,7 @@ export default function NotFound() {
           </Button>
 
           <Button
-            className="w-full h-12 bg-primary-color text-white hover:bg-primary-color/90 cursor-pointer rounded-xl flex items-center justify-center gap-2 shadow-lg hover:scale-105 active:scale-95 transition-all"
+            className="w-full h-12 bg-primary-color text-primary-foreground hover:bg-primary-hover cursor-pointer rounded-xl flex items-center justify-center gap-2 shadow-lg hover:scale-105 active:scale-95 transition-all"
             onClick={() => navigate("/")}
           >
             <Home size={18} />

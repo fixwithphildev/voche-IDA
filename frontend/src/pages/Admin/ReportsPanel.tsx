@@ -11,7 +11,7 @@ export default function ReportsPanel({ memberReports, escalationsWaiting }: {
   const [params, setParams] = useSearchParams();
   const view: View = params.get('view') === 'escalations' ? 'escalations' : 'members';
   const pill = (active: boolean) => `px-4 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer ${
-    active ? 'bg-primary-color text-white' : 'text-muted-foreground hover:text-foreground'}`;
+    active ? 'bg-primary-color text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`;
   const show = (next: View) => setParams(next === 'members' ? { tab: 'reports' } : { tab: 'reports', view: next }, { replace: true });
 
   return (

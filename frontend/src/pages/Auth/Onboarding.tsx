@@ -21,7 +21,7 @@ import type { OnboardingDetails } from '../../services/userService';
 import type { UserType } from '../../types/db';
 import { dashboardPathFor } from '../../utils/dashboard';
 import { USER_TYPE_OPTIONS } from '../../utils/userTypes';
-import idaLogo from '../../assets/ida.webp';
+import { VocheLogo } from '../../components/ui/VocheLogo';
 
 const ICONS: Record<UserType, typeof User> = {
   patient: User,
@@ -95,10 +95,7 @@ export default function Onboarding() {
     <div className="min-h-screen bg-background px-4 py-8 md:py-12 animate-in fade-in duration-500">
       <div className="max-w-2xl mx-auto space-y-6">
         <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <img src={idaLogo} alt="" className="w-8 h-8 object-contain rounded-lg" />
-            <span className="font-bold text-xl tracking-tight">VOCHE</span>
-          </div>
+          <VocheLogo className="w-36 -ml-1.5" />
           <span className="text-sm text-muted-foreground">Step {currentStep} of {totalSteps}</span>
         </div>
 

@@ -64,7 +64,6 @@ export default function Surveys() {
         title="Surveys"
         description="Share your experience to help improve care and research. Your progress is saved as you go."
         badgeText={isAuthenticated ? `${toDo.length} To Complete` : undefined}
-        variant="green"
         action={canManageSurveys(user) ? (
           <Button variant="hero" className="gap-2 font-semibold transition-transform hover:scale-105 cursor-pointer" onClick={() => navigate('/surveys/manage')}>
             <Settings2 size={20} /> Manage Surveys
@@ -141,7 +140,7 @@ export default function Surveys() {
                     key={c.completion_id}
                     title={c.title}
                     meta={<span>Submitted {formatDate(c.submitted_at)}</span>}
-                    action={<Badge className="bg-green-100 text-green-700 border-0 shrink-0">Completed</Badge>}
+                    action={<Badge className="trust-teal border-0 shrink-0">Completed</Badge>}
                   />
                 ))}
               </div>

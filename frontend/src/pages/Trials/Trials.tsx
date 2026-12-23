@@ -129,7 +129,6 @@ export default function Trials() {
         title="Clinical Trial Navigator"
         description="Discover clinical trials that match your profile."
         badgeText={`${trials.length} Active Trials`}
-        variant="green"
         action={
           <div className="hidden md:block">
             <div className="w-20 h-20 bg-white/20 rounded-full flex items-center justify-center backdrop-blur-md shadow-lg">
@@ -151,7 +150,7 @@ export default function Trials() {
                 setSearchQuery(e.target.value);
                 setCurrentPage(1);
               }}
-              className="pl-10 h-12 bg-muted border-0"
+              className="pl-10 h-12"
             />
           </div>
 
@@ -163,7 +162,7 @@ export default function Trials() {
                 setCurrentPage(1);
               }}
             >
-              <SelectTrigger className="h-11 bg-muted border-0">
+              <SelectTrigger>
                 <SelectValue placeholder="Disease Area" />
               </SelectTrigger>
               <SelectContent>
@@ -182,7 +181,7 @@ export default function Trials() {
                 setCurrentPage(1);
               }}
             >
-              <SelectTrigger className="h-11 bg-muted border-0">
+              <SelectTrigger>
                 <SelectValue placeholder="Trial Phase" />
               </SelectTrigger>
               <SelectContent>
@@ -196,7 +195,7 @@ export default function Trials() {
 
             <Button 
               variant="outline" 
-              className={`h-11 flex gap-2 border-0 cursor-pointer transition-all ${showMoreFilters ? 'bg-primary/10 text-primary font-bold' : ''}`}
+              className={`flex gap-2 cursor-pointer ${showMoreFilters ? 'bg-primary/10 text-primary font-bold' : ''}`}
               onClick={() => setShowMoreFilters(!showMoreFilters)}
             >
               <Filter size={16} />
@@ -213,7 +212,7 @@ export default function Trials() {
                   setCurrentPage(1);
                 }}
               >
-                <SelectTrigger className="h-11 bg-muted border-0">
+                <SelectTrigger>
                   <SelectValue placeholder="Trial Status" />
                 </SelectTrigger>
                 <SelectContent>
@@ -295,10 +294,10 @@ export default function Trials() {
       {/* Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          { label: "Total Trials", value: trials.length, color: "text-[hsl(var(--primary))]" },
-          { label: "Disease Areas", value: DISEASE_OPTIONS.length - 1, color: "text-[hsl(var(--teal))]" },
-          { label: "Countries", value: countryCount, color: "text-[hsl(var(--lime))]" },
-          { label: "Saved Trials", value: savedTrials.length, color: "text-[hsl(var(--blue))]" },
+          { label: "Total Trials", value: trials.length, color: "text-foreground" },
+          { label: "Disease Areas", value: DISEASE_OPTIONS.length - 1, color: "text-teal-color" },
+          { label: "Countries", value: countryCount, color: "text-purple-color" },
+          { label: "Saved Trials", value: savedTrials.length, color: "text-coral-text" },
         ].map((stat, i) => (
           <Card key={i} className="p-5 text-center rounded-xl border-0">
             <div className={`text-3xl font-bold ${stat.color} mb-1`}>{stat.value}</div>
@@ -375,7 +374,7 @@ export default function Trials() {
                       <Badge variant="outline" className="border-primary/20 text-primary">
                         {trial.phase}
                       </Badge>
-                      <Badge variant="secondary" className="bg-secondary/10 text-secondary hover:bg-secondary/20">
+                      <Badge variant="secondary" className="bg-secondary text-secondary-foreground">
                         {trial.status} {/* ← was Enrolling: enrollment/maxEnrollment */}
                       </Badge>
                     </div>
@@ -466,7 +465,6 @@ export default function Trials() {
                 <div className="lg:w-56 space-y-3 lg:border-l lg:pl-6 lg:border-border/50">
                   <Button
                     className="w-full gap-2 shadow-md cursor-pointer"
-                    style={{ backgroundColor: "hsl(var(--primary))", color: "white" }}
                     onClick={(e) => {
                       e.stopPropagation();
                       navigate(`/trials/${trial.trial_id}`);

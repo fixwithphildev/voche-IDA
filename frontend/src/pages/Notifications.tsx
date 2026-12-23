@@ -101,11 +101,11 @@ export default function Notifications() {
       case 'trial_match':
       case 'trial_alert': return 'bg-primary-color/10 text-primary-color';
       case 'community_reply':
-      case 'community_like': return 'bg-secondary-color/10 text-secondary-color';
+      case 'community_like': return 'bg-secondary text-secondary-foreground';
       case 'event_reminder':
-      case 'event_update': return 'bg-accent-color/10 text-accent-color';
-      case 'moderation_action': return 'bg-amber-500/15 text-amber-600';
-      case 'verification_update': return 'bg-emerald-500/15 text-emerald-600';
+      case 'event_update': return 'trust-coral';
+      case 'moderation_action': return 'trust-amber';
+      case 'verification_update': return 'trust-teal';
       case 'resource_update': return 'bg-primary-color/10 text-primary-color';
       default: return 'bg-muted-color text-muted-foreground';
     }
@@ -117,7 +117,6 @@ export default function Notifications() {
         title="Notifications"
         description="Stay updated with your latest alerts, messages, and reminders."
         badgeText={`${unreadCount} Unread`}
-        variant="green"
         action={
           <div className="hidden md:block">
             <div className="w-16 h-16 bg-white/20 rounded-full flex items-center justify-center backdrop-blur-md shadow-lg">
@@ -145,7 +144,7 @@ export default function Notifications() {
           >
             Unread
             {unreadCount > 0 && (
-              <Badge className="ml-2 bg-white text-primary-color hover:bg-white">
+              <Badge className="ml-2 bg-white text-brand-blue">
                 {unreadCount}
               </Badge>
             )}

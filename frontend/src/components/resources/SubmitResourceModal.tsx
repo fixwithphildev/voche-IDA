@@ -280,7 +280,7 @@ export function SubmitResourceModal({ open, onOpenChange, categories }: SubmitRe
                 </span>
               </button>
             )}
-            {fileError && <p className="text-xs text-red-500" role="alert">{fileError}</p>}
+            {fileError && <p className="text-xs text-destructive" role="alert">{fileError}</p>}
           </div>
 
           <div className="space-y-2">
@@ -295,7 +295,7 @@ export function SubmitResourceModal({ open, onOpenChange, categories }: SubmitRe
               placeholder="https://www.youtube.com/watch?v=..."
               className={fieldClass}
             />
-            {linkError && <p className="text-xs text-red-500" role="alert">{linkError}</p>}
+            {linkError && <p className="text-xs text-destructive" role="alert">{linkError}</p>}
           </div>
 
           <div className="space-y-2">

@@ -57,7 +57,7 @@ function Bubble({ message, showSender, onDelete, deleting }: {
         <div className={cn(
           'rounded-2xl px-3.5 py-2 text-sm whitespace-pre-wrap break-words',
           message.is_deleted ? 'italic text-muted-foreground border border-dashed border-border'
-            : mine ? 'bg-primary-color text-white rounded-br-md' : 'bg-muted rounded-bl-md',
+            : mine ? 'bg-primary-color text-primary-foreground rounded-br-md' : 'bg-muted rounded-bl-md',
         )}>
           {message.is_deleted ? 'Message deleted' : message.body}
         </div>
@@ -220,7 +220,7 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
             {other && <TrustBadge label={other.trust_label} />}
           </div>
           {data.request && (
-            <Link to={`/requests/${data.request.id}`} className="block truncate text-xs text-teal-700 dark:text-teal-300 hover:underline">
+            <Link to={`/requests/${data.request.id}`} className="block truncate text-xs text-teal-color hover:underline">
               About: {data.request.title}
             </Link>
           )}

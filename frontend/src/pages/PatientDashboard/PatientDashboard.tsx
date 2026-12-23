@@ -249,7 +249,6 @@ export default function PatientDashboard() {
         title={formData.first_name && formData.last_name ? `${formData.first_name} ${formData.last_name}` : formData.display_name || 'Guest User'}
         description={formData.bio}
         badgeText={roleLabelFor(user?.user_type, user?.platform_role)}
-        variant="green"
         className="mb-0"
         action={
           <div className="relative group">
@@ -264,15 +263,15 @@ export default function PatientDashboard() {
             {profileImage && (
               <button
                 onClick={handleAvatarDelete}
-                className="absolute -top-1 -right-1 p-1.5 bg-destructive hover:bg-destructive/90 text-red-500 rounded-full cursor-pointer transition-all shadow-xl border-2 border-background z-20 hover:scale-110 flex items-center justify-center"
+                className="absolute -top-1 -right-1 p-1.5 bg-destructive hover:bg-destructive/90 text-destructive-foreground rounded-full cursor-pointer transition-all shadow-xl border-2 border-background z-20 hover:scale-110 flex items-center justify-center"
                 title="Delete Photo"
               >
-                <X size={18} className="stroke-[3] text-red-500 hover:text-red-600" />
+                <X size={18} className="stroke-[3]" />
               </button>
             )}
 
             <div className="absolute bottom-0 right-0">
-              <label className="p-2.5 bg-primary-color hover:bg-primary-color/90 text-white rounded-full cursor-pointer transition-all shadow-xl border-2 border-background flex items-center justify-center z-20 hover:scale-110 relative" title="Upload Photo">
+              <label className="p-2.5 bg-primary-color hover:bg-primary-hover text-primary-foreground rounded-full cursor-pointer transition-all shadow-xl border-2 border-background flex items-center justify-center z-20 hover:scale-110 relative" title="Upload Photo">
                 {isAvatarLoading && <Loader2 size={16} className="absolute animate-spin" />}
                 <Camera size={16} />
                 <input
@@ -448,7 +447,7 @@ export default function PatientDashboard() {
                   <h2 className="text-lg font-bold">Referred by Your Doctor</h2>
                   <p className="text-sm text-muted-foreground">Trials your doctors suggested for you, and your enrolments.</p>
                 </div>
-                <Badge variant="secondary" className="text-white">{referrals.length} Referrals</Badge>
+                <Badge variant="secondary">{referrals.length} Referrals</Badge>
               </div>
 
               {referralsLoading ? (
@@ -556,7 +555,7 @@ export default function PatientDashboard() {
                   <h2 className="text-lg font-bold">Your Saved Trials</h2>
                   <p className="text-sm text-muted-foreground">Manage the trials you are tracking.</p>
                 </div>
-                <Badge variant="secondary" className="text-white">{savedTrials.length} Saved</Badge>
+                <Badge variant="secondary">{savedTrials.length} Saved</Badge>
               </div>
 
               {savedTrials.length === 0 ? (

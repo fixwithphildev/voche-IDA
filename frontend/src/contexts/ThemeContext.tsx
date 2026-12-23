@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import type { ReactNode } from 'react';
+import { textColorOn } from '../utils/themeUtils';
 
 type Theme = 'light' | 'dark';
 
@@ -22,14 +23,29 @@ export interface ThemeContextType {
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 const THEME_STORAGE_KEY = 'voce_theme';
-const COLORS_STORAGE_KEY = 'voce_theme_colors';
+// The colours someone picked for themselves. The site's own colours are in index.css.
+const COLORS_STORAGE_KEY = 'voche_custom_colors';
+// Held the old green theme for every visitor, picked or not
+const OLD_COLORS_STORAGE_KEY = 'voce_theme_colors';
 const FONT_STORAGE_KEY = 'voce_theme_font';
 
-const DEFAULT_COLORS: ThemeColors = {
-  primary: '161 94% 30%', // Professional Emerald
-  secondary: '215 25% 27%', // Slate Navy
-  accent: '245 58% 51%', // Indigo Accent
+/** The light mode colours of index.css, to show in the colour pickers. */
+export const VOCHE_COLORS: ThemeColors = {
+  primary: '210 100% 40%',
+  secondary: '220 29% 93.9%',
+  accent: '11.1 82.7% 61.6%',
 };
+
+const COLOR_KEYS = ['primary', 'secondary', 'accent'] as const;
+
+function savedColors(): Partial<ThemeColors> {
+  localStorage.removeItem(OLD_COLORS_STORAGE_KEY);
+  try {
+    return JSON.parse(localStorage.getItem(COLORS_STORAGE_KEY) || '{}') ?? {};
+  } catch {
+    return {};
+  }
+}
 
 const DEFAULT_FONT = 'Inter';
 
@@ -39,10 +55,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return (stored as Theme) || 'light';
   });
 
-  const [colors, setColors] = useState<ThemeColors>(() => {
-    const stored = localStorage.getItem(COLORS_STORAGE_KEY);
-    return stored ? JSON.parse(stored) : DEFAULT_COLORS;
-  });
+  const [customColors, setCustomColors] = useState<Partial<ThemeColors>>(savedColors);
+  const colors: ThemeColors = { ...VOCHE_COLORS, ...customColors };
 
   const [font, setFont] = useState<string>(() => {
     return localStorage.getItem(FONT_STORAGE_KEY) || DEFAULT_FONT;
@@ -54,15 +68,24 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, [theme]);
 
   useEffect(() => {
-    localStorage.setItem(COLORS_STORAGE_KEY, JSON.stringify(colors));
-    const root = document.documentElement;
-    root.style.setProperty('--primary', colors.primary);
-    root.style.setProperty('--secondary', colors.secondary);
-    root.style.setProperty('--accent', colors.accent);
+    if (Object.keys(customColors).length > 0) {
+      localStorage.setItem(COLORS_STORAGE_KEY, JSON.stringify(customColors));
+    } else {
+      localStorage.removeItem(COLORS_STORAGE_KEY);
+    }
 
-    // Also update rings and borders that use primary
-    root.style.setProperty('--ring', colors.primary);
-  }, [colors]);
+    // Only a picked colour is set here, so that index.css decides everything else in light and dark mode
+    const root = document.documentElement;
+    const set = (name: string, value?: string) =>
+      value ? root.style.setProperty(name, value) : root.style.removeProperty(name);
+    COLOR_KEYS.forEach((key) => {
+      const color = customColors[key];
+      set(`--${key}`, color);
+      set(`--${key}-foreground`, color && textColorOn(color));
+    });
+    set('--primary-hover', customColors.primary);
+    set('--ring', customColors.primary);
+  }, [customColors]);
 
   useEffect(() => {
     localStorage.setItem(FONT_STORAGE_KEY, font);
@@ -87,7 +110,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   };
 
   const updateColor = (key: keyof ThemeColors, value: string) => {
-    setColors(prev => ({ ...prev, [key]: value }));
+    setCustomColors(prev => ({ ...prev, [key]: value }));
   };
 
   const updateFont = (newFont: string) => {
@@ -95,7 +118,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   };
 
   const resetTheme = () => {
-    setColors(DEFAULT_COLORS);
+    setCustomColors({});
     setFont(DEFAULT_FONT);
   };
 

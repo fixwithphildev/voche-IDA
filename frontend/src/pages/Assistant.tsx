@@ -156,7 +156,6 @@ export default function Assistant() {
       <PageHeader
         title="VOCHE AI Assistant"
         description="Your intelligent companion for navigating health research and clinical trials."
-        variant="green"
         action={
           <div className="hidden md:flex items-center gap-2">
             <Button
@@ -206,7 +205,7 @@ export default function Assistant() {
                       className={`w-10 h-10 rounded-full flex items-center justify-center shadow-sm shrink-0 ${
                         isUser
                           ? 'bg-primary text-primary-foreground'
-                          : 'bg-secondary-color dark:bg-secondary-color text-white'
+                          : 'bg-secondary text-secondary-foreground'
                       }`}
                     >
                       {isUser ? <User size={18} /> : <Bot size={18} />}
@@ -220,10 +219,10 @@ export default function Assistant() {
                       <div
                         className={`p-4 rounded-2xl shadow-md inline-block text-left ${
                           isUser
-                            ? 'bg-primary-color !text-white rounded-tr-none border border-primary-color/50'
+                            ? 'bg-primary-color !text-primary-foreground rounded-tr-none border border-primary-color/50'
                             : message.safety_flagged
                               ? 'bg-red-700 !text-white border border-red-700 rounded-tl-none'
-                              : 'bg-slate-600 dark:bg-secondary-color !text-white border border-slate-600 dark:border-secondary-color/50 rounded-tl-none'
+                              : 'bg-muted text-foreground border border-border rounded-tl-none'
                         }`}
                       >
                         <div className={`text-sm leading-relaxed ${isUser ? 'font-medium' : ''}`}>
@@ -234,7 +233,7 @@ export default function Assistant() {
                               li: ({ node, ...props }) => <li className="mb-1" {...props} />,
                               p: ({ node, ...props }) => <p className="mb-2 last:mb-0 whitespace-pre-wrap" {...props} />,
                               strong: ({ node, ...props }) => <strong className="font-semibold" {...props} />,
-                              a: ({ node, ...props }) => <a className="text-blue-500 hover:underline" {...props} />,
+                              a: ({ node, ...props }) => <a className={isUser || message.safety_flagged ? 'underline' : 'text-primary underline'} {...props} />,
                             }}
                           >
                             {message.content}
@@ -300,7 +299,7 @@ export default function Assistant() {
 
               {isTyping && (
                 <div className="flex gap-4">
-                  <div className="w-10 h-10 bg-secondary-color text-secondary-white rounded-full flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 bg-secondary text-secondary-foreground rounded-full flex items-center justify-center shrink-0">
                     <Bot size={18} />
                   </div>
                   <div className="bg-card text-card-foreground border border-border shadow-md p-4 rounded-2xl rounded-tl-none">
@@ -339,7 +338,7 @@ export default function Assistant() {
                   disabled={!inputMessage.trim() || isTyping}
                   size="icon"
                   aria-label="Send message"
-                  className="h-12 w-12 shadow-md hover:scale-105 transition-transform bg-primary-color cursor-pointer text-white"
+                  className="h-12 w-12 shadow-md hover:scale-105 transition-transform cursor-pointer"
                 >
                   <Send size={18} />
                 </Button>
@@ -373,10 +372,10 @@ export default function Assistant() {
         {/* Sidebar */}
         <div className="space-y-6">
           {/* Conversation History */}
-          <Card className="p-5 shadow-lg bg-gradient-to-br from-blue-50 to-blue-100 dark:from-slate-800 dark:to-slate-900 border border-blue-200 dark:border-slate-700 text-white/90 backdrop-blur-md hover:shadow-xl transition-all duration-300 rounded-2xl">
+          <Card className="p-5 shadow-sm">
             <h3 className="font-bold text-sm mb-4 flex items-center gap-2 text-foreground pb-3 border-b border-border/50">
               <History size={18} className="text-primary-color" />
-              <span className="text-blue-900 dark:text-blue-100">Your Conversations</span>
+              <span className="text-foreground">Your Conversations</span>
             </h3>
 
             {!isAuthenticated ? (
@@ -386,7 +385,7 @@ export default function Assistant() {
                 className="w-full justify-start text-xs h-auto py-3 px-4 whitespace-normal text-left bg-background/50 border border-border/40 shadow-sm hover:shadow-md hover:bg-primary-color/10 hover:text-primary-color hover:border-primary-color/30 transition-all duration-300 cursor-pointer rounded-xl"
                 onClick={() => openAuthModal(SIGN_IN_MESSAGE)}
               >
-                <span className="font-medium text-blue-900 dark:text-slate-200">Sign in to save and revisit your chats.</span>
+                <span className="font-medium text-foreground">Sign in to save and revisit your chats.</span>
               </Button>
             ) : (
               <div className="space-y-2.5">
@@ -395,14 +394,14 @@ export default function Assistant() {
                   size="sm"
                   onClick={startNewChat}
                   disabled={isTyping}
-                  className="w-full justify-start text-xs h-auto py-3 px-4 bg-background/50 border border-border/40 shadow-sm hover:shadow-md hover:bg-primary-color/10 dark:hover:bg-primary-color hover:text-primary-color dark:hover:text-white hover:border-primary-color/30 transition-all duration-300 cursor-pointer rounded-xl"
+                  className="w-full justify-start text-xs h-auto py-3 px-4 bg-background/50 border border-border/40 shadow-sm hover:shadow-md hover:bg-primary-color/10 hover:text-primary-color hover:border-primary-color/30 transition-all duration-300 cursor-pointer rounded-xl"
                 >
                   <MessageSquarePlus size={14} className="mr-2 text-primary-color" />
-                  <span className="font-medium text-blue-900 dark:text-slate-200">New chat</span>
+                  <span className="font-medium text-foreground">New chat</span>
                 </Button>
 
                 {conversations.length === 0 && (
-                  <p className="text-xs text-blue-800 dark:text-slate-300 px-1">No saved conversations yet.</p>
+                  <p className="text-xs text-muted-foreground px-1">No saved conversations yet.</p>
                 )}
 
                 <ul className="space-y-2 max-h-72 overflow-y-auto custom-scrollbar">
@@ -423,7 +422,7 @@ export default function Assistant() {
                           aria-current={isActive ? 'true' : undefined}
                           className="flex-1 min-w-0 text-left py-2.5 pl-3 cursor-pointer"
                         >
-                          <span className={`block text-xs font-medium line-clamp-1 ${isActive ? 'text-primary-color' : 'text-blue-900 dark:text-slate-200'}`}>
+                          <span className={`block text-xs font-medium line-clamp-1 ${isActive ? 'text-primary-color' : 'text-foreground'}`}>
                             {conversation.title || 'New conversation'}
                           </span>
                           <span className="block text-[10px] text-muted-foreground">
@@ -449,7 +448,7 @@ export default function Assistant() {
           </Card>
 
           {/* Assistant Capabilities */}
-          <Card className="p-5 shadow-lg bg-gradient-to-br from-blue-50 to-blue-100 dark:from-slate-800 dark:to-slate-900 border border-blue-200 dark:border-slate-700 text-white/90 backdrop-blur-md hover:shadow-xl transition-all duration-300 rounded-2xl">
+          <Card className="p-5 shadow-sm">
             <h3 className="font-bold text-sm mb-4 flex items-center gap-2 text-primary-color pb-3 border-b border-border/50">
               <HelpCircle size={18} className="text-primary-color/80"/>
               I Can Help With
@@ -457,26 +456,26 @@ export default function Assistant() {
 
             <ul className="space-y-3 text-sm">
               <li className="group flex items-start gap-3 p-3 rounded-xl bg-background/50 border border-border/40 shadow-sm hover:shadow-md hover:bg-primary-color/5 hover:border-primary-color/30 hover:scale-[1.02] transition-all duration-300">
-                <div className="w-1.5 h-1.5 bg-primary-color rounded-full mt-2 shrink-0 group-hover:scale-125 transition-transform duration-300"></div>
+                <div className="w-1.5 h-1.5 bg-muted-foreground rounded-full mt-2 shrink-0 group-hover:scale-125 transition-transform duration-300"></div>
                 <span className="text-foreground/70 group-hover:text-primary-color dark:group-hover:text-foreground transition-colors font-medium">Finding clinical trials based on your condition and location</span>
               </li>
               <li className="group flex items-start gap-3 p-3 rounded-xl bg-background/50 border border-border/40 shadow-sm hover:shadow-md hover:bg-primary-color/5 hover:border-primary-color/30 hover:scale-[1.02] transition-all duration-300">
-                <div className="w-1.5 h-1.5 bg-secondary-color rounded-full mt-2 shrink-0 group-hover:scale-125 transition-transform duration-300"></div>
+                <div className="w-1.5 h-1.5 bg-accent rounded-full mt-2 shrink-0 group-hover:scale-125 transition-transform duration-300"></div>
                 <span className="text-foreground/70 group-hover:text-primary-color dark:group-hover:text-foreground transition-colors font-medium">Explaining informed consent and patient rights</span>
               </li>
               <li className="group flex items-start gap-3 p-3 rounded-xl bg-background/50 border border-border/40 shadow-sm hover:shadow-md hover:bg-primary-color/5 hover:border-primary-color/30 hover:scale-[1.02] transition-all duration-300">
-                <div className="w-1.5 h-1.5 bg-accent-color rounded-full mt-2 shrink-0 group-hover:scale-125 transition-transform duration-300"></div>
+                <div className="w-1.5 h-1.5 bg-teal-color rounded-full mt-2 shrink-0 group-hover:scale-125 transition-transform duration-300"></div>
                 <span className="text-foreground/70 group-hover:text-primary-color dark:group-hover:text-foreground transition-colors font-medium">Connecting you with relevant community discussions</span>
               </li>
               <li className="group flex items-start gap-3 p-3 rounded-xl bg-background/50 border border-border/40 shadow-sm hover:shadow-md hover:bg-primary-color/5 hover:border-primary-color/30 hover:scale-[1.02] transition-all duration-300">
-                <div className="w-1.5 h-1.5 bg-blue-color rounded-full mt-2 shrink-0 group-hover:scale-125 transition-transform duration-300"></div>
+                <div className="w-1.5 h-1.5 bg-purple-color rounded-full mt-2 shrink-0 group-hover:scale-125 transition-transform duration-300"></div>
                 <span className="text-foreground/70 group-hover:text-primary-color dark:group-hover:text-foreground transition-colors font-medium">Recommending educational resources</span>
               </li>
             </ul>
           </Card>
 
           {/* Suggested Topics */}
-          <Card className="p-5 shadow-lg bg-gradient-to-br from-blue-50 to-blue-100 dark:from-slate-800 dark:to-slate-900 border border-blue-200 dark:border-slate-700 text-white/90 backdrop-blur-md hover:shadow-xl transition-all duration-300 rounded-2xl">
+          <Card className="p-5 shadow-sm">
             <h3 className="font-bold text-sm mb-4 flex items-center gap-2 text-foreground pb-3 border-b border-border/50">
               <MessageCircle size={18} className="text-primary-color" />
               Suggested Topics
@@ -487,7 +486,7 @@ export default function Assistant() {
                   key={index}
                   variant="ghost"
                   size="sm"
-                  className="w-full justify-start text-xs h-auto py-3 px-4 whitespace-normal text-left bg-background/50 border border-border/40 shadow-sm hover:shadow-md hover:bg-primary-color/10 dark:hover:bg-primary-color hover:text-primary-color dark:hover:text-white hover:border-primary-color/30 hover:translate-x-1.5 transition-all duration-300 cursor-pointer rounded-xl"
+                  className="w-full justify-start text-xs h-auto py-3 px-4 whitespace-normal text-left bg-background/50 border border-border/40 shadow-sm hover:shadow-md hover:bg-primary-color/10 hover:text-primary-color hover:border-primary-color/30 hover:translate-x-1.5 transition-all duration-300 cursor-pointer rounded-xl"
                   onClick={() => sendMessage(suggestion)}
                   disabled={isTyping}
                 >
@@ -498,14 +497,14 @@ export default function Assistant() {
           </Card>
 
           {/* Tips */}
-          <div className="p-5 rounded-xl bg-gradient-to-br from-blue-50 to-blue-100 dark:from-slate-800 dark:to-slate-900 border border-blue-200 dark:border-slate-700 shadow-md">
-            <h3 className="font-semibold mb-3 text-blue-900 dark:text-blue-100 text-sm flex items-center gap-2">
+          <div className="p-5 rounded-xl border border-border bg-muted/50">
+            <h3 className="font-semibold mb-3 text-foreground text-sm flex items-center gap-2">
               <Lightbulb size={16} className="text-yellow-500" /> Tips for Better Help
             </h3>
-            <ul className="text-xs space-y-2 text-blue-800 dark:text-slate-300 font-medium">
-              <li className="flex items-start gap-2"><span className="text-blue-500 mt-0.5">•</span> Be specific about your location and condition</li>
-              <li className="flex items-start gap-2"><span className="text-blue-500 mt-0.5">•</span> Ask follow-up questions for clarification</li>
-              <li className="flex items-start gap-2"><span className="text-blue-500 mt-0.5">•</span> Use "show me" or "find" for actionable requests</li>
+            <ul className="text-xs space-y-2 text-muted-foreground font-medium">
+              <li className="flex items-start gap-2"><span className="mt-0.5">•</span> Be specific about your location and condition</li>
+              <li className="flex items-start gap-2"><span className="mt-0.5">•</span> Ask follow-up questions for clarification</li>
+              <li className="flex items-start gap-2"><span className="mt-0.5">•</span> Use "show me" or "find" for actionable requests</li>
             </ul>
           </div>
         </div>

@@ -44,10 +44,10 @@ const resourceTypes = [
     icon: BookOpen,
     color: "bg-primary-color",
   },
-  { id: "video", name: "Videos", icon: Video, color: "bg-red-500" },
-  { id: "document", name: "Documents", icon: FileText, color: "bg-blue-500" },
-  { id: "toolkit", name: "Toolkits", icon: Download, color: "bg-green-500" },
-  { id: "course", name: "Courses", icon: Award, color: "bg-purple-500" },
+  { id: "video", name: "Videos", icon: Video, color: "bg-accent" },
+  { id: "document", name: "Documents", icon: FileText, color: "bg-primary-color" },
+  { id: "toolkit", name: "Toolkits", icon: Download, color: "bg-teal-color" },
+  { id: "course", name: "Courses", icon: Award, color: "bg-purple-color" },
 ];
 
 const categories = [
@@ -171,7 +171,6 @@ export default function ResourceLibrary() {
       <PageHeader
         title="Educational Hub & Resources"
         description="Access comprehensive educational materials, toolkits, and training resources."
-        variant="green"
         action={
           <div className="flex flex-col items-stretch gap-3">
             <div className="flex gap-4 text-sm font-medium bg-white/10 backdrop-blur-md p-4 rounded-xl shadow-inner text-white">
@@ -193,7 +192,8 @@ export default function ResourceLibrary() {
             {canSubmit && (
               <Button
                 onClick={() => setIsSubmitOpen(true)}
-                className="gap-2 bg-white text-primary-color hover:bg-white/90 font-semibold shadow-md cursor-pointer"
+                variant="hero"
+                className="gap-2 font-semibold cursor-pointer"
               >
                 <Plus size={16} />
                 Share a resource
@@ -266,8 +266,8 @@ export default function ResourceLibrary() {
               className={`p-4 cursor-pointer transition-all duration-300 border border-transparent group/tab
                 ${
                   isActive
-                    ? "bg-primary-color text-white shadow-md scale-105 border-primary-color/20"
-                    : "bg-card hover:bg-primary-color hover:text-primary-color hover:shadow-md hover:scale-105 hover:border-primary-color/10"
+                    ? "bg-primary-color text-primary-foreground shadow-md border-primary-color/20"
+                    : "bg-card hover:bg-primary-muted hover:text-primary hover:border-primary/30"
                 }`}
               onClick={() => {
                 setSelectedType(type.id);
@@ -278,8 +278,8 @@ export default function ResourceLibrary() {
                 className={`w-10 h-10 rounded-lg flex items-center justify-center mb-3 shadow-sm transition-all duration-300
                   ${
                     isActive
-                      ? "bg-white text-primary-color scale-110"
-                      : "bg-primary-color/10 text-primary-color group-hover/tab:bg-white group-hover/tab:text-primary-color group-hover/tab:scale-110"
+                      ? "bg-white text-brand-blue"
+                      : "bg-primary-color/10 text-primary-color"
                   }`}
               >
                 <Icon size={20} />
@@ -430,20 +430,19 @@ export default function ResourceLibrary() {
                 return (
                   <Card
                     key={resource.resource_id}
-                    className="p-6 bg-gradient-to-br from-card to-accent/5 border-accent/20 hover:shadow-lg transition-all hover:border-accent/40 group"
+                    className="p-6 hover:shadow-lg transition-shadow group"
                   >
                     <div className="flex items-start justify-between mb-4">
-                      <div className="bg-white dark:bg-accent/20 text-accent p-2.5 rounded-xl shadow-sm">
-                        <TypeIcon size={24} className="text-primary-color" />
+                      <div className="bg-muted p-2.5 rounded-xl">
+                        <TypeIcon size={24} className="text-muted-foreground" />
                       </div>
                       <Badge
-                        variant="secondary"
-                        className="bg-accent text-accent-foreground hover:bg-accent/90"
+                        className="trust-coral"
                       >
                         Featured
                       </Badge>
                     </div>
-                    <h3 className="font-bold text-lg mb-2 group-hover:text-accent transition-colors line-clamp-2">
+                    <h3 className="font-bold text-lg mb-2 group-hover:text-primary transition-colors line-clamp-2">
                       {resource.title}
                     </h3>
                     <p className="text-sm text-muted-foreground mb-4 line-clamp-2">
@@ -461,10 +460,6 @@ export default function ResourceLibrary() {
                     <Button
                       size="sm"
                       className="w-full shadow-md group-hover:scale-[1.02] transition-transform cursor-pointer"
-                      style={{
-                        backgroundColor: "hsl(var(--lime))",
-                        color: "white",
-                      }}
                       onClick={() =>
                         navigate(`/resources/${resource.resource_id}`)
                       }
@@ -526,7 +521,7 @@ export default function ResourceLibrary() {
                   </Badge>
                 </div>
 
-                  <h3 className="font-bold text-lg mb-2 group-hover:text-primary dark:group-hover:text-accent transition-colors line-clamp-2">
+                  <h3 className="font-bold text-lg mb-2 group-hover:text-primary transition-colors line-clamp-2">
                   {resource.title}
                 </h3>
                 <p className="text-sm text-muted-foreground mb-4 line-clamp-3 flex-grow">
@@ -567,10 +562,6 @@ export default function ResourceLibrary() {
                     <Button
                       size="sm"
                       className="flex-1 gap-2 shadow-sm cursor-pointer"
-                      style={{
-                        backgroundColor: "hsl(var(--primary))",
-                        color: "white",
-                      }}
                       onClick={(e) => {
                         e.stopPropagation();
                         navigate(`/resources/${resource.resource_id}`);
@@ -583,10 +574,6 @@ export default function ResourceLibrary() {
                     <Button
                       size="sm"
                       className="flex-1 gap-2 shadow-sm cursor-pointer"
-                      style={{
-                        backgroundColor: "hsl(var(--primary))",
-                        color: "white",
-                      }}
                       onClick={(e) => {
                         e.stopPropagation();
                         navigate(`/resources/${resource.resource_id}`);
@@ -599,10 +586,6 @@ export default function ResourceLibrary() {
                     <Button
                       size="sm"
                       className="flex-1 gap-2 shadow-sm cursor-pointer"
-                      style={{
-                        backgroundColor: "hsl(var(--primary))",
-                        color: "white",
-                      }}
                       onClick={(e) => {
                         e.stopPropagation();
                         navigate(`/resources/${resource.resource_id}`);
@@ -614,12 +597,8 @@ export default function ResourceLibrary() {
                   )}
                   <Button
                     size="sm"
-                    variant="secondary"
+                    variant="outline"
                     className="px-3 cursor-pointer"
-                    style={{
-                      backgroundColor: "hsl(var(--teal))",
-                      color: "white",
-                    }}
                     onClick={(e) => {
                       e.stopPropagation();
                       navigate(`/resources/${resource.resource_id}`);
@@ -675,8 +654,8 @@ export default function ResourceLibrary() {
       {/* Learning Paths */}
       <Card className="p-8 bg-card border border-border/60 shadow-sm">
         <div className="flex items-center gap-4 mb-6">
-          <div className="bg-secondary/10 text-secondary p-3 rounded-xl shadow-sm">
-            <Award size={24} className="text-teal-color" />
+          <div className="trust-teal p-3 rounded-xl">
+            <Award size={24} />
           </div>
           <div>
             <h3 className="font-bold text-lg text-foreground">
@@ -708,14 +687,14 @@ export default function ResourceLibrary() {
             <Button
               key={i}
               variant="outline"
-              className="h-auto p-5 text-left bg-background hover:bg-secondary/5 hover:border-secondary/50 group whitespace-normal transition-all"
+              className="h-auto p-5 text-left group whitespace-normal transition-all"
             >
               <div>
-                <div className="font-bold mb-1 group-hover:text-secondary transition-colors text-foreground">
+                <div className="font-bold mb-1 group-hover:text-primary transition-colors text-foreground">
                   {path.title}
                 </div>
                 <div className="text-xs text-muted-foreground font-medium flex items-center gap-2">
-                  <span className="bg-secondary/10 text-teal-color px-2 py-0.5 rounded text-[10px] uppercase tracking-wide">
+                  <span className="trust-teal px-2 py-0.5 rounded text-[10px] uppercase tracking-wide">
                     Path
                   </span>
                   {path.modules} modules • {path.duration}

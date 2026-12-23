@@ -255,7 +255,7 @@ export default function ModerationQueue({ source, escalations = false }: {
               aria-selected={p.active}
               onClick={p.pick}
               className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer ${
-                p.active ? 'bg-primary-color text-white' : 'text-muted-foreground hover:text-foreground'
+                p.active ? 'bg-primary-color text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               {p.label}
@@ -485,7 +485,7 @@ function EscalationRow({ item, busy, onTag, onPassOn }: {
       <div className="flex flex-wrap items-center gap-2 text-sm rounded-xl border border-[hsl(var(--border))] px-4 py-3">
         <ToneBadge tone={current.tone}>{item.escalation === 'pharmacovigilance' ? <Pill size={12} /> : <Scale size={12} />} {current.label}</ToneBadge>
         <span className="flex items-center gap-1.5 text-muted-foreground">
-          <Send size={14} className="text-green-600" />
+          <Send size={14} className="text-success" />
           Passed on{item.escalation_sent_by_name && <> by <span className="font-medium text-foreground">{item.escalation_sent_by_name}</span></>}
           {' '}on {formatDate(item.escalation_sent_at)}
           {item.escalation_note && <>: <span className="text-foreground">{item.escalation_note}</span></>}
@@ -498,7 +498,7 @@ function EscalationRow({ item, busy, onTag, onPassOn }: {
     const other: Escalation = item.escalation === 'pharmacovigilance' ? 'legal' : 'pharmacovigilance';
     return (
       <div className={`flex flex-wrap items-center gap-2 rounded-xl border px-4 py-3 ${
-        item.escalation === 'pharmacovigilance' ? 'border-amber-400/60 bg-amber-500/5' : 'border-blue-400/50 bg-blue-500/5'}`}>
+        item.escalation === 'pharmacovigilance' ? 'border-amber-400/60 bg-amber-500/5' : 'border-purple-color/40 bg-purple-color/5'}`}>
         <ToneBadge tone={current.tone}>{item.escalation === 'pharmacovigilance' ? <Pill size={12} /> : <Scale size={12} />} {current.label}</ToneBadge>
         <span className="text-sm text-muted-foreground">This may be {current.what}. Pass it on, then record it here.</span>
         <div className="flex flex-wrap gap-2 ml-auto">

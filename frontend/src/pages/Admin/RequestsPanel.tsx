@@ -9,7 +9,7 @@ export default function RequestsPanel({ waiting }: { waiting?: number }) {
   const [params, setParams] = useSearchParams();
   const view: View = params.get('view') === 'demand' ? 'demand' : 'review';
   const pill = (active: boolean) => `px-4 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer ${
-    active ? 'bg-primary-color text-white' : 'text-muted-foreground hover:text-foreground'}`;
+    active ? 'bg-primary-color text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`;
   const show = (next: View) => setParams(next === 'review' ? { tab: 'requests' } : { tab: 'requests', view: next }, { replace: true });
 
   return (

@@ -42,7 +42,7 @@ export default function Forbidden() {
           </Button>
 
           <Button
-            className="w-full h-12 bg-primary-color text-white hover:bg-primary-color/90 rounded-xl flex items-center justify-center gap-2 shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer"
+            className="w-full h-12 bg-primary-color text-primary-foreground hover:bg-primary-hover rounded-xl flex items-center justify-center gap-2 shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer"
             onClick={() => navigate("/")}
           >
             <Home size={18} />
