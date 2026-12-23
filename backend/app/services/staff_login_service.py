@@ -33,7 +33,7 @@ _COMMON = {"password", "passw0rd", "pass1234", "admin123", "admin", "welcome", "
 # Checked when there is nothing to check, so an unknown address takes as long as a known one
 _NOTHING = hash_password(secrets.token_hex(8))
 
-WRONG_PASSWORD = "The email address or password is wrong. If IT or HR gave you a new code, choose \"I have a code\"."
+WRONG_PASSWORD = "The email address, password or code is wrong. Forgot your password, or is your code old? Ask IT or HR for a new code."
 WRONG_CODE = "The email address or code is wrong, or the code was already used or has expired. Ask IT or HR for a new one."
 
 
@@ -109,20 +109,31 @@ def access_off() -> HTTPException:
         "code": "access_off", "message": "Your access to the staff area is switched off. Ask the IT department if this is a mistake."})
 
 
+def _usable_code(login: Optional[Dict[str, Any]]) -> Optional[str]:
+    """The hash of a code that is waiting and hasn't expired."""
+    return login["code_hash"] if login and login["code_hash"] and login["code_expires_at"] > datetime.now(timezone.utc) else None
+
+
 async def sign_in(conn, email: str, password: str) -> Dict[str, Any]:
+    """With their password. The first time the code works here too, but only leads to choosing a password (409)."""
     login = await _count_try(conn, email)
-    if not verify_password(password, (login and login["password_hash"]) or _NOTHING):
+    code = _usable_code(login)  # never together with a password: new_code clears it
+    if code:
+        password = "".join(password.split())
+    if not verify_password(password, code or (login and login["password_hash"]) or _NOTHING):
         raise await _wrong(conn, login, WRONG_PASSWORD)
     await _right(conn, login)
     await _must_have_access(conn, email)
+    if code:
+        raise HTTPException(status_code=409, detail={
+            "code": "choose_password", "message": "Your code is right. Choose \"I have a code\" to set your password."})
     return _token(login)
 
 
 async def check_code(conn, email: str, code: str) -> Dict[str, Any]:
     """The code is right and can still be used. It is only used up once a password is chosen."""
     login = await _count_try(conn, email)
-    usable = login and login["code_hash"] and login["code_expires_at"] > datetime.now(timezone.utc)
-    if not verify_password(code, login["code_hash"] if usable else _NOTHING):
+    if not verify_password(code, _usable_code(login) or _NOTHING):
         raise await _wrong(conn, login, WRONG_CODE)
     await _right(conn, login)
     await _must_have_access(conn, email)

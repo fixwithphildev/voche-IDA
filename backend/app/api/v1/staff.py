@@ -30,7 +30,7 @@ async def require_staff(token: Optional[HTTPAuthorizationCredentials] = Security
 
 @router.post("/login", response_model=StaffSession)
 async def sign_in(data: StaffSignIn, conn=Depends(get_connection)):
-    """With the staff address and the password they chose."""
+    """With the staff address and the password they chose. 409 choose_password: this is their one-time code, and it is right."""
     return await logins.sign_in(conn, data.email, data.password)
 
 

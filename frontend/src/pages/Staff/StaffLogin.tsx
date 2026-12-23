@@ -38,8 +38,14 @@ export default function StaffLogin() {
       queryClient.removeQueries({ queryKey: STAFF_KEY });
       navigate('/staff', { replace: true });
     },
-    onError: (err: { message?: unknown }) =>
-      setError(typeof err?.message === 'string' ? err.message : 'Check what you entered and try again.'),
+    onError: (err: { code?: string; message?: unknown }) => {
+      // They typed their one-time code as the password, and it is right
+      if (step === 'password' && err?.code === 'choose_password') {
+        setCode(password);
+        return go('choose');
+      }
+      setError(typeof err?.message === 'string' ? err.message : 'Check what you entered and try again.');
+    },
   });
 
   // Only when the page opens: a login made here goes to /staff by itself
@@ -89,7 +95,8 @@ export default function StaffLogin() {
                   value={email} onChange={e => setEmail(e.target.value)} />
               </div>
               {step === 'password' ? (
-                <PasswordField id="staff-password" label="Password" value={password} onChange={setPassword} />
+                <PasswordField id="staff-password" label="Password or one-time code" value={password} onChange={setPassword}
+                  hint="First time here? Enter the 6-digit code from IT or HR." />
               ) : (
                 <div className="space-y-2">
                   <Label htmlFor="staff-code">One-time code</Label>
@@ -115,7 +122,7 @@ export default function StaffLogin() {
           )}
         </div>
         <Note>
-          {step === 'password' && <>First time here, or forgot your password? Ask the IT department or HR for a code.<br /></>}
+          {step === 'password' && <>No code, or forgot your password? Ask the IT department or HR.<br /></>}
           Not staff? <Link to="/login" className="text-primary hover:underline">Go to the public login</Link>.
         </Note>
       </Card>
@@ -139,7 +146,7 @@ function PasswordField({ id, label, value, onChange, hint, isNew, autoFocus }: {
           minLength={isNew ? PASSWORD.min : undefined} maxLength={PASSWORD.max} autoFocus={autoFocus} className="pr-11"
           value={value} onChange={e => onChange(e.target.value)} aria-describedby={hint && `${id}-hint`} />
         <Button type="button" variant="ghost" size="icon" className="absolute right-0 top-0 h-full w-11 text-muted-foreground"
-          onClick={() => setShown(s => !s)} aria-label={shown ? 'Hide the password' : 'Show the password'}>
+          onClick={() => setShown(s => !s)} aria-label={shown ? 'Hide what you typed' : 'Show what you typed'}>
           {shown ? <EyeOff size={16} /> : <Eye size={16} />}
         </Button>
       </div>

@@ -103,7 +103,10 @@ async def test_a_code_then_a_password_of_their_own(client, team, bodies):
     stored = await sql("SELECT code_hash FROM staff_logins WHERE email = $1", ada["email"], fetch="fetchval")
     assert code not in stored
 
-    assert (await enter(client, "", password=code)).status_code == 401  # the code is not a password
+    # In the password box the code only leads to choosing a password
+    for typed in (code, f" {code[:3]} {code[3:]}"):
+        res = await enter(client, "", password=typed)
+        assert res.status_code == 409 and res.json()["detail"]["code"] == "choose_password" and "access_token" not in res.text
     # Looking whether the code is right doesn't use it up. Written with a space, and the address in capitals
     assert (await enter(client, "/code", email="ADA.ida@Example.com", code=f"{code[:3]} {code[3:]}")).status_code == 204
     me = await client.get(f"{STAFF}/me", headers=bearer(await enter(client, "/password", code=code, password="k7#q")))
@@ -112,6 +115,7 @@ async def test_a_code_then_a_password_of_their_own(client, team, bodies):
     # Used once. From now on it is the password
     assert (await enter(client, "/code", code=code)).status_code == 401
     assert (await enter(client, "/password", code=code, password="other1")).status_code == 401
+    assert (await enter(client, "", password=code)).status_code == 401
     headers = bearer(await enter(client, "", email="Ada.Ida@example.com", password="k7#q"))
     assert (await client.get(f"{STAFF}/me", headers=headers)).status_code == 200
     assert (await enter(client, "", password="K7#q")).status_code == 401
@@ -141,9 +145,17 @@ async def test_an_old_code_no_longer_works(client, team, bodies):
     ada = await add(client, team, bodies)
     await sql("UPDATE staff_logins SET code_expires_at = NOW() - INTERVAL '1 minute' WHERE email = $1", ada["email"])
     assert (await enter(client, "/code", code=ada["code"])).status_code == 401
+    assert (await enter(client, "", password=ada["code"])).status_code == 401
     assert (await enter(client, "/password", code=ada["code"], password="k7#q")).status_code == 401
     listed = (await client.get(f"{STAFF}/people", headers=team["hr"]["headers"])).json()
     assert next(p for p in listed if p["email"] == ada["email"])["login_state"] == "code_expired"
+
+
+async def test_guessing_a_code_in_the_password_box_counts_too(client, team, bodies):
+    code = (await add(client, team, bodies))["code"]
+    guesses = [await enter(client, path, **{name: "999"}) for path, name in (("", "password"), ("/code", "code")) * 3]
+    assert [g.status_code for g in guesses] == [401] * 5 + [429]
+    assert (await enter(client, "", password=code)).status_code == 429
 
 
 @pytest.mark.parametrize("path,wrong,right", [("", "password", "password"), ("/code", "code", "code")])

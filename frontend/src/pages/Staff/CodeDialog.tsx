@@ -14,7 +14,7 @@ export default function CodeDialog({ person, onClose }: { person: StaffPersonWit
   const [copied, setCopied] = useState(false);
   const message = [
     `Hi ${person.full_name.split(' ')[0]}, here is your one-time code for the VOCHE staff area: ${person.code}`,
-    `1. Open ${window.location.origin}/staff/login and choose "I have a code".`,
+    `1. Open ${window.location.origin}/staff/login`,
     `2. Enter ${person.email} and the code, then choose your own password.`,
     'The code works once. Do not share it.',
   ].join('\n');
