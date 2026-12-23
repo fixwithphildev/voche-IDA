@@ -389,6 +389,8 @@
 | 📧 `contact_email`   | `VARCHAR(255)`    | `NOT NULL`        | Primary contact email                     |
 | 🖼️ `logo`            | `VARCHAR(255)`    | `NULL`            | Logo image URL                            |
 | 👥 `member_count`    | `INTEGER`         | `DEFAULT 0`       | Total members                             |
+| 🔤 `short_name`      | `VARCHAR(20)`     | `NULL`            | For example `GHFC`                        |
+| ⭐ `is_lead_body`    | `BOOLEAN`         | `DEFAULT FALSE`   | One of the main bodies that run VOCHE; they have staff in `staff_access` |
 | 📅 `created_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | Record creation timestamp                 |
 | 🔄 `updated_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | Last update timestamp                     |
 
@@ -399,6 +401,28 @@
 **Constraints:**
 - `CHECK (org_type IN ('hospital', 'research_institution', 'advocacy_group', 'pharma', 'other'))`
 - `CHECK (membership_status IN ('pending', 'partner', 'affiliated', 'verified'))`
+
+---
+
+### `staff_access`
+*Who may open the staff area (`/staff`). People get in with the exact address listed here, signed in with Google.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `id`              | `UUID`            | `PRIMARY KEY`     | Entry identifier                          |
+| 📧 `email`           | `VARCHAR(255)`    | `NOT NULL`        | Lower case                                |
+| 👤 `full_name`       | `VARCHAR(255)`    | `NOT NULL`        | Name shown in the staff area              |
+| 🏢 `org_id`          | `UUID`            | `FOREIGN KEY, NULL`| References `organizations(org_id)`; empty for `superadmin` and `hr` |
+| 🎭 `role`            | `VARCHAR(20)`     | `NOT NULL`        | `superadmin`, `hr`, `admin`, `editor`, `viewer` |
+| ✅ `is_active`       | `BOOLEAN`         | `DEFAULT TRUE`    | Switched off when somebody leaves         |
+| 👮 `added_by`        | `UUID`            | `FOREIGN KEY, NULL`| References `users(id)`                   |
+| 👀 `last_seen_at`    | `TIMESTAMP`       | `NULL`            | Last visit to the staff area              |
+| 📅 `created_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | Record creation timestamp                 |
+| 🔄 `updated_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | Last update timestamp                     |
+
+**Constraints:**
+- `superadmin` and `hr` work across all bodies and have no `org_id`; the other roles always have one
+- One entry per address in each body, and one entry per address across all bodies
 
 ---
 

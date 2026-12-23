@@ -172,6 +172,14 @@ export const ORGANIZATIONS = {
   WG_DECIDE: (groupId: string, userId: string) => `${API_BASE}/organizations/working-groups/${groupId}/members/${userId}/decide`,
 };
 
+// The staff area: the main bodies and who works for them
+export const STAFF = {
+  ME: `${API_BASE}/staff/me`,
+  PEOPLE: `${API_BASE}/staff/people`,
+  PERSON: (id: string) => `${API_BASE}/staff/people/${id}`,
+  BODY: (orgId: string) => `${API_BASE}/staff/bodies/${orgId}`,
+};
+
 export const EVENTS = {
   LIST: `${API_BASE}/events/`,
   DETAILS: (id: string) => `${API_BASE}/events/${id}`,

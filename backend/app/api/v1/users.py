@@ -12,6 +12,7 @@ from app.models.profile_model import ProfileModel
 from app.models.user_model import UserModel
 from app.services.avatar_service import delete_avatar as delete_avatar_file, save_avatar
 from app.schemas.user import OnboardingComplete, UserDetailsResponse, UserProfileUpdate
+from app.services.staff_service import find_staff
 from app.services.verification_service import (
     check_expiration_date, delete_licence, store_licence, submit_licence,
 )
@@ -33,7 +34,8 @@ async def get_my_profile(
     profile = await profile_model.get_profile_by_user_id(current_user["id"])
     if not profile:
         raise HTTPException(status_code=404, detail="User not found")
-        
+
+    profile.is_staff = await find_staff(conn, current_user) is not None
     return profile
 
 
@@ -64,7 +66,8 @@ async def update_my_profile(
     profile = await profile_model.get_profile_by_user_id(user_id)
     if not profile:
         raise HTTPException(status_code=404, detail="User not found")
-        
+
+    profile.is_staff = await find_staff(conn, current_user) is not None
     return profile
 
 

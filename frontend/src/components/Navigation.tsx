@@ -4,6 +4,7 @@ import { VocheLogo } from "./ui/VocheLogo";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
 import {
+  Building2,
   Home,
   FlaskConical,
   Handshake,
@@ -234,6 +235,16 @@ export default function Navigation() {
                   >
                     <ShieldAlert className="h-4 w-4 opacity-70" />
                     <span className="font-bold text-xs">Admin portal</span>
+                  </DropdownMenuItem>
+                )}
+
+                {user.is_staff && (
+                  <DropdownMenuItem
+                    onClick={() => navigate("/staff")}
+                    className="px-4 py-2.5 rounded-xl focus:bg-primary-color/10 focus:text-primary-color cursor-pointer transition-colors gap-3"
+                  >
+                    <Building2 className="h-4 w-4 opacity-70" />
+                    <span className="font-bold text-xs">Staff area</span>
                   </DropdownMenuItem>
                 )}
 

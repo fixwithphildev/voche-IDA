@@ -27,6 +27,7 @@ from app.api.v1.messaging import router as messaging_router
 from app.api.v1.clinical_observations import router as clinical_observations_router
 from app.api.v1.resources import router as resources_router
 from app.api.v1.organizations import router as organizations_router
+from app.api.v1.staff import router as staff_router
 from app.api.v1.events import router as events_router
 from app.api.v1.events import user_events_router
 from app.api.v1.surveys import router as surveys_router
@@ -131,6 +132,7 @@ app.include_router(messaging_router, prefix="/api/v1")
 app.include_router(clinical_observations_router, prefix="/api/v1")
 app.include_router(resources_router, prefix="/api/v1")
 app.include_router(organizations_router, prefix="/api/v1")
+app.include_router(staff_router, prefix="/api/v1")
 app.include_router(events_router, prefix="/api/v1")
 app.include_router(user_events_router, prefix="/api/v1")
 app.include_router(surveys_router, prefix="/api/v1")

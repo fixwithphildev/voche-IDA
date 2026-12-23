@@ -105,8 +105,7 @@ async def setup_test_db():
             if not _schema_built:
                 await _build_schema(conn)
                 _schema_built = True
-            else:
-                await _empty_all_tables(conn)
+            await _empty_all_tables(conn)
     except Exception as e:
         print(f"❌ DB Setup Error: {e}")
         raise e

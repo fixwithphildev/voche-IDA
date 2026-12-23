@@ -80,6 +80,8 @@ export interface User {
   platform_role?: PlatformRole;
   /** An approved member of an organisation */
   is_org_member?: boolean;
+  /** May open the staff area in this session */
+  is_staff?: boolean;
   display_name: string;
   first_name: string;
   last_name: string;

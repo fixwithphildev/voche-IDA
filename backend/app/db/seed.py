@@ -493,7 +493,8 @@ async def seed_db(conn):
     await conn.execute("DELETE FROM working_group_members")
     await conn.execute("DELETE FROM organization_members")
     await conn.execute("DELETE FROM working_groups")
-    await conn.execute("DELETE FROM organizations")
+    # The main bodies come from migration 017, not from the sample data
+    await conn.execute("DELETE FROM organizations WHERE NOT is_lead_body")
 
     orgs_data = [
         {"name": "VocheResearch Institute", "type": "research_institution", "country": "USA", "description": "Leading research center for oncology.", "website": "https://voche-research.org", "email": "contact@voche-research.org", "membership_status": "verified"},

@@ -47,7 +47,7 @@ export interface AdminOverview {
 
 export type AuditCategory =
   | 'moderation' | 'verification' | 'request' | 'resource' | 'event' | 'trial' | 'organisation' | 'survey'
-  | 'file' | 'account' | 'system' | 'audit';
+  | 'file' | 'account' | 'staff' | 'system' | 'audit';
 
 export interface AuditFilters {
   category?: AuditCategory;

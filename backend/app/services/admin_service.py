@@ -28,6 +28,7 @@ AUDIT_CATEGORIES = {
     "organisation": "organisation.%",
     "survey": "survey.%",
     "account": "account.%",
+    "staff": "staff.%",
     "file": "file.%",
     "system": "system.%",
     "audit": "audit.%",

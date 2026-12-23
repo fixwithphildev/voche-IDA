@@ -51,7 +51,10 @@ async def _get_token_user(token_creds: Optional[HTTPAuthorizationCredentials], c
         if not user:
             return None
 
-        return await UserModel(conn).lift_expired_suspension(dict(user))
+        user = await UserModel(conn).lift_expired_suspension(dict(user))
+        # The address Google confirmed at this sign-in (none for a password): opens the staff area
+        user["google_email"] = payload.get("google_email")
+        return user
     except Exception:
         return None
 

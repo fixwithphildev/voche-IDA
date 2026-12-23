@@ -47,6 +47,7 @@ class UserDetailsResponse(BaseModel):
     audience: Optional[str] = None  # worked out from user_type
     platform_role: str = "user"  # user, security or admin
     is_org_member: bool = False  # an approved member of an organisation
+    is_staff: bool = False  # may open the staff area in this session (filled in by /users/me and /auth/me)
     trust_label: Optional[str] = None  # verified_health_worker, or none
     status: str = "active"
     first_name: Optional[str] = None
