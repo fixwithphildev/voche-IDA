@@ -26,3 +26,4 @@ Each `.sql` file here runs **once** per database, in number order, when the back
 | 015 | Philip (Security portal) |
 | 016 | Philip (Privacy settings) |
 | 017 | Philip (Staff area) |
+| 018 | Philip (Staff logins) |

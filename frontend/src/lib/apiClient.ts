@@ -1,8 +1,13 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig, type AxiosResponse } from 'axios';
 import Cookies from 'universal-cookie';
+import { API_BASE } from './api';
+import { staffSession } from './staffSession';
 
 const cookies = new Cookies();
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+
+/** The staff area uses the staff login. Without one, a VOCHE admin gets in with their own account. */
+const isStaffCall = (url?: string) => !!url?.startsWith(`${API_BASE}/staff/`);
 
 /**
  * Voche Hardened API Client
@@ -23,7 +28,7 @@ export const apiClient = axios.create({
 apiClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
     try {
-      const token = cookies.get('voche_token');
+      const token = (isStaffCall(config.url) && staffSession.get()) || cookies.get('voche_token');
       if (token && config.headers) {
         config.headers.Authorization = `Bearer ${token}`;
       }
@@ -55,7 +60,10 @@ apiClient.interceptors.response.use(
       const detail = data?.detail && typeof data.detail === 'object' && !Array.isArray(data.detail) ? data.detail : null;
 
       // 1. Session Invalidation (HTTP 401, or 403 for a suspended account)
-      if (error.response?.status === 401 || detail?.code === 'account_suspended') {
+      if (isStaffCall(error.config?.url)) {
+        // Only the staff login ends: someone's VOCHE account has nothing to do with it
+        if (error.response?.status === 401) staffSession.clear();
+      } else if (error.response?.status === 401 || detail?.code === 'account_suspended') {
         if (cookies.get('voche_token')) {
           console.warn('Session ended. Purging auth cookie.');
           cookies.remove('voche_token', { path: '/' });

@@ -71,6 +71,9 @@ const ACTION_LABELS: Record<string, { label: string; tone: Tone }> = {
   'staff.role_changed': { label: "Changed someone's staff role", tone: 'amber' },
   'staff.switched_off': { label: 'Switched off staff access', tone: 'red' },
   'staff.switched_on': { label: 'Switched staff access back on', tone: 'green' },
+  'staff.code_made': { label: 'Made a one-time code for staff', tone: 'amber' },
+  'staff.password_chosen': { label: 'Chose a staff password', tone: 'gray' },
+  'staff.login_blocked': { label: 'Blocked a staff login after wrong tries', tone: 'red' },
   'staff.body_edited': { label: "Edited a body's details", tone: 'blue' },
   'file.opened': { label: 'Opened a private file', tone: 'blue' },
   'system.announcement_sent': { label: 'Sent an announcement', tone: 'blue' },
@@ -89,7 +92,7 @@ const FILE_KINDS: Record<string, string> = {
   request_answer_file: 'a file attached to an answer',
 };
 
-const ROLE_LABELS: Record<string, string> = { admin: 'Admin', security: 'Security' };
+const ROLE_LABELS: Record<string, string> = { admin: 'Admin', security: 'Security', staff: 'Staff' };
 
 export default function AuditPanel({ overview, loading, isAdmin }: {
   overview?: AdminOverview; loading: boolean; isAdmin: boolean;

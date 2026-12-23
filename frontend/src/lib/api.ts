@@ -174,9 +174,14 @@ export const ORGANIZATIONS = {
 
 // The staff area: the main bodies and who works for them
 export const STAFF = {
+  LOGIN: `${API_BASE}/staff/login`,
+  CHECK_CODE: `${API_BASE}/staff/login/code`,
+  CHOOSE_PASSWORD: `${API_BASE}/staff/login/password`,
+  LOGOUT: `${API_BASE}/staff/logout`,
   ME: `${API_BASE}/staff/me`,
   PEOPLE: `${API_BASE}/staff/people`,
   PERSON: (id: string) => `${API_BASE}/staff/people/${id}`,
+  NEW_CODE: (id: string) => `${API_BASE}/staff/people/${id}/code`,
   BODY: (orgId: string) => `${API_BASE}/staff/bodies/${orgId}`,
 };
 

@@ -22,6 +22,7 @@ import HCPDashboard from './pages/HCPDashboard/HCPDashboard';
 import Notifications from './pages/Notifications';
 import AdminDashboard from './pages/Admin/AdminDashboard';
 import StaffArea from './pages/Staff/StaffArea';
+import StaffLogin from './pages/Staff/StaffLogin';
 import Surveys from './pages/Surveys/Surveys';
 import SurveyRunner from './pages/Surveys/SurveyRunner';
 import SurveyBuilder from './pages/Surveys/SurveyBuilder';
@@ -69,6 +70,7 @@ export default function App() {
         <Route path="/messages" element={<Messages />} />
         <Route path="/admin" element={<AdminDashboard />} />
         <Route path="/staff" element={<StaffArea />} />
+        <Route path="/staff/login" element={<StaffLogin />} />
         <Route path="/surveys" element={<Surveys />} />
         <Route path="/surveys/manage" element={<SurveyBuilder />} />
         <Route path="/surveys/:id/take" element={<SurveyRunner />} />

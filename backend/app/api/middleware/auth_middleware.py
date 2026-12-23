@@ -39,7 +39,8 @@ async def _get_token_user(token_creds: Optional[HTTPAuthorizationCredentials], c
     try:
         payload = decode_jwt(token_creds.credentials)
         user_id = payload.get("sub")
-        if not user_id or await is_token_revoked(payload):
+        # A staff login (staff_login_service) is not a VOCHE account
+        if not user_id or payload.get("area") or await is_token_revoked(payload):
             return None
 
         user = await conn.fetchrow("""
@@ -51,10 +52,7 @@ async def _get_token_user(token_creds: Optional[HTTPAuthorizationCredentials], c
         if not user:
             return None
 
-        user = await UserModel(conn).lift_expired_suspension(dict(user))
-        # The address Google confirmed at this sign-in (none for a password): opens the staff area
-        user["google_email"] = payload.get("google_email")
-        return user
+        return await UserModel(conn).lift_expired_suspension(dict(user))
     except Exception:
         return None
 
@@ -67,14 +65,14 @@ async def user_for_token(token: str, conn) -> Optional[dict]:
     return await _get_token_user(HTTPAuthorizationCredentials(scheme="Bearer", credentials=token), conn)
 
 
-def _is_active(user: dict) -> bool:
+def is_active(user: dict) -> bool:
     return bool(user["is_active"]) and user["status"] == 'active'
 
 
 async def _verify_token(token_creds: Optional[HTTPAuthorizationCredentials], conn) -> Optional[dict]:
     """Shared logic for decoding and verifying user. Returns None unless the account is active."""
     user = await _get_token_user(token_creds, conn)
-    return user if user and _is_active(user) else None
+    return user if user and is_active(user) else None
 
 async def auth_middleware(
     request: Request,
@@ -90,7 +88,7 @@ async def auth_middleware(
     if user and user["status"] == 'suspended':
         raise account_suspended_error(user)
 
-    if not user or not _is_active(user):
+    if not user or not is_active(user):
         # If _verify_token failed but token was present (and strict), it means invalid/inactive
         raise HTTPException(status_code=401, detail="Invalid token or inactive user")
 

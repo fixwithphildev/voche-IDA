@@ -21,7 +21,6 @@ from app.core.token_blacklist import revoke_token
 from app.api.dependencies.connections import get_connection, get_transaction
 from app.services.email import EmailService
 from app.services.google_auth import verify_google_credential, sign_in_with_google
-from app.services.staff_service import find_staff
 from app.api.middleware.auth_middleware import auth_middleware, account_suspended_error, security_optional
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
@@ -70,9 +69,8 @@ async def register(data: RegisterRequest, conn=Depends(get_transaction)):
         is_new_user=True,
     )
 
-async def _start_session(conn, user: dict, is_new_user: bool = False, google_email: Optional[str] = None) -> LoginResponse:
-    """Checks shared by every way of signing in (password or Google), then our login token.
-    google_email: the address Google confirmed, which the staff area checks."""
+async def _start_session(conn, user: dict, is_new_user: bool = False) -> LoginResponse:
+    """Checks shared by every way of signing in (password or Google), then our login token."""
     user_model = UserModel(conn)
     user = await user_model.lift_expired_suspension(user)
     if user["status"] == 'suspended':
@@ -91,10 +89,10 @@ async def _start_session(conn, user: dict, is_new_user: bool = False, google_ema
     # Update last login
     await user_model.update_last_login(str(user['id']))
 
-    payload = {"sub": str(user["id"]), "user_type": user["user_type"]}
-    if google_email:
-        payload["google_email"] = google_email
-    token = create_jwt(payload)
+    token = create_jwt({
+        "sub": str(user["id"]),
+        "user_type": user["user_type"]
+    })
 
     return LoginResponse(
         access_token=token,
@@ -132,8 +130,7 @@ async def google_sign_in(data: GoogleSignInRequest, conn=Depends(get_connection)
     """
     claims = await verify_google_credential(data.credential)
     user, created = await sign_in_with_google(conn, claims)
-    google_email = claims["email"].lower() if claims.get("email_verified") is True else None
-    return await _start_session(conn, user, is_new_user=created, google_email=google_email)
+    return await _start_session(conn, user, is_new_user=created)
 
 
 @router.post("/logout")
@@ -170,8 +167,7 @@ async def get_me(
     
     if not user_details:
         raise HTTPException(status_code=404, detail="User not found")
-
-    user_details.is_staff = await find_staff(conn, current_user) is not None
+        
     return user_details
 
 @router.put("/update-password")

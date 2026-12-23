@@ -1,19 +1,17 @@
 """
 The staff area. Who gets in is decided by the staff_access table (migration 017), not by the
-public sign-up: guests have an account like everyone else, but they are not on that list.
+public sign-up: guests have a VOCHE account, but they are not on that list. Staff sign in with
+their own staff login: staff_login_service.py.
 
-The address checked is the one Google confirmed at this sign-in (google_email in the login
-token). Signing in with a password never opens the staff area, because sign-up does not check
-that the address is really yours.
-
-  superadmin  the IT department: adds people, sets their role, edits every body
-  hr          sees the people of every body
+  superadmin  the IT department: adds people, sets their role, edits every body, makes codes
+  hr          sees the people of every body, and makes codes for admins, editors and viewers
   admin       edits their body and sees its people with their email and last visit
   editor      edits their body
   viewer      looks at their body
 
-VOCHE admins (users.platform_role) are superadmins too, so there is always someone who can
-add the first people. Access is looked up on every request: switching it off works at once.
+VOCHE admins (users.platform_role) get in as superadmins with their own account, so there is
+always someone who can add the first people and make a code. Access is looked up on every
+request: switching it off works at once.
 """
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
@@ -21,8 +19,11 @@ from typing import Any, Dict, List, Optional
 import asyncpg
 from fastapi import HTTPException
 
+from app.api.middleware.auth_middleware import is_active, user_for_token
 from app.core.roles import is_admin
+from app.core.security import decode_jwt
 from app.schemas.staff import ALL_BODIES_ROLES
+from app.services import staff_login_service as logins
 from app.services.audit_service import AuditService
 
 EDITS_BODY = ("admin", "editor")
@@ -33,11 +34,18 @@ _BODY = """
     FROM organizations o
     WHERE o.is_lead_body
 """
-_PERSON = """
+_PERSON = f"""
     SELECT s.id, s.full_name, s.role, s.org_id, s.is_active, s.email, s.last_seen_at,
-           COALESCE(o.short_name, o.org_name) AS body_name
+           COALESCE(o.short_name, o.org_name) AS body_name,
+           CASE WHEN l.failed_tries >= {logins.TRIES_BEFORE_BLOCK} THEN 'blocked'
+                WHEN l.password_hash IS NOT NULL THEN 'ready'
+                WHEN l.code_expires_at > NOW() THEN 'code_waiting'
+                WHEN l.code_expires_at IS NOT NULL THEN 'code_expired'
+                ELSE 'no_code' END AS login_state,
+           EXISTS (SELECT 1 FROM staff_access x WHERE x.email = s.email AND x.org_id IS NULL) AS in_all_bodies
     FROM staff_access s
     LEFT JOIN organizations o ON o.org_id = s.org_id
+    LEFT JOIN staff_logins l ON l.email = s.email
 """
 # Superadmins and HR first, then by body and role
 _PERSON_ORDER = """
@@ -49,8 +57,10 @@ _PERSON_ORDER = """
 @dataclass
 class Staff:
     """What the signed-in person may do in the staff area."""
-    user_id: str
     email: str
+    user_id: Optional[str] = None  # a VOCHE admin with their own account
+    login_id: Optional[str] = None  # everyone else: their staff login
+    full_name: Optional[str] = None
     superadmin: bool = False
     hr: bool = False
     bodies: Dict[str, str] = field(default_factory=dict)  # org_id: admin, editor or viewer
@@ -67,13 +77,32 @@ class Staff:
         return self.sees_all or self.bodies.get(str(org_id)) == "admin"
 
 
-async def find_staff(conn, user: dict) -> Optional[Staff]:
-    """This person's access, or None if they may not open the staff area."""
-    email = (user.get("google_email") or "").lower()
-    if not email:
-        return None
-    rows = await conn.fetch("SELECT role, org_id FROM staff_access WHERE email = $1 AND is_active", email)
-    staff = Staff(user_id=str(user["id"]), email=email, superadmin=is_admin(user))
+def _sign_in_first(message: str = "Sign in to the staff area.") -> HTTPException:
+    return HTTPException(status_code=401, detail={"code": "staff_sign_in", "message": message})
+
+
+async def staff_for_token(conn, token: Optional[str]) -> Staff:
+    """Whose login token this is and what they may do. Raises if they may not open the staff area."""
+    if not token:
+        raise _sign_in_first()
+    try:
+        payload = decode_jwt(token)
+    except HTTPException:
+        raise _sign_in_first("Your session has ended. Sign in again.")
+
+    if payload.get("area") != logins.AREA:
+        user = await user_for_token(token, conn)
+        if user and is_active(user) and is_admin(user):
+            return Staff(email=user["email"], user_id=str(user["id"]), superadmin=True)
+        raise _sign_in_first()
+
+    login = await conn.fetchrow("SELECT id, email, session_version FROM staff_logins WHERE id = $1", payload["sub"])
+    if not login or login["session_version"] != payload.get("v"):
+        raise _sign_in_first("Your session has ended. Sign in again.")
+    rows = await conn.fetch("SELECT role, org_id, full_name FROM staff_access WHERE email = $1 AND is_active", login["email"])
+    if not rows:
+        raise logins.access_off()
+    staff = Staff(email=login["email"], login_id=str(login["id"]), full_name=rows[0]["full_name"])
     for row in rows:
         if row["role"] == "superadmin":
             staff.superadmin = True
@@ -81,22 +110,14 @@ async def find_staff(conn, user: dict) -> Optional[Staff]:
             staff.hr = True
         else:
             staff.bodies[str(row["org_id"])] = row["role"]
-    return staff if staff.sees_all or staff.bodies else None
+    return staff
 
 
-def refusal(user: dict) -> HTTPException:
-    email = user.get("google_email")
-    if not email:
-        return HTTPException(status_code=403, detail={
-            "code": "staff_google_only",
-            "message": "The staff area only opens when you sign in with Google. Sign out, then choose "
-                       "\"Continue with Google\" with your staff address.",
-        })
-    return HTTPException(status_code=403, detail={
-        "code": "not_staff",
-        "message": f"{email} is not on the staff list. If you work for one of the bodies, "
-                   "ask the IT department to add this address.",
-    })
+async def _log(conn, staff: Staff, action: str, metadata: Dict[str, Any], **target) -> None:
+    """Staff have no VOCHE account to point at, so the entry carries their staff login instead."""
+    if staff.login_id:
+        metadata = {**metadata, "staff_login": staff.login_id}
+    await AuditService(conn).log_action(user_id=staff.user_id, action=action, metadata=metadata, **target)
 
 
 def _superadmins_only(staff: Staff) -> None:
@@ -138,10 +159,8 @@ async def update_body(conn, staff: Staff, org_id: str, changes: Dict[str, Any]) 
         return before
     columns = ", ".join(f"{name} = ${i}" for i, name in enumerate(changes, start=2))
     await conn.execute(f"UPDATE organizations SET {columns}, updated_at = NOW() WHERE org_id = $1", org_id, *changes.values())
-    await AuditService(conn).log_action(
-        user_id=staff.user_id, action="staff.body_edited", target_type="organisation", target_id=org_id,
-        metadata={"body": before["short_name"] or before["name"], "fields": sorted(changes)},
-    )
+    await _log(conn, staff, "staff.body_edited", {"body": before["short_name"] or before["name"], "fields": sorted(changes)},
+               target_type="organisation", target_id=org_id)
     return await body(conn, staff, org_id)
 
 
@@ -149,9 +168,11 @@ async def update_body(conn, staff: Staff, org_id: str, changes: Dict[str, Any]) 
 # People
 # ----------------------------------------------------------------------
 def _person(row, staff: Staff) -> Dict[str, Any]:
-    person = {**dict(row), "is_me": row["email"] == staff.email}
+    person = {**dict(row), "is_me": bool(staff.login_id) and row["email"] == staff.email}
+    # HR can't make a code for someone with more rights than HR, or they could sign in as them
+    person["can_make_code"] = row["is_active"] and (staff.superadmin or (staff.hr and not row["in_all_bodies"]))
     if not staff.sees_details(row["org_id"]):
-        person["email"] = person["last_seen_at"] = None
+        person["email"] = person["last_seen_at"] = person["login_state"] = None
     return person
 
 
@@ -180,22 +201,41 @@ async def add_person(conn, staff: Staff, *, full_name: str, email: str, role: st
     if org_id:
         found = await body(conn, staff, org_id)
         body_name = found["short_name"] or found["name"]
+    code: Dict[str, Any] = {}
     try:
-        person_id = await conn.fetchval(
-            "INSERT INTO staff_access (email, full_name, org_id, role, added_by) VALUES ($1, $2, $3, $4, $5) RETURNING id",
-            email, full_name, org_id, role, staff.user_id,
-        )
+        async with conn.transaction():
+            person_id = await conn.fetchval(
+                "INSERT INTO staff_access (email, full_name, org_id, role, added_by) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+                email, full_name, org_id, role, staff.user_id,
+            )
+            # Someone who already works for another body keeps their password. IT and HR always start with
+            # a new code: whoever knew the old password must not get the bigger rights with it
+            if role in ALL_BODIES_ROLES or not await logins.has_password(conn, email):
+                code = await logins.new_code(conn, email)
     except asyncpg.UniqueViolationError:
         raise HTTPException(
             status_code=409,
             detail=f"{email} is already on the staff list for {body_name or 'all bodies'}. "
                    "Change their role, or switch their access back on.",
         )
-    await AuditService(conn).log_action(
-        user_id=staff.user_id, action="staff.added", target_type="staff_access", target_id=str(person_id),
-        metadata={"role": role, "body": body_name or "All bodies"},
-    )
-    return await _get_person(conn, staff, str(person_id))
+    await _log(conn, staff, "staff.added", {"role": role, "body": body_name or "All bodies"},
+               target_type="staff_access", target_id=str(person_id))
+    return {**await _get_person(conn, staff, str(person_id)), **code}
+
+
+async def make_code(conn, staff: Staff, person_id: str) -> Dict[str, Any]:
+    """A new one-time code. Their old password stops working and they are signed out everywhere."""
+    if not staff.sees_all:
+        raise HTTPException(status_code=403, detail="Only the IT department and HR can make a code.")
+    person = await _get_person(conn, staff, person_id)
+    if not person["is_active"]:
+        raise HTTPException(status_code=400, detail="Switch their access on first.")
+    if not person["can_make_code"]:
+        raise HTTPException(status_code=403, detail="Only the IT department can make a code for superadmins and HR.")
+    code = await logins.new_code(conn, person["email"])
+    await _log(conn, staff, "staff.code_made", {"body": person["body_name"] or "All bodies", "role": person["role"]},
+               target_type="staff_access", target_id=person_id)
+    return {**await _get_person(conn, staff, person_id), **code}
 
 
 async def update_person(conn, staff: Staff, person_id: str, changes: Dict[str, Any]) -> Dict[str, Any]:
@@ -215,21 +255,20 @@ async def update_person(conn, staff: Staff, person_id: str, changes: Dict[str, A
     columns = ", ".join(f"{name} = ${i}" for i, name in enumerate(changes, start=2))
     await conn.execute(f"UPDATE staff_access SET {columns}, updated_at = NOW() WHERE id = $1", person_id, *changes.values())
 
-    audit = AuditService(conn)
     about = {"target_type": "staff_access", "target_id": person_id}
     where = before["body_name"] or "All bodies"
     if "role" in changes:
-        await audit.log_action(user_id=staff.user_id, action="staff.role_changed", **about,
-                               metadata={"body": where, "from": before["role"], "to": changes["role"]})
+        await _log(conn, staff, "staff.role_changed", {"body": where, "from": before["role"], "to": changes["role"]}, **about)
     if "is_active" in changes:
         action = "staff.switched_on" if changes["is_active"] else "staff.switched_off"
-        await audit.log_action(user_id=staff.user_id, action=action, **about,
-                               metadata={"body": where, "role": changes.get("role", before["role"])})
+        await _log(conn, staff, action, {"body": where, "role": changes.get("role", before["role"])}, **about)
     return await _get_person(conn, staff, person_id)
 
 
 async def note_visit(conn, staff: Staff) -> None:
     """Shown as the last visit. At most one write an hour per person."""
+    if not staff.login_id:
+        return
     await conn.execute(
         "UPDATE staff_access SET last_seen_at = NOW() WHERE email = $1 AND is_active "
         "AND (last_seen_at IS NULL OR last_seen_at < NOW() - INTERVAL '1 hour')", staff.email,

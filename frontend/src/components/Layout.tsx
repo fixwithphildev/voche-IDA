@@ -1,15 +1,18 @@
 import Navigation from './Navigation';
 import Footer from './Footer.tsx'
-import { Navigate, Outlet } from "react-router-dom";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 import FeedbackModal from './FeedbackModal';
 import { useAuth } from '../contexts/AuthContext';
 import { useLiveNotifications } from '../hooks/useNotifications';
 
 export default function Layout() {
   const { user } = useAuth();
+  const { pathname } = useLocation();
   useLiveNotifications();
 
-  if (user && (!user.user_type || user.user_type_needs_review)) {
+  // The staff area has its own login, so a VOCHE account that isn't finished doesn't matter there
+  const isStaffPage = /^\/staff(\/|$)/.test(pathname);
+  if (user && (!user.user_type || user.user_type_needs_review) && !isStaffPage) {
     return <Navigate to="/onboarding" replace />;
   }
 

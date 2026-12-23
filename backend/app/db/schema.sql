@@ -796,7 +796,7 @@ COMMENT ON TABLE organization_members IS 'User memberships in organizations with
 -- -----------------------------------------------------------------------------
 -- staff_access: The staff area (migration 017)
 -- -----------------------------------------------------------------------------
--- Who may open the staff area, by the exact email address they sign in to Google with.
+-- Who may open the staff area, by their exact email address. How they sign in: staff_logins below.
 -- superadmin (the IT department) and hr work across all bodies, so they have no org_id.
 -- admin, editor and viewer belong to one body. Someone working for two bodies has two rows.
 CREATE TABLE IF NOT EXISTS staff_access (
@@ -819,6 +819,23 @@ CREATE TABLE IF NOT EXISTS staff_access (
 CREATE UNIQUE INDEX IF NOT EXISTS uq_staff_access_body ON staff_access (email, org_id) WHERE org_id IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_staff_access_all_bodies ON staff_access (email) WHERE org_id IS NULL;
 CREATE INDEX IF NOT EXISTS idx_staff_access_org_id ON staff_access (org_id);
+
+-- Staff have their own login for the staff area, apart from their VOCHE account if they have one.
+-- The IT department or HR makes a one-time code. The person signs in with their address and that
+-- code, and chooses a password. One login per address, whatever the number of bodies.
+CREATE TABLE IF NOT EXISTS staff_logins (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    email VARCHAR(255) NOT NULL UNIQUE,
+    code_hash VARCHAR(255),              -- NULL once used
+    code_expires_at TIMESTAMPTZ,
+    password_hash VARCHAR(255),          -- NULL until chosen, and again after a new code
+    failed_tries INTEGER NOT NULL DEFAULT 0,
+    locked_until TIMESTAMPTZ,
+    session_version INTEGER NOT NULL DEFAULT 1,  -- raised to end every open session
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT check_staff_login_email CHECK (email = LOWER(email))
+);
 
 
 -- -----------------------------------------------------------------------------

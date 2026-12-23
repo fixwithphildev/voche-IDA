@@ -1,27 +1,53 @@
 """
 The staff area: the bodies that run VOCHE together and the people who work for them.
-Who may do what: services/staff_service.py.
+Who may do what: services/staff_service.py. Signing in: services/staff_login_service.py.
 """
 from typing import List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Query, Security, status
+from fastapi.security import HTTPAuthorizationCredentials
 
 from app.api.dependencies.connections import get_connection
-from app.api.middleware.auth_middleware import auth_middleware
+from app.api.middleware.auth_middleware import security_optional
 from app.schemas.staff import (
-    StaffBody, StaffBodyUpdate, StaffMe, StaffPerson, StaffPersonCreate, StaffPersonUpdate,
+    StaffBody, StaffBodyUpdate, StaffChoosePassword, StaffCode, StaffMe, StaffPerson, StaffPersonCreate, StaffPersonUpdate,
+    StaffPersonWithCode, StaffSession, StaffSignIn,
 )
+from app.services import staff_login_service as logins
 from app.services import staff_service as service
 
 router = APIRouter(prefix="/staff", tags=["Staff area"])
 
 
-async def require_staff(current_user: dict = Depends(auth_middleware), conn=Depends(get_connection)) -> service.Staff:
-    staff = await service.find_staff(conn, current_user)
-    if not staff:
-        raise service.refusal(current_user)
-    return staff
+async def require_staff(token: Optional[HTTPAuthorizationCredentials] = Security(security_optional),
+                        conn=Depends(get_connection)) -> service.Staff:
+    return await service.staff_for_token(conn, token.credentials if token else None)
+
+
+@router.post("/login", response_model=StaffSession)
+async def sign_in(data: StaffSignIn, conn=Depends(get_connection)):
+    """With the staff address and the password they chose."""
+    return await logins.sign_in(conn, data.email, data.password)
+
+
+@router.post("/login/code", status_code=status.HTTP_204_NO_CONTENT)
+async def check_code(data: StaffCode, conn=Depends(get_connection)):
+    """Is this one-time code right? Asked before showing the form to choose a password."""
+    await logins.check_code(conn, data.email, data.code)
+
+
+@router.post("/login/password", response_model=StaffSession)
+async def choose_password(data: StaffChoosePassword, conn=Depends(get_connection)):
+    """Use the one-time code to choose a password. Signs them in."""
+    return await logins.choose_password(conn, data.email, data.code, data.password)
+
+
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def sign_out(staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Signs the staff login out on every device."""
+    if staff.login_id:
+        await logins.end_sessions(conn, staff.login_id)
 
 
 @router.get("/me", response_model=StaffMe)
@@ -29,8 +55,9 @@ async def my_access(staff: service.Staff = Depends(require_staff), conn=Depends(
     """What I may do, and the bodies I see."""
     await service.note_visit(conn, staff)
     return {
-        "email": staff.email, "superadmin": staff.superadmin, "hr": staff.hr,
-        "can_manage_people": staff.superadmin, "sees_all_bodies": staff.sees_all,
+        "email": staff.email, "full_name": staff.full_name, "staff_login": bool(staff.login_id),
+        "superadmin": staff.superadmin, "hr": staff.hr, "sees_all_bodies": staff.sees_all,
+        "can_manage_people": staff.superadmin, "can_make_codes": staff.sees_all,
         "bodies": await service.bodies(conn, staff),
     }
 
@@ -49,14 +76,20 @@ async def list_people(org_id: Optional[UUID] = Query(None, description="Only thi
     return await service.people(conn, staff, str(org_id) if org_id else None)
 
 
-@router.post("/people", response_model=StaffPerson, status_code=status.HTTP_201_CREATED)
+@router.post("/people", response_model=StaffPersonWithCode, status_code=status.HTTP_201_CREATED)
 async def add_person(data: StaffPersonCreate, staff: service.Staff = Depends(require_staff),
                      conn=Depends(get_connection)):
-    """Superadmins only. The person gets in the next time they sign in with Google."""
+    """Superadmins only. The answer has the one-time code to give to the person."""
     return await service.add_person(
         conn, staff, full_name=data.full_name, email=data.email, role=data.role,
         org_id=str(data.org_id) if data.org_id else None,
     )
+
+
+@router.post("/people/{person_id}/code", response_model=StaffPersonWithCode)
+async def make_code(person_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """The IT department and HR: a new one-time code, for a first login or a forgotten password."""
+    return await service.make_code(conn, staff, str(person_id))
 
 
 @router.patch("/people/{person_id}", response_model=StaffPerson)

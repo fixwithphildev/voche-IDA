@@ -405,7 +405,7 @@
 ---
 
 ### `staff_access`
-*Who may open the staff area (`/staff`). People get in with the exact address listed here, signed in with Google.*
+*Who may open the staff area (`/staff`). People get in with the exact address listed here. How they sign in: `staff_logins`.*
 
 | Field                | Type              | Constraints       | Notes                                     |
 | :------------------- | :---------------- | :---------------- | :---------------------------------------- |
@@ -423,6 +423,24 @@
 **Constraints:**
 - `superadmin` and `hr` work across all bodies and have no `org_id`; the other roles always have one
 - One entry per address in each body, and one entry per address across all bodies
+
+---
+
+### `staff_logins`
+*How staff sign in (`/staff/login`), apart from any VOCHE account. The IT department or HR makes a one-time code; with it the person chooses a password. One login per address, whatever the number of bodies.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `id`              | `UUID`            | `PRIMARY KEY`     | Login identifier                          |
+| 📧 `email`           | `VARCHAR(255)`    | `UNIQUE, NOT NULL`| Lower case, as in `staff_access`          |
+| 🎫 `code_hash`       | `VARCHAR(255)`    | `NULL`            | The one-time code, hashed. Empty once used |
+| ⏳ `code_expires_at` | `TIMESTAMP`       | `NULL`            | Seven days after the code was made        |
+| 🔒 `password_hash`   | `VARCHAR(255)`    | `NULL`            | Empty until chosen, and again after a new code |
+| 🚫 `failed_tries`    | `INTEGER`         | `DEFAULT 0`       | Wrong tries in a row. 5: wait 15 minutes. 10: a new code is needed |
+| ⏸️ `locked_until`    | `TIMESTAMP`       | `NULL`            | End of the 15 minutes                     |
+| 🔢 `session_version` | `INTEGER`         | `DEFAULT 1`       | Raised to end every open session          |
+| 📅 `created_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | Record creation timestamp                 |
+| 🔄 `updated_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | Last update timestamp                     |
 
 ---
 

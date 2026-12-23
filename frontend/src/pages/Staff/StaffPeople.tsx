@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { AlertTriangle, Loader2, Pencil, Search, UserPlus, Users } from 'lucide-react';
+import { AlertTriangle, KeyRound, Loader2, Pencil, Search, UserPlus, Users } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import {
@@ -13,17 +13,27 @@ import { Label } from '../../components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import { Switch } from '../../components/ui/switch';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
-import { staffService, type StaffMe, type StaffPerson, type StaffRole } from '../../services/staffService';
-import { EmptyState, LoadingCards, ToneBadge } from '../Admin/AdminParts';
+import { staffService, type StaffMe, type StaffPerson, type StaffPersonWithCode, type StaffRole } from '../../services/staffService';
+import { DecisionDialog, EmptyState, LoadingCards, ToneBadge } from '../Admin/AdminParts';
 import { timeAgo, useDialogClasses } from '../Admin/adminUtils';
-import { ALL_BODIES_ROLES, BODY_ROLES, ROLES, shortName, STAFF_KEY } from './staffRoles';
+import CodeDialog from './CodeDialog';
+import { ALL_BODIES_ROLES, BODY_ROLES, LOGIN_STATES, ROLES, shortName, STAFF_KEY } from './staffRoles';
 
-/** Everyone for superadmins and HR, my own body's people for others. Only superadmins get the buttons. */
+/** What stands behind someone's name for those who manage people. */
+function status(p: StaffPerson): string {
+  if (!p.is_active) return 'Access is off';
+  if (p.login_state && p.login_state !== 'ready') return LOGIN_STATES[p.login_state];
+  return p.last_seen_at ? `Seen ${timeAgo(p.last_seen_at)}` : 'Not signed in yet';
+}
+
+/** Everyone for superadmins and HR, my own body's people for others. Superadmins change people, HR only makes codes. */
 export default function StaffPeople({ me }: { me: StaffMe }) {
   const [params, setParams] = useSearchParams();
   const classes = useDialogClasses();
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState<StaffPerson | 'new' | null>(null);
+  const [codeFor, setCodeFor] = useState<StaffPerson | null>(null);
+  const [withCode, setWithCode] = useState<StaffPersonWithCode | null>(null);
   const people = useQuery({ queryKey: [...STAFF_KEY, 'people'], queryFn: staffService.people });
 
   const asked = params.get('body');
@@ -87,13 +97,22 @@ export default function StaffPeople({ me }: { me: StaffMe }) {
               </div>
               {p.email && (
                 <span className="text-sm text-muted-foreground sm:w-36">
-                  {!p.is_active ? 'Access is off' : p.last_seen_at ? `Seen ${timeAgo(p.last_seen_at)}` : 'Not signed in yet'}
+                  {status(p)}
                 </span>
               )}
-              {me.can_manage_people && (
-                <Button variant="outline" size="sm" onClick={() => setOpen(p)} aria-label={`Change ${p.full_name}`}>
-                  <Pencil /> Change
-                </Button>
+              {(me.can_make_codes || me.can_manage_people) && (
+                <div className="flex flex-wrap gap-2 sm:w-56 sm:justify-end">
+                  {p.can_make_code && (
+                    <Button variant="outline" size="sm" onClick={() => setCodeFor(p)} aria-label={`New code for ${p.full_name}`}>
+                      <KeyRound /> New code
+                    </Button>
+                  )}
+                  {me.can_manage_people && (
+                    <Button variant="outline" size="sm" onClick={() => setOpen(p)} aria-label={`Change ${p.full_name}`}>
+                      <Pencil /> Change
+                    </Button>
+                  )}
+                </div>
               )}
             </div>
           ))}
@@ -106,15 +125,51 @@ export default function StaffPeople({ me }: { me: StaffMe }) {
           person={open === 'new' ? null : open}
           me={me}
           startBody={me.bodies.some(b => b.org_id === body) ? body : ''}
+          onCode={setWithCode}
           onClose={() => setOpen(null)}
         />
       )}
+      <NewCode person={codeFor} onCode={setWithCode} onClose={() => setCodeFor(null)} />
+      {withCode && <CodeDialog person={withCode} onClose={() => setWithCode(null)} />}
     </section>
   );
 }
 
-function PersonDialog({ person, me, startBody, onClose }: {
-  person: StaffPerson | null; me: StaffMe; startBody: string; onClose: () => void;
+/** Asks first: a new code ends the password they have. */
+function NewCode({ person, onCode, onClose }: {
+  person: StaffPerson | null; onCode: (person: StaffPersonWithCode) => void; onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const make = useMutation({
+    mutationFn: (id: string) => staffService.newCode(id),
+    onSuccess: made => {
+      queryClient.invalidateQueries({ queryKey: STAFF_KEY });
+      onClose();
+      onCode(made);
+    },
+    onError: (err: { message?: unknown }) =>
+      toast.error(typeof err?.message === 'string' ? err.message : 'The code could not be made. Try again.'),
+  });
+
+  return (
+    <DecisionDialog
+      config={person && {
+        title: `New code for ${person.full_name}?`,
+        description: person.login_state === 'ready'
+          ? 'Their password stops working now and they are signed out everywhere. With the new code they choose a new password.'
+          : 'You get a one-time code to give them. An earlier code stops working.',
+        confirmLabel: 'Make the code',
+        reason: 'none',
+      }}
+      pending={make.isPending}
+      onCancel={onClose}
+      onConfirm={() => { if (person) make.mutate(person.id); }}
+    />
+  );
+}
+
+function PersonDialog({ person, me, startBody, onCode, onClose }: {
+  person: StaffPerson | null; me: StaffMe; startBody: string; onCode: (person: StaffPersonWithCode) => void; onClose: () => void;
 }) {
   const classes = useDialogClasses();
   const queryClient = useQueryClient();
@@ -131,13 +186,14 @@ function PersonDialog({ person, me, startBody, onClose }: {
   const missing = !name.trim() || (!person && (!email.trim() || (!forAllBodies && !orgId)));
 
   const save = useMutation({
-    mutationFn: () => person
+    mutationFn: (): Promise<StaffPersonWithCode> => person
       ? staffService.updatePerson(person.id, person.is_me ? { full_name: name } : { full_name: name, role, is_active: active })
       : staffService.addPerson({ full_name: name, email: email.trim(), role, ...(!forAllBodies && { org_id: orgId }) }),
     onSuccess: async (saved) => {
       await queryClient.invalidateQueries({ queryKey: STAFF_KEY });
-      toast.success(person ? `${saved.full_name} is up to date` : `${saved.full_name} can now open the staff area`);
       onClose();
+      if (saved.code) onCode(saved);
+      else toast.success(person ? `${saved.full_name} is up to date` : `${saved.full_name} is added, and signs in with the password they already have`);
     },
     onError: (err) => handleError(err, 'This could not be saved.'),
   });
@@ -152,7 +208,7 @@ function PersonDialog({ person, me, startBody, onClose }: {
             <DialogDescription className={classes.muted}>
               {person
                 ? `${person.email} · ${person.body_name ?? 'All bodies'}`
-                : 'They get in the next time they sign in with Google using this exact address. VOCHE does not email them, so let them know.'}
+                : 'You get a one-time code to give them. With it they choose their own password.'}
             </DialogDescription>
           </DialogHeader>
 
@@ -162,7 +218,7 @@ function PersonDialog({ person, me, startBody, onClose }: {
           </div>
           {!person && (
             <div className="space-y-2">
-              <Label htmlFor="person-email">Email address</Label>
+              <Label htmlFor="person-email">Company email address</Label>
               <Input id="person-email" type="email" value={email} onChange={e => setEmail(e.target.value)} maxLength={255} required
                 autoComplete="off" placeholder="name.ida@gmail.com" />
             </div>

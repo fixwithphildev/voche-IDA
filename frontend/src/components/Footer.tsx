@@ -79,6 +79,11 @@ export default function Footer() {
                   Voche Assistant
                 </Link>
               </li>
+              <li>
+                <Link to="/staff/login" className="text-sm text-foreground/80 hover:text-primary-color dark:hover:text-primary-color hover:underline inline-block transition-colors cursor-pointer">
+                  Staff login
+                </Link>
+              </li>
             </ul>
           </div>
         </div>

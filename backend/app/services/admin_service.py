@@ -153,7 +153,7 @@ def _audit_where(
     if actor_id:
         add("a.user_id = {}::uuid", actor_id)
     if team_only:
-        conditions.append("u.platform_role IN ('security', 'admin')")
+        conditions.append("(u.platform_role IN ('security', 'admin') OR a.metadata ? 'staff_login')")
     if target_type:
         add("a.target_type = {}", target_type)
     if target_id:
@@ -171,8 +171,10 @@ def _audit_where(
 
 _AUDIT_SELECT = """
     SELECT a.log_id, a.user_id, a.action, a.target_type, a.target_id, a.metadata, a.created_at,
-           COALESCE(NULLIF(TRIM(u.display_name), ''), u.email) AS actor_name,
-           u.platform_role AS actor_role
+           COALESCE(NULLIF(TRIM(u.display_name), ''), u.email,
+                    (SELECT s.full_name FROM staff_logins l JOIN staff_access s ON s.email = l.email
+                     WHERE l.id::text = a.metadata->>'staff_login' ORDER BY s.created_at LIMIT 1)) AS actor_name,
+           COALESCE(u.platform_role, CASE WHEN a.metadata ? 'staff_login' THEN 'staff' END) AS actor_role
     FROM audit_logs a
     LEFT JOIN users u ON u.id = a.user_id
 """
