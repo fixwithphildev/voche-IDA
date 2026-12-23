@@ -27,6 +27,7 @@ export interface StaffMe {
   hr: boolean;
   can_manage_people: boolean;
   can_make_codes: boolean;
+  can_manage_departments: boolean;
   sees_all_bodies: boolean;
   bodies: StaffBody[];
 }
@@ -68,6 +69,69 @@ export interface NewStaffPerson {
   org_id?: string;
 }
 
+export type ContractType = 'staff' | 'contributor' | 'intern' | 'volunteer' | 'consultant';
+
+export interface StaffContract {
+  contract_type?: ContractType | null;
+  weekly_hours?: number | null;
+  /** YYYY-MM-DD */
+  start_date?: string | null;
+  end_date?: string | null;
+}
+
+interface AboutPerson {
+  pronouns?: string | null;
+  location?: string | null;
+  working_days?: string | null;
+  responsibilities?: string | null;
+  skills: string[];
+  /** LinkedIn or CV */
+  profile_link?: string | null;
+}
+
+/** Someone in the directory. */
+export interface StaffEntry extends AboutPerson {
+  id: string;
+  full_name: string;
+  /** A superadmin or HR */
+  all_bodies: boolean;
+  /** None: works for all bodies and is not in a department */
+  org_id?: string | null;
+  body_name?: string | null;
+  department_id?: string | null;
+  department_name?: string | null;
+  job_title?: string | null;
+  /** Who they report to, or else their department's lead */
+  lead_id?: string | null;
+  lead_name?: string | null;
+  reports_to?: string | null;
+  hr_id?: string | null;
+  hr_name?: string | null;
+  email?: string | null;
+  /** Only for the person, their lead and HR */
+  contract?: StaffContract | null;
+  is_me: boolean;
+  can_edit_about: boolean;
+  can_edit_place: boolean;
+  can_edit_contract: boolean;
+}
+
+export type StaffDetails = Partial<AboutPerson & StaffContract & Pick<StaffEntry, 'job_title' | 'department_id' | 'reports_to'>>;
+
+export interface StaffDepartment {
+  id: string;
+  name: string;
+  org_id: string;
+  body_name: string;
+  lead_id?: string | null;
+  lead_name?: string | null;
+  hr_id?: string | null;
+  hr_name?: string | null;
+  people_count: number;
+}
+
+export type DepartmentValues = Pick<StaffDepartment, 'name' | 'lead_id' | 'hr_id'>;
+
 export type BodyDetails = Pick<StaffBody, 'description' | 'website' | 'contact_email' | 'country'>;
 
 const start = ({ access_token, expires_in }: StaffSessionAnswer) => staffSession.save(access_token, expires_in);
@@ -93,4 +157,13 @@ export const staffService = {
     (await apiClient.patch(STAFF.PERSON(id), changes)).data,
   updateBody: async (orgId: string, changes: Partial<BodyDetails>): Promise<StaffBody> =>
     (await apiClient.patch(STAFF.BODY(orgId), changes)).data,
+  directory: async (): Promise<StaffEntry[]> => (await apiClient.get(STAFF.DIRECTORY)).data,
+  updateDetails: async (id: string, details: StaffDetails): Promise<StaffEntry> =>
+    (await apiClient.patch(STAFF.DETAILS(id), details)).data,
+  departments: async (): Promise<StaffDepartment[]> => (await apiClient.get(STAFF.DEPARTMENTS)).data,
+  addDepartment: async (values: DepartmentValues & { org_id: string }): Promise<StaffDepartment> =>
+    (await apiClient.post(STAFF.DEPARTMENTS, values)).data,
+  updateDepartment: async (id: string, values: DepartmentValues): Promise<StaffDepartment> =>
+    (await apiClient.patch(STAFF.DEPARTMENT(id), values)).data,
+  removeDepartment: async (id: string): Promise<void> => { await apiClient.delete(STAFF.DEPARTMENT(id)); },
 };

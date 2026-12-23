@@ -12,6 +12,8 @@ their own staff login: staff_login_service.py.
 VOCHE admins (users.platform_role) get in as superadmins with their own account, so there is
 always someone who can add the first people and make a code. Access is looked up on every
 request: switching it off works at once.
+
+Departments and what people do: staff_directory_service.py.
 """
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
@@ -30,7 +32,9 @@ EDITS_BODY = ("admin", "editor")
 
 _BODY = """
     SELECT o.org_id, o.org_name AS name, o.short_name, o.country, o.description, o.website, o.contact_email,
-           (SELECT COUNT(*) FROM staff_access s WHERE s.org_id = o.org_id AND s.is_active) AS staff_count
+           (SELECT COUNT(*) FROM staff_access s LEFT JOIN staff_profiles p ON p.staff_id = s.id
+            LEFT JOIN staff_departments d ON d.id = p.department_id
+            WHERE COALESCE(s.org_id, d.org_id) = o.org_id AND s.is_active) AS staff_count
     FROM organizations o
     WHERE o.is_lead_body
 """
@@ -113,7 +117,7 @@ async def staff_for_token(conn, token: Optional[str]) -> Staff:
     return staff
 
 
-async def _log(conn, staff: Staff, action: str, metadata: Dict[str, Any], **target) -> None:
+async def log(conn, staff: Staff, action: str, metadata: Dict[str, Any], **target) -> None:
     """Staff have no VOCHE account to point at, so the entry carries their staff login instead."""
     if staff.login_id:
         metadata = {**metadata, "staff_login": staff.login_id}
@@ -159,7 +163,7 @@ async def update_body(conn, staff: Staff, org_id: str, changes: Dict[str, Any]) 
         return before
     columns = ", ".join(f"{name} = ${i}" for i, name in enumerate(changes, start=2))
     await conn.execute(f"UPDATE organizations SET {columns}, updated_at = NOW() WHERE org_id = $1", org_id, *changes.values())
-    await _log(conn, staff, "staff.body_edited", {"body": before["short_name"] or before["name"], "fields": sorted(changes)},
+    await log(conn, staff, "staff.body_edited", {"body": before["short_name"] or before["name"], "fields": sorted(changes)},
                target_type="organisation", target_id=org_id)
     return await body(conn, staff, org_id)
 
@@ -218,7 +222,7 @@ async def add_person(conn, staff: Staff, *, full_name: str, email: str, role: st
             detail=f"{email} is already on the staff list for {body_name or 'all bodies'}. "
                    "Change their role, or switch their access back on.",
         )
-    await _log(conn, staff, "staff.added", {"role": role, "body": body_name or "All bodies"},
+    await log(conn, staff, "staff.added", {"role": role, "body": body_name or "All bodies"},
                target_type="staff_access", target_id=str(person_id))
     return {**await _get_person(conn, staff, str(person_id)), **code}
 
@@ -233,7 +237,7 @@ async def make_code(conn, staff: Staff, person_id: str) -> Dict[str, Any]:
     if not person["can_make_code"]:
         raise HTTPException(status_code=403, detail="Only the IT department can make a code for superadmins and HR.")
     code = await logins.new_code(conn, person["email"])
-    await _log(conn, staff, "staff.code_made", {"body": person["body_name"] or "All bodies", "role": person["role"]},
+    await log(conn, staff, "staff.code_made", {"body": person["body_name"] or "All bodies", "role": person["role"]},
                target_type="staff_access", target_id=person_id)
     return {**await _get_person(conn, staff, person_id), **code}
 
@@ -258,10 +262,10 @@ async def update_person(conn, staff: Staff, person_id: str, changes: Dict[str, A
     about = {"target_type": "staff_access", "target_id": person_id}
     where = before["body_name"] or "All bodies"
     if "role" in changes:
-        await _log(conn, staff, "staff.role_changed", {"body": where, "from": before["role"], "to": changes["role"]}, **about)
+        await log(conn, staff, "staff.role_changed", {"body": where, "from": before["role"], "to": changes["role"]}, **about)
     if "is_active" in changes:
         action = "staff.switched_on" if changes["is_active"] else "staff.switched_off"
-        await _log(conn, staff, action, {"body": where, "role": changes.get("role", before["role"])}, **about)
+        await log(conn, staff, action, {"body": where, "role": changes.get("role", before["role"])}, **about)
     return await _get_person(conn, staff, person_id)
 
 

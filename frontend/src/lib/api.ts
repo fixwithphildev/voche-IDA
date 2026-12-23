@@ -183,6 +183,10 @@ export const STAFF = {
   PERSON: (id: string) => `${API_BASE}/staff/people/${id}`,
   NEW_CODE: (id: string) => `${API_BASE}/staff/people/${id}/code`,
   BODY: (orgId: string) => `${API_BASE}/staff/bodies/${orgId}`,
+  DIRECTORY: `${API_BASE}/staff/directory`,
+  DETAILS: (id: string) => `${API_BASE}/staff/directory/${id}`,
+  DEPARTMENTS: `${API_BASE}/staff/departments`,
+  DEPARTMENT: (id: string) => `${API_BASE}/staff/departments/${id}`,
 };
 
 export const EVENTS = {

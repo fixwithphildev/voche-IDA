@@ -13,7 +13,7 @@ export function useErrorHandler() {
     if (status === 422 || status === 400) {
       let description = '';
       if (Array.isArray(message)) {
-        description = message.map((err: any) => err.msg || err.message).join(', ');
+        description = message.map((err: any) => String(err.msg || err.message).replace(/^Value error, /, '')).join(', ');
       } else if (typeof message === 'object' && message !== null) {
         description = message.msg || message.message || JSON.stringify(message);
       } else {

@@ -444,6 +444,45 @@
 
 ---
 
+### `staff_departments`
+*The departments of each body, with the people who sign for its staff.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `id`              | `UUID`            | `PRIMARY KEY`     | Department identifier                     |
+| 🏢 `org_id`          | `UUID`            | `FOREIGN KEY, NOT NULL`| References `organizations(org_id)`   |
+| 📛 `name`            | `VARCHAR(100)`    | `NOT NULL`        | Once per body                             |
+| 👤 `lead_id`         | `UUID`            | `FOREIGN KEY, NULL`| References `staff_access(id)`            |
+| 👤 `hr_id`           | `UUID`            | `FOREIGN KEY, NULL`| References `staff_access(id)`; someone with the `hr` role |
+| 📅 `created_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | Record creation timestamp                 |
+| 🔄 `updated_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | Last update timestamp                     |
+
+---
+
+### `staff_profiles`
+*What someone does in the position they have in `staff_access`. The contract fields are only shown to the person, their lead and HR.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `staff_id`        | `UUID`            | `PRIMARY KEY, FOREIGN KEY`| References `staff_access(id)`     |
+| 🏷️ `department_id`   | `UUID`            | `FOREIGN KEY, NULL`| References `staff_departments(id)`       |
+| 💼 `job_title`       | `VARCHAR(120)`    | `NULL`            | For example `Policy Officer`              |
+| 👤 `reports_to`      | `UUID`            | `FOREIGN KEY, NULL`| References `staff_access(id)`; instead of the department's lead |
+| 💬 `pronouns`        | `VARCHAR(40)`     | `NULL`            | Filled in by the person, like the next five |
+| 📍 `location`        | `VARCHAR(120)`    | `NULL`            | City and country                          |
+| 🗓️ `working_days`    | `VARCHAR(120)`    | `NULL`            | For example `Monday to Wednesday`         |
+| 📝 `responsibilities`| `VARCHAR(1000)`   | `NULL`            | What they look after                      |
+| 🧠 `skills`          | `TEXT[]`          | `DEFAULT '{}'`    | Up to five                                |
+| 🔗 `profile_link`    | `VARCHAR(255)`    | `NULL`            | LinkedIn or CV                            |
+| 📄 `contract_type`   | `VARCHAR(20)`     | `NULL`            | Contract: `staff`, `contributor`, `intern`, `volunteer`, `consultant` |
+| ⏱️ `weekly_hours`    | `NUMERIC(4,1)`    | `NULL`            | Contract                                  |
+| 📅 `start_date`      | `DATE`            | `NULL`            | Contract                                  |
+| 📅 `end_date`        | `DATE`            | `NULL`            | Contract; not before `start_date`         |
+| 📅 `created_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | Record creation timestamp                 |
+| 🔄 `updated_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | Last update timestamp                     |
+
+---
+
 ### `working_groups`
 *Collaborative research and advocacy groups.*
 

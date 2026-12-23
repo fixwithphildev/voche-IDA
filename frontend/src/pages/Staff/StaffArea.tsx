@@ -1,23 +1,30 @@
 import type { ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { Building2, Loader2, Lock, LogOut, Users } from 'lucide-react';
+import { Building2, Contact, KeyRound, Loader2, Lock, LogOut, Network } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { useAuthContext } from '../../contexts/AuthContext';
 import { staffSession } from '../../lib/staffSession';
 import { isAdmin } from '../../utils/userTypes';
-import { staffService } from '../../services/staffService';
+import { staffService, type StaffMe } from '../../services/staffService';
 import StaffBodies from './StaffBodies';
+import StaffDepartments from './StaffDepartments';
+import StaffDirectory from './StaffDirectory';
 import StaffPeople from './StaffPeople';
 import { myRoleText, STAFF_KEY } from './staffRoles';
 
-type TabId = 'bodies' | 'people';
+type TabId = 'bodies' | 'directory' | 'departments' | 'people';
 
-const TABS: { id: TabId; label: string; icon: ReactNode }[] = [
+/** Who can get in and with which role: for those who manage people, and the body's admins. */
+const seesAccess = (me: StaffMe) => me.sees_all_bodies || me.bodies.some(b => b.my_role === 'admin');
+
+const TABS: { id: TabId; label: string; icon: ReactNode; shown?: (me: StaffMe) => boolean }[] = [
   { id: 'bodies', label: 'Bodies', icon: <Building2 size={16} /> },
-  { id: 'people', label: 'People and access', icon: <Users size={16} /> },
+  { id: 'directory', label: 'Staff directory', icon: <Contact size={16} /> },
+  { id: 'departments', label: 'Departments', icon: <Network size={16} /> },
+  { id: 'people', label: 'People and access', icon: <KeyRound size={16} />, shown: seesAccess },
 ];
 
 function useStaffSignOut() {
@@ -52,19 +59,21 @@ export default function StaffArea() {
   }
   if (!me.data) return <NotAllowed error={me.error} onRetry={() => me.refetch()} />;
 
-  const tab: TabId = params.get('tab') === 'people' ? 'people' : 'bodies';
+  const staff = me.data;
+  const tabs = TABS.filter(t => !t.shown || t.shown(staff));
+  const tab = tabs.find(t => t.id === params.get('tab'))?.id ?? 'bodies';
 
   return (
     <div className="container mx-auto p-4 md:p-8 max-w-6xl animate-in fade-in duration-500">
       <PageHeader
         title="Staff area"
-        description={me.data.sees_all_bodies
+        description={staff.sees_all_bodies
           ? 'The bodies that run VOCHE together, and the people who work for them.'
           : 'Your body on VOCHE, and the people you work with.'}
-        badgeText={myRoleText(me.data)}
-        action={me.data.staff_login && (
+        badgeText={myRoleText(staff)}
+        action={staff.staff_login && (
           <div className="space-y-2 md:text-right">
-            <p className="text-sm text-white/90 break-all">{me.data.full_name}<br />{me.data.email}</p>
+            <p className="text-sm text-white/90 break-all">{staff.full_name}<br />{staff.email}</p>
             <Button variant="outline" size="sm" onClick={signOut} className="bg-transparent text-white border-white/40 hover:bg-white/10 hover:text-white">
               <LogOut /> Sign out
             </Button>
@@ -73,7 +82,7 @@ export default function StaffArea() {
       />
 
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Staff area sections">
-        {TABS.map(t => (
+        {tabs.map(t => (
           <button
             key={t.id}
             role="tab"
@@ -92,9 +101,12 @@ export default function StaffArea() {
       </div>
 
       <div className="mt-6" role="tabpanel">
-        {tab === 'bodies'
-          ? <StaffBodies bodies={me.data.bodies} onShowPeople={orgId => setParams({ tab: 'people', body: orgId })} />
-          : <StaffPeople me={me.data} />}
+        {tab === 'bodies' && <StaffBodies bodies={staff.bodies} onShowPeople={body => setParams({ tab: 'directory', body })} />}
+        {tab === 'directory' && <StaffDirectory me={staff} />}
+        {tab === 'departments' && (
+          <StaffDepartments me={staff} onShowPeople={d => setParams({ tab: 'directory', body: d.org_id, department: d.id })} />
+        )}
+        {tab === 'people' && <StaffPeople me={staff} />}
       </div>
     </div>
   );
