@@ -4,8 +4,10 @@ Who may do what: services/staff_service.py. Signing in: services/staff_login_ser
 The directory and the departments: services/staff_directory_service.py.
 Goals and learning agreements: services/staff_agreement_service.py.
 Tasks and check-ins: services/staff_task_service.py.
+The dashboard: services/staff_dashboard_service.py.
 """
-from typing import List, Optional
+from datetime import datetime, timezone
+from typing import List, Literal, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response, Security, status
@@ -15,12 +17,13 @@ from app.api.dependencies.connections import get_connection
 from app.api.middleware.auth_middleware import security_optional
 from app.schemas.staff import (
     StaffAgreement, StaffAgreementDecision, StaffAgreementRow, StaffAgreementSign, StaffAgreementStart, StaffAgreementText,
-    StaffBody, StaffBodyUpdate, StaffCheckin, StaffCheckinSetting, StaffChoosePassword, StaffCode,
+    StaffBody, StaffBodyUpdate, StaffCheckin, StaffCheckinSetting, StaffChoosePassword, StaffCode, StaffDashboard,
     StaffDepartment, StaffDepartmentCreate, StaffDepartmentUpdate,
     StaffEntry, StaffEntryUpdate, StaffMe, StaffPerson, StaffPersonCreate, StaffPersonUpdate, StaffPersonWithCode, StaffSession,
     StaffSignIn, StaffTaskComment, StaffTaskCreate, StaffTaskDecision, StaffTaskEdit, StaffTasks, StaffTaskUpdate, StaffTaskWithNotes,
 )
 from app.services import staff_agreement_service as agreements
+from app.services import staff_dashboard_service as dashboards
 from app.services import staff_directory_service as directory
 from app.services import staff_login_service as logins
 from app.services import staff_service as service
@@ -66,9 +69,11 @@ async def my_access(staff: service.Staff = Depends(require_staff), conn=Depends(
     await service.note_visit(conn, staff)
     return {
         "email": staff.email, "full_name": staff.full_name, "staff_login": bool(staff.login_id),
-        "superadmin": staff.superadmin, "hr": staff.hr, "sees_all_bodies": staff.sees_all,
-        "can_manage_people": staff.superadmin, "can_make_codes": staff.sees_all,
-        "can_manage_departments": staff.sees_all, "agreements_waiting": await agreements.waiting_for_me(conn, staff),
+        "superadmin": staff.superadmin, "hr": staff.hr, "management": staff.management,
+        "sees_all_bodies": staff.sees_all, "sees_records": staff.sees_records,
+        "can_manage_people": staff.superadmin, "can_make_codes": staff.runs_all,
+        "can_manage_departments": staff.runs_all, "can_set_checkins": staff.runs_all,
+        "agreements_waiting": await agreements.waiting_for_me(conn, staff),
         "tasks_waiting": await tasks.waiting_for_me(conn, staff),
         "bodies": await service.bodies(conn, staff),
     }
@@ -91,7 +96,7 @@ async def set_checkins(org_id: UUID, data: StaffCheckinSetting, staff: service.S
 @router.get("/people", response_model=List[StaffPerson])
 async def list_people(org_id: Optional[UUID] = Query(None, description="Only this body"),
                       staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
-    """Everyone for superadmins and HR; my own bodies for others."""
+    """Everyone for superadmins, HR and management; my own bodies for others."""
     return await service.people(conn, staff, str(org_id) if org_id else None)
 
 
@@ -120,7 +125,7 @@ async def update_person(person_id: UUID, data: StaffPersonUpdate, staff: service
 
 @router.get("/directory", response_model=List[StaffEntry])
 async def staff_directory(staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
-    """Everyone with access for superadmins and HR; the people of my own bodies for others. My own entry first."""
+    """Everyone with access for superadmins, HR and management; the people of my own bodies for others. My own entry first."""
     return await directory.directory(conn, staff)
 
 
@@ -158,7 +163,7 @@ async def remove_department(department_id: UUID, staff: service.Staff = Depends(
 
 @router.get("/agreements", response_model=List[StaffAgreementRow])
 async def list_agreements(staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
-    """Mine, those of the people I lead, and everyone's for HR. Also who doesn't have one yet."""
+    """Mine, those of the people I lead, and everyone's for HR and management. Also who doesn't have one yet."""
     return await agreements.overview(conn, staff)
 
 
@@ -207,7 +212,7 @@ async def agreement_pdf(agreement_id: UUID, staff: service.Staff = Depends(requi
 
 @router.get("/tasks", response_model=StaffTasks)
 async def list_tasks(staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
-    """Mine, those of the people I lead, everyone's for HR, and what my team shares."""
+    """Mine, those of the people I lead, everyone's for HR and management, and what my team shares."""
     return await tasks.overview(conn, staff)
 
 
@@ -256,3 +261,20 @@ async def decide_task(task_id: UUID, data: StaffTaskDecision, staff: service.Sta
 async def comment_on_task(task_id: UUID, data: StaffTaskComment, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
     """Everyone who can see it."""
     return await tasks.comment(conn, staff, str(task_id), data.text)
+
+
+@router.get("/dashboard", response_model=StaffDashboard)
+async def dashboard(staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """HR and management only: how everyone is doing, who joins and leaves, and who hasn't checked in."""
+    return await dashboards.dashboard(conn, staff)
+
+
+@router.get("/dashboard/export")
+async def export_dashboard(what: Literal["people", "tasks"], org_id: Optional[UUID] = Query(None, description="Only this body"),
+                           staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """The same as a CSV file, one row for each person or task. It is recorded in the audit log."""
+    text = await dashboards.export(conn, staff, what, str(org_id) if org_id else None)
+    file_name = f"voche-staff-{what}-{datetime.now(timezone.utc):%Y-%m-%d}.csv"
+    return Response("\ufeff" + text, media_type="text/csv; charset=utf-8", headers={  # so that spreadsheets read accents correctly
+        "Content-Disposition": content_disposition(file_name, download=True), "Cache-Control": "private, no-store",
+    })

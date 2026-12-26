@@ -5,6 +5,7 @@ their own staff login: staff_login_service.py.
 
   superadmin  the IT department: adds people, sets their role, edits every body, makes codes
   hr          sees the people of every body, and makes codes for everyone who works for one body
+  management  sees everything HR sees, and the dashboard, without changing it: the executive director
   admin       edits their body and sees its people with their email and last visit
   lead        looks at their body, and signs the agreements and confirms the tasks of the people who report to them
   editor      edits their body
@@ -52,10 +53,10 @@ _PERSON = f"""
     LEFT JOIN organizations o ON o.org_id = s.org_id
     LEFT JOIN staff_logins l ON l.email = s.email
 """
-# Superadmins and HR first, then by body and role
+# Those who work across all bodies first, then by body and role
 _PERSON_ORDER = """
     ORDER BY s.org_id IS NOT NULL, o.org_name,
-             ARRAY_POSITION(ARRAY['superadmin', 'hr', 'admin', 'lead', 'editor', 'viewer'], s.role::text), LOWER(s.full_name)
+             ARRAY_POSITION(ARRAY['superadmin', 'hr', 'management', 'admin', 'lead', 'editor', 'viewer'], s.role::text), LOWER(s.full_name)
 """
 
 
@@ -68,11 +69,22 @@ class Staff:
     full_name: Optional[str] = None
     superadmin: bool = False
     hr: bool = False
+    management: bool = False
     bodies: Dict[str, str] = field(default_factory=dict)  # org_id: admin, editor or viewer
 
     @property
-    def sees_all(self) -> bool:
+    def runs_all(self) -> bool:
+        """Changes the departments, who works where and how often people check in, in every body."""
         return self.superadmin or self.hr
+
+    @property
+    def sees_all(self) -> bool:
+        return self.runs_all or self.management
+
+    @property
+    def sees_records(self) -> bool:
+        """Everyone's contract, agreements and tasks. The IT department doesn't."""
+        return self.hr or self.management
 
     def can_edit(self, org_id: Any) -> bool:
         return self.superadmin or self.bodies.get(str(org_id)) in EDITS_BODY
@@ -113,6 +125,8 @@ async def staff_for_token(conn, token: Optional[str]) -> Staff:
             staff.superadmin = True
         elif row["role"] == "hr":
             staff.hr = True
+        elif row["role"] == "management":
+            staff.management = True
         else:
             staff.bodies[str(row["org_id"])] = row["role"]
     return staff
@@ -182,7 +196,7 @@ def _person(row, staff: Staff) -> Dict[str, Any]:
 
 
 async def people(conn, staff: Staff, org_id: Optional[str] = None) -> List[Dict[str, Any]]:
-    """Everyone for superadmins and HR. Others: the people of their own bodies."""
+    """Everyone for superadmins, HR and management. Others: the people of their own bodies."""
     if org_id:
         await body(conn, staff, org_id)
     rows = await conn.fetch(
@@ -229,8 +243,8 @@ async def add_person(conn, staff: Staff, *, full_name: str, email: str, role: st
                 "INSERT INTO staff_access (email, full_name, org_id, role, added_by) VALUES ($1, $2, $3, $4, $5) RETURNING id",
                 email, full_name, org_id, role, staff.user_id,
             )
-            # Someone who already works for another body keeps their password. IT and HR always start with
-            # a new code: whoever knew the old password must not get the bigger rights with it
+            # Someone who already works for another body keeps their password. Roles for all bodies always start
+            # with a new code: whoever knew the old password must not get the bigger rights with it
             if role in ALL_BODIES_ROLES or not await logins.has_password(conn, email):
                 code = await logins.new_code(conn, email)
             if leads:
@@ -248,13 +262,13 @@ async def add_person(conn, staff: Staff, *, full_name: str, email: str, role: st
 
 async def make_code(conn, staff: Staff, person_id: str) -> Dict[str, Any]:
     """A new one-time code. Their old password stops working and they are signed out everywhere."""
-    if not staff.sees_all:
+    if not staff.runs_all:
         raise HTTPException(status_code=403, detail="Only the IT department and HR can make a code.")
     person = await _get_person(conn, staff, person_id)
     if not person["is_active"]:
         raise HTTPException(status_code=400, detail="Switch their access on first.")
     if not person["can_make_code"]:
-        raise HTTPException(status_code=403, detail="Only the IT department can make a code for superadmins and HR.")
+        raise HTTPException(status_code=403, detail="Only the IT department can make a code for superadmins, HR and management.")
     code = await logins.new_code(conn, person["email"])
     await log(conn, staff, "staff.code_made", {"body": person["body_name"] or "All bodies", "role": person["role"]},
                target_type="staff_access", target_id=person_id)

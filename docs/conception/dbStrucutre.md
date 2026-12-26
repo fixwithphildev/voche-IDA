@@ -413,8 +413,8 @@
 | 🔑 `id`              | `UUID`            | `PRIMARY KEY`     | Entry identifier                          |
 | 📧 `email`           | `VARCHAR(255)`    | `NOT NULL`        | Lower case                                |
 | 👤 `full_name`       | `VARCHAR(255)`    | `NOT NULL`        | Name shown in the staff area              |
-| 🏢 `org_id`          | `UUID`            | `FOREIGN KEY, NULL`| References `organizations(org_id)`; empty for `superadmin` and `hr` |
-| 🎭 `role`            | `VARCHAR(20)`     | `NOT NULL`        | `superadmin`, `hr`, `admin`, `lead`, `editor`, `viewer` |
+| 🏢 `org_id`          | `UUID`            | `FOREIGN KEY, NULL`| References `organizations(org_id)`; empty for `superadmin`, `hr` and `management` |
+| 🎭 `role`            | `VARCHAR(20)`     | `NOT NULL`        | `superadmin`, `hr`, `management`, `admin`, `lead`, `editor`, `viewer` |
 | ✅ `is_active`       | `BOOLEAN`         | `DEFAULT TRUE`    | Switched off when somebody leaves         |
 | 👮 `added_by`        | `UUID`            | `FOREIGN KEY, NULL`| References `users(id)`                   |
 | 👀 `last_seen_at`    | `TIMESTAMP`       | `NULL`            | Last visit to the staff area              |
@@ -422,7 +422,7 @@
 | 🔄 `updated_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | Last update timestamp                     |
 
 **Constraints:**
-- `superadmin` and `hr` work across all bodies and have no `org_id`; the other roles always have one
+- `superadmin`, `hr` and `management` work across all bodies and have no `org_id`; the other roles always have one
 - One entry per address in each body, and one entry per address across all bodies
 
 ---
@@ -461,7 +461,7 @@
 ---
 
 ### `staff_profiles`
-*What someone does in the position they have in `staff_access`. The contract fields are only shown to the person, their lead and HR.*
+*What someone does in the position they have in `staff_access`. The contract fields are only shown to the person, their lead, HR and management.*
 
 | Field                | Type              | Constraints       | Notes                                     |
 | :------------------- | :---------------- | :---------------- | :---------------------------------------- |
@@ -485,7 +485,7 @@
 ---
 
 ### `staff_agreements`
-*Goals and learning agreements: signed by the person, their lead and HR, and only shown to these three. Once approved, the deliverables are in `staff_tasks` too, where the person's team sees them.*
+*Goals and learning agreements: signed by the person, their lead and HR, and only shown to these three and management. Once approved, the deliverables are in `staff_tasks` too, where the person's team sees them.*
 
 | Field                | Type              | Constraints       | Notes                                     |
 | :------------------- | :---------------- | :---------------- | :---------------------------------------- |

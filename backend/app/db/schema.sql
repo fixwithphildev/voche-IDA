@@ -799,8 +799,8 @@ COMMENT ON TABLE organization_members IS 'User memberships in organizations with
 -- staff_access: The staff area (migration 017)
 -- -----------------------------------------------------------------------------
 -- Who may open the staff area, by their exact email address. How they sign in: staff_logins below.
--- superadmin (the IT department) and hr work across all bodies, so they have no org_id.
--- admin, editor and viewer belong to one body. Someone working for two bodies has two rows.
+-- superadmin (the IT department), hr and management work across all bodies, so they have no org_id.
+-- admin, lead, editor and viewer belong to one body. Someone working for two bodies has two rows.
 CREATE TABLE IF NOT EXISTS staff_access (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     email VARCHAR(255) NOT NULL,
@@ -813,8 +813,8 @@ CREATE TABLE IF NOT EXISTS staff_access (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT check_staff_email CHECK (email = LOWER(email)),
-    CONSTRAINT check_staff_role CHECK (role IN ('superadmin', 'hr', 'admin', 'lead', 'editor', 'viewer')),
-    CONSTRAINT check_staff_scope CHECK ((role IN ('superadmin', 'hr')) = (org_id IS NULL))
+    CONSTRAINT check_staff_role CHECK (role IN ('superadmin', 'hr', 'management', 'admin', 'lead', 'editor', 'viewer')),
+    CONSTRAINT check_staff_scope CHECK ((role IN ('superadmin', 'hr', 'management')) = (org_id IS NULL))
 );
 
 -- One role per person in each body, and one across all bodies

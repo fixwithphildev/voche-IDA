@@ -7,14 +7,15 @@ export const STAFF_KEY = ['staff'];
 
 export const ROLES: Record<StaffRole, { label: string; does: string; tone: Tone }> = {
   superadmin: { label: 'Superadmin', does: 'The IT department. Adds people, sets their role, makes codes, and edits every body and its departments.', tone: 'red' },
-  hr: { label: 'HR', does: 'Sees the people of every body with their contract, approves their agreements, confirms their tasks, runs the departments, and makes new codes for admins, leads, editors and viewers.', tone: 'amber' },
+  hr: { label: 'HR', does: 'Sees the people of every body with their contract, approves their agreements, confirms their tasks, opens the dashboard, runs the departments, and makes new codes for admins, leads, editors and viewers.', tone: 'amber' },
+  management: { label: 'Management', does: 'For the executive director. Sees everything HR sees, with the dashboard, and can comment on tasks. Changes nothing else.', tone: 'amber' },
   admin: { label: 'Admin', does: 'Edits their body, and sees its people with their email address and last visit.', tone: 'blue' },
   lead: { label: 'Lead', does: 'Leads a department or a project, and signs the agreements and confirms the tasks of the people who report to them. Looks at their body without changing it.', tone: 'blue' },
   editor: { label: 'Editor', does: "Edits their body's details.", tone: 'green' },
   viewer: { label: 'Viewer', does: 'Looks at their body, without changing anything.', tone: 'gray' },
 };
 
-export const ALL_BODIES_ROLES: StaffRole[] = ['superadmin', 'hr'];
+export const ALL_BODIES_ROLES: StaffRole[] = ['superadmin', 'hr', 'management'];
 export const BODY_ROLES: StaffRole[] = ['admin', 'lead', 'editor', 'viewer'];
 
 /** The choices for a lead: those with the Lead role first, and marked. Someone with another role can lead too. */
@@ -44,7 +45,9 @@ export const AGREEMENT_STATES: Record<AgreementStatus, { label: string; tone: To
 };
 
 /** Who has to do something now, and since when. */
-export function agreementNews(a: AgreementRow): string {
+export function agreementNews(
+  a: Pick<AgreementRow, 'status' | 'full_name' | 'lead_name' | 'hr_name' | 'hr_signed_at'> & Partial<Pick<AgreementRow, 'my_turn' | 'is_mine'>>,
+): string {
   if (a.my_turn && !a.is_mine) return `Waiting for you to sign ${a.status === 'waiting_for_hr' ? 'as HR' : 'as the lead'}`;
   switch (a.status) {
     case 'not_started': return a.is_mine ? 'Write it together with your lead. It takes about 10 minutes.' : 'Has not started yet';
@@ -91,5 +94,6 @@ export const shortName = (body: Pick<StaffBody, 'name' | 'short_name'>) => body.
 export function myRoleText(me: StaffMe): string {
   if (me.superadmin) return 'Superadmin';
   if (me.hr) return 'HR, all bodies';
+  if (me.management) return 'Management, all bodies';
   return me.bodies.filter(b => b.my_role).map(b => `${ROLES[b.my_role!].label} at ${shortName(b)}`).join(', ');
 }

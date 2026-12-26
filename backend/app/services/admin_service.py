@@ -210,7 +210,7 @@ async def list_audit_logs(conn, page: int = 1, limit: int = 25, **filters) -> Di
     }
 
 
-def _cell(value: Any) -> str:
+def csv_cell(value: Any) -> str:
     """A CSV cell a spreadsheet won't run as a formula (text from members can start with = + - @)."""
     text = "" if value is None else str(value)
     return "'" + text if text[:1] in ("=", "+", "-", "@", "\t", "\r") else text
@@ -231,7 +231,7 @@ async def export_audit_logs(conn, admin: Dict[str, Any], **filters) -> Tuple[str
     writer.writerow(EXPORT_COLUMNS)
     for row in rows:
         item = _with_metadata(row)
-        writer.writerow([_cell(v) for v in (
+        writer.writerow([csv_cell(v) for v in (
             item["created_at"].isoformat() if item["created_at"] else "",
             item["actor_name"] or ("System" if not item["user_id"] else "Deleted account"),
             item["actor_role"] or "",

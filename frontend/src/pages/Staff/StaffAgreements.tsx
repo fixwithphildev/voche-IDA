@@ -13,7 +13,7 @@ import { useDialogClasses } from '../Admin/adminUtils';
 import AgreementPage from './AgreementPage';
 import { AGREEMENT_STATES, agreementNews, STAFF_KEY } from './staffRoles';
 
-/** Goals and learning agreements: mine, those of the people I lead, and everyone's for HR. */
+/** Goals and learning agreements: mine, those of the people I lead, and everyone's for HR and management. */
 export default function StaffAgreements({ me }: { me: StaffMe }) {
   const [params, setParams] = useSearchParams();
   const openId = params.get('agreement');
@@ -27,7 +27,7 @@ export default function StaffAgreements({ me }: { me: StaffMe }) {
       <EmptyState
         icon={<Lock size={22} />}
         title="Agreements are private"
-        text="Only the person, their lead and HR can open an agreement, so you need your own staff login here. You are signed in with your VOCHE account now."
+        text="Only the person, their lead, HR and management can open an agreement, so you need your own staff login here. You are signed in with your VOCHE account now."
       />
     );
   }
@@ -64,7 +64,7 @@ function Overview({ me, onOpen }: { me: StaffMe; onOpen: (id: string) => void })
       <div className="space-y-3">
         <h2 className="text-lg font-semibold">My goals and learning agreement</h2>
         <p className="text-sm text-muted-foreground max-w-2xl">
-          What you will deliver and learn. You sign it first, then your lead, then HR. Nobody else can open it.
+          What you will deliver and learn. You sign it first, then your lead, then HR. Apart from them, only management can read it.
           Once it is approved, the deliverables are your tasks, and your team can see those.
         </p>
         <ul className="grid gap-4 md:grid-cols-2">
@@ -97,7 +97,7 @@ function Overview({ me, onOpen }: { me: StaffMe; onOpen: (id: string) => void })
           ))}
         </ul>
       </div>
-      {others.length > 0 && <Others title={me.hr ? 'Everyone' : 'People you lead'} rows={others} severalBodies={me.bodies.length > 1} onOpen={onOpen} />}
+      {others.length > 0 && <Others title={me.sees_records ? 'Everyone' : 'People you lead'} rows={others} severalBodies={me.bodies.length > 1} onOpen={onOpen} />}
     </section>
   );
 }

@@ -370,11 +370,11 @@ async def test_only_admins_export_the_audit_log_and_the_export_is_logged(client,
 
 
 def test_csv_cells_cant_run_as_formulas():
-    from app.services.admin_service import _cell
-    assert _cell("=SUM(A1)") == "'=SUM(A1)"
-    assert _cell("@foo") == "'@foo"
-    assert _cell("plain text") == "plain text"
-    assert _cell(None) == ""
+    from app.services.admin_service import csv_cell
+    assert csv_cell("=SUM(A1)") == "'=SUM(A1)"
+    assert csv_cell("@foo") == "'@foo"
+    assert csv_cell("plain text") == "plain text"
+    assert csv_cell(None) == ""
 
 
 # ----------------------------------------------------------------------

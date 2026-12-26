@@ -9,7 +9,8 @@ Tasks and check-ins (migration 022): what someone in the staff area has to do, a
   done         the person says it is finished. For their own tasks that is the end of it
   confirmed    their lead or HR agrees. Until then they can also send it back
 
-The person, their lead and HR see a task. If it is shared, their team can read it too and leave a
+The person, their lead, HR and management see a task. Management can leave a comment too, but not confirm it or
+change it, unless they are the person's lead. If it is shared, their team can read it too and leave a
 comment: the people of the same department, and those with the same lead. Deliverables always are.
 The lead is looked up each time, like for an agreement.
 
@@ -27,7 +28,7 @@ from app.services.staff_service import Staff
 
 OPEN = ("not_started", "in_progress", "blocked")
 
-# $1 HR, $2 my address, $3 my departments, $4 my leads
+# $1 sees everyone's, $2 my address, $3 my departments, $4 my leads
 _TASK = f"""
     SELECT t.id, t.staff_id, t.kind, t.title, t.details, t.due_date, t.status, t.shared, t.done_at, t.confirmed_at,
            s.full_name, s.email, COALESCE(o.short_name, o.org_name) AS body_name, d.name AS department_name,
@@ -93,7 +94,7 @@ async def _reader(conn, staff: Staff) -> tuple:
     places = await conn.fetch(
         f"SELECT d.id AS department_id, COALESCE(boss.id, lead.id) AS lead_id FROM staff_access s {WORKPLACE} "
         "WHERE s.email = $1 AND s.is_active", me)
-    return (staff.hr, me, [p["department_id"] for p in places if p["department_id"]], [p["lead_id"] for p in places if p["lead_id"]])
+    return (staff.sees_records, me, [p["department_id"] for p in places if p["department_id"]], [p["lead_id"] for p in places if p["lead_id"]])
 
 
 def _next_checkin(row) -> Optional[date]:
@@ -113,9 +114,9 @@ def _person(row, staff: Staff) -> Dict[str, Any]:
 
 
 async def overview(conn, staff: Staff) -> Dict[str, Any]:
-    """The tasks I may see, and the people whose tasks are my business: me, those I lead, and everyone for HR."""
+    """The tasks I may see, and the people whose tasks are my business: me, those I lead, and everyone for HR and management."""
     tasks = await conn.fetch(f"{_TASK} ORDER BY t.due_date, t.created_at, t.number, t.id", *await _reader(conn, staff))
-    people = await conn.fetch(f"{_PERSON} ORDER BY LOWER(s.full_name), s.id", staff.hr, own_address(staff), list(OPEN))
+    people = await conn.fetch(f"{_PERSON} ORDER BY LOWER(s.full_name), s.id", staff.sees_records, own_address(staff), list(OPEN))
     return {"tasks": [_entry(row, staff) for row in tasks], "people": [_person(row, staff) for row in people]}
 
 
@@ -307,7 +308,7 @@ async def check_in(conn, staff: Staff, updates: List[Dict[str, Any]]) -> Dict[st
 
 
 async def set_checkins(conn, staff: Staff, org_id: str, every: str) -> Dict[str, Any]:
-    if not staff.sees_all:
+    if not staff.runs_all:
         raise _refuse(403, "Only HR and the IT department can change how often people check in.")
     before = await area.body(conn, staff, org_id)
     if before["checkin_every"] != every:

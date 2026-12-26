@@ -54,7 +54,7 @@ export default function TaskDialog({ task, people = [], startWith = '', onSaved,
             <DialogTitle>{isDeliverable ? 'Change the due date' : task ? 'Change the task' : 'Add a task'}</DialogTitle>
             <DialogDescription className={classes.muted}>
               {isDeliverable ? 'The rest is part of the signed agreement, so it stays as it is.'
-                : mine ? 'You say yourself when it is done, and nobody has to confirm it. Your lead and HR can see it.'
+                : mine ? 'You say yourself when it is done, and nobody has to confirm it. Your lead, HR and management can see it.'
                 : 'They say how it is going, and you confirm it when it is done.'}
             </DialogDescription>
           </DialogHeader>

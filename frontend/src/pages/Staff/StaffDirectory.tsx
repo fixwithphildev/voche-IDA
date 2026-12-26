@@ -17,7 +17,7 @@ import { CONTRACT_TYPES, dayText, STAFF_KEY } from './staffRoles';
 
 const canEdit = (p: StaffEntry) => p.can_edit_about || p.can_edit_place || p.can_edit_contract;
 
-/** Who works where: everyone for superadmins and HR, my own bodies' people for others. */
+/** Who works where: everyone for superadmins, HR and management, my own bodies' people for others. */
 export default function StaffDirectory({ me }: { me: StaffMe }) {
   const [params, setParams] = useSearchParams();
   const classes = useDialogClasses();
@@ -201,7 +201,7 @@ function Details({ person: p, onEdit, onClose }: { person: StaffEntry; onEdit: (
           <section className="rounded-lg border border-[hsl(var(--border))] p-4 space-y-2.5" aria-labelledby="contract-title">
             <h3 id="contract-title" className="text-sm font-semibold flex items-center gap-2"><Lock size={14} aria-hidden /> Contract</h3>
             <p className={`text-xs ${classes.muted}`}>
-              {p.is_me ? 'Only you, your lead and HR can see this.' : `Only ${p.full_name}, their lead and HR can see this.`}
+              {p.is_me ? 'Only you, your lead, HR and management can see this.' : `Only ${p.full_name}, their lead, HR and management can see this.`}
             </p>
             <dl className="space-y-2.5">
               {field('Type', contract.contract_type && CONTRACT_TYPES[contract.contract_type])}

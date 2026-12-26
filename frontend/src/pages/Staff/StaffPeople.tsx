@@ -21,7 +21,7 @@ function status(p: StaffPerson): string {
   return p.last_seen_at ? `Seen ${timeAgo(p.last_seen_at)}` : 'Not signed in yet';
 }
 
-/** Everyone for superadmins and HR, my own body's people for others. Superadmins change people, HR only makes codes. */
+/** Everyone for superadmins, HR and management, my own body's people for others. Superadmins change people, HR only makes codes. */
 export default function StaffPeople({ me }: { me: StaffMe }) {
   const [params, setParams] = useSearchParams();
   const classes = useDialogClasses();
@@ -55,7 +55,7 @@ export default function StaffPeople({ me }: { me: StaffMe }) {
             <SelectContent className={classes.menu}>
               <SelectItem value="everyone" className={`cursor-pointer ${classes.option}`}>Everyone</SelectItem>
               {me.sees_all_bodies && (
-                <SelectItem value="all-bodies" className={`cursor-pointer ${classes.option}`}>Superadmins and HR</SelectItem>
+                <SelectItem value="all-bodies" className={`cursor-pointer ${classes.option}`}>Superadmins, HR and management</SelectItem>
               )}
               {me.bodies.map(b => (
                 <SelectItem key={b.org_id} value={b.org_id} className={`cursor-pointer ${classes.option}`}>{b.name}</SelectItem>

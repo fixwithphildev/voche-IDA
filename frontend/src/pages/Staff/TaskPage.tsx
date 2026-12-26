@@ -78,7 +78,7 @@ export default function TaskPage({ id, onBack }: { id: string; onBack: () => voi
     ['Where from', taskFrom(t)],
     ['Due date', dayText(t.due_date)],
     ['Confirmed', t.confirmed_at && `${formatDate(t.confirmed_at, false)}${t.confirmed_by_name ? ` by ${t.confirmed_by_name}` : ''}`],
-    ['Who sees it', `${t.is_mine ? 'You, your' : 'The person, their'} lead and HR${t.shared ? `, and ${t.is_mine ? 'your' : 'their'} team` : ''}`],
+    ['Who sees it', `${t.is_mine ? 'You, your' : 'The person, their'} lead, HR and management${t.shared ? `, and ${t.is_mine ? 'your' : 'their'} team` : ''}`],
   ];
 
   return (
@@ -187,7 +187,7 @@ function Progress({ task, onChange }: { task: StaffTaskWithNotes; onChange: (tas
         <ProgressFields task={task} value={value} onChange={setValue} />
         <p className="text-sm text-muted-foreground">
           {task.kind !== 'own' && `When you say it is done, ${task.lead_name ?? 'HR'} confirms it. `}
-          {task.shared ? 'Your lead, HR and your team can read your notes.' : 'Your lead and HR can read your notes.'}
+          {task.shared ? 'Your lead, HR, management and your team can read your notes.' : 'Your lead, HR and management can read your notes.'}
         </p>
         <Button type="submit" disabled={!ready || save.isPending}>{save.isPending && <Loader2 className="animate-spin" />} Save</Button>
       </form>

@@ -10,8 +10,8 @@ signs it, then their lead signs, then HR. The signed agreement is kept as a PDF 
   approved           signed by HR. Nothing changes after that; new goals go in a new agreement. The
                      deliverables are now tasks (staff_task_service.py), which the person's team sees too
 
-Only the person, their lead and HR see the agreement, like the contract in the directory. The lead is looked up
-each time: when someone gets another lead, a waiting agreement waits for the new one.
+Only the person, their lead, HR and management see the agreement, like the contract in the directory. Management
+only reads it, unless they are the person's lead. The lead is looked up each time: when someone gets another lead, a waiting agreement waits for the new one.
 
 A signature is the signer's own name, typed by themselves while signed in with their staff login.
 The three signatures come from three people, so HR can't approve what they signed as the lead.
@@ -129,7 +129,7 @@ async def overview(conn, staff: Staff) -> List[Dict[str, Any]]:
     """Mine first, then what waits for me, then by name. One entry for each agreement, and one for everyone without."""
     rows = await conn.fetch(
         f"{_AGREEMENT.format(agreements='LEFT JOIN')} ORDER BY LOWER(s.full_name), s.id, a.created_at DESC",
-        staff.hr, own_address(staff),
+        staff.sees_records, own_address(staff),
     )
     return sorted((_entry(row, staff) for row in rows), key=lambda entry: (not entry["is_mine"], not entry["my_turn"]))
 
@@ -140,7 +140,7 @@ async def waiting_for_me(conn, staff: Staff) -> int:
 
 async def _row(conn, staff: Staff, agreement_id: str, *, lock: bool = False):
     row = await conn.fetchrow(f"{_AGREEMENT.format(agreements='JOIN')} AND a.id = $3 {'FOR UPDATE OF a' if lock else ''}",
-                              staff.hr, own_address(staff), agreement_id)
+                              staff.sees_records, own_address(staff), agreement_id)
     if not row:
         raise _refuse(404, "This agreement was not found, or it is not yours to see.")
     if not _entry(row, staff)["can_open"]:

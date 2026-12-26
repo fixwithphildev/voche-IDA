@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { Building2, Contact, FileSignature, KeyRound, ListChecks, Loader2, Lock, LogOut, Network } from 'lucide-react';
+import { Building2, Contact, FileSignature, KeyRound, LayoutDashboard, ListChecks, Loader2, Lock, LogOut, Network } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -11,18 +11,20 @@ import { isAdmin } from '../../utils/userTypes';
 import { staffService, type StaffMe } from '../../services/staffService';
 import StaffAgreements from './StaffAgreements';
 import StaffBodies from './StaffBodies';
+import StaffDashboard from './StaffDashboard';
 import StaffDepartments from './StaffDepartments';
 import StaffDirectory from './StaffDirectory';
 import StaffPeople from './StaffPeople';
 import StaffTasks from './StaffTasks';
 import { myRoleText, STAFF_KEY } from './staffRoles';
 
-type TabId = 'bodies' | 'directory' | 'departments' | 'agreements' | 'tasks' | 'people';
+type TabId = 'dashboard' | 'bodies' | 'directory' | 'departments' | 'agreements' | 'tasks' | 'people';
 
 /** Who can get in and with which role: for those who manage people, and the body's admins. */
 const seesAccess = (me: StaffMe) => me.sees_all_bodies || me.bodies.some(b => b.my_role === 'admin');
 
 const TABS: { id: TabId; label: string; icon: ReactNode; shown?: (me: StaffMe) => boolean }[] = [
+  { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={16} />, shown: me => me.sees_records },
   { id: 'bodies', label: 'Bodies', icon: <Building2 size={16} /> },
   { id: 'directory', label: 'Staff directory', icon: <Contact size={16} /> },
   { id: 'departments', label: 'Departments', icon: <Network size={16} /> },
@@ -66,7 +68,7 @@ export default function StaffArea() {
   const staff = me.data;
   const tabs = TABS.filter(t => !t.shown || t.shown(staff));
   const waiting: Partial<Record<TabId, number>> = { agreements: staff.agreements_waiting, tasks: staff.tasks_waiting };
-  const tab = tabs.find(t => t.id === params.get('tab'))?.id ?? 'bodies';
+  const tab = tabs.find(t => t.id === params.get('tab'))?.id ?? tabs[0].id;
 
   return (
     <div className="container mx-auto p-4 md:p-8 max-w-6xl animate-in fade-in duration-500">
@@ -92,7 +94,7 @@ export default function StaffArea() {
             key={t.id}
             role="tab"
             aria-selected={tab === t.id}
-            onClick={() => setParams(t.id === 'bodies' ? {} : { tab: t.id }, { replace: true })}
+            onClick={() => setParams(t.id === tabs[0].id ? {} : { tab: t.id }, { replace: true })}
             className={`flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 min-h-11 md:min-h-0 text-sm font-medium border transition-colors cursor-pointer ${
               tab === t.id
                 ? 'bg-primary-color text-primary-foreground border-primary-color shadow-sm'
@@ -116,6 +118,7 @@ export default function StaffArea() {
       </div>
 
       <div className="mt-6" role="tabpanel">
+        {tab === 'dashboard' && <StaffDashboard me={staff} />}
         {tab === 'bodies' && <StaffBodies bodies={staff.bodies} onShowPeople={body => setParams({ tab: 'directory', body })} />}
         {tab === 'directory' && <StaffDirectory me={staff} />}
         {tab === 'departments' && (

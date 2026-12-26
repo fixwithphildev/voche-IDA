@@ -1,4 +1,4 @@
-"""The staff area: the bodies, who may do what in them, the staff directory, the departments, the agreements and the tasks."""
+"""The staff area: the bodies, who may do what in them, the staff directory, the departments, the agreements, the tasks and the dashboard."""
 from datetime import date, datetime
 from decimal import Decimal
 from typing import List, Literal, Optional
@@ -6,8 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
-StaffRole = Literal["superadmin", "hr", "admin", "lead", "editor", "viewer"]
-ALL_BODIES_ROLES = ("superadmin", "hr")
+StaffRole = Literal["superadmin", "hr", "management", "admin", "lead", "editor", "viewer"]
+ALL_BODIES_ROLES = ("superadmin", "hr", "management")
 CheckinEvery = Literal["two_weeks", "month"]  # month: from the 1st
 
 
@@ -19,8 +19,8 @@ class StaffBody(BaseModel):
     description: Optional[str] = None
     website: Optional[str] = None
     contact_email: str
-    staff_count: int  # people with access now; superadmins and HR only if they are in one of its departments
-    my_role: Optional[StaffRole] = None  # none for superadmins and HR who have no role in this body
+    staff_count: int  # people with access now; those with a role for all bodies only if they are in one of its departments
+    my_role: Optional[StaffRole] = None  # none for those with a role for all bodies
     can_edit: bool
     checkin_every: CheckinEvery
 
@@ -31,17 +31,20 @@ class StaffMe(BaseModel):
     staff_login: bool  # signed in as staff; otherwise a VOCHE admin with their own account
     superadmin: bool
     hr: bool
+    management: bool
     can_manage_people: bool
     can_make_codes: bool
     can_manage_departments: bool
+    can_set_checkins: bool
     sees_all_bodies: bool
+    sees_records: bool  # everyone's contract, agreements and tasks, and the dashboard
     agreements_waiting: int  # for me to sign, or to change
     tasks_waiting: int  # late, for me to confirm, or a check-in
     bodies: List[StaffBody]
 
 
 class StaffPerson(BaseModel):
-    """Email, access and last visit are only there for superadmins, HR and the body's admins."""
+    """Email, access and last visit are only there for superadmins, HR, management and the body's admins."""
     id: UUID
     full_name: str
     role: StaffRole
@@ -113,7 +116,7 @@ class StaffPersonCreate(_Address):
     @model_validator(mode="after")
     def _role_matches_body(self):
         if self.role in ALL_BODIES_ROLES and self.org_id:
-            raise ValueError("Superadmins and HR work across all bodies, so don't choose a body.")
+            raise ValueError("Superadmins, HR and management work across all bodies, so don't choose a body.")
         if self.role not in ALL_BODIES_ROLES and not self.org_id:
             raise ValueError("Choose the body this person works for.")
         return self
@@ -169,7 +172,7 @@ class StaffEntry(BaseModel):
     """Someone in the staff directory. One entry for each body they work for."""
     id: UUID
     full_name: str
-    all_bodies: bool = False  # a superadmin or HR
+    all_bodies: bool = False  # a superadmin, HR or management
     org_id: Optional[UUID] = None  # none: works for all bodies and is not in a department
     body_name: Optional[str] = None
     department_id: Optional[UUID] = None
@@ -186,8 +189,8 @@ class StaffEntry(BaseModel):
     responsibilities: Optional[str] = None
     skills: List[str] = []
     profile_link: Optional[str] = None
-    email: Optional[str] = None  # for the person, their lead, HR, superadmins and the body's admins
-    contract: Optional[StaffContract] = None  # for the person, their lead and HR; none for anyone else
+    email: Optional[str] = None  # for the person, their lead, HR, management, superadmins and the body's admins
+    contract: Optional[StaffContract] = None  # for the person, their lead, HR and management; none for anyone else
     is_me: bool = False
     can_edit_about: bool = False
     can_edit_place: bool = False
@@ -491,3 +494,53 @@ class StaffTaskPerson(BaseModel):
 class StaffTasks(BaseModel):
     tasks: List[StaffTask]
     people: List[StaffTaskPerson]
+
+
+# ----------------------------------------------------------------------
+# The dashboard
+# ----------------------------------------------------------------------
+class StaffDashboardPerson(BaseModel):
+    staff_id: UUID
+    full_name: str
+    email: Optional[str] = None
+    job_title: Optional[str] = None
+    org_id: Optional[UUID] = None
+    body_name: Optional[str] = None
+    department_id: Optional[UUID] = None
+    department_name: Optional[str] = None
+    lead_name: Optional[str] = None
+    hr_name: Optional[str] = None
+    # Deliverables and tasks given by the lead or HR. Each is counted once, and what is late only as late
+    on_track: int
+    blocked: int
+    late: int
+    to_confirm: int
+    confirmed: int
+    # None: management, who don't need one
+    agreement_status: Optional[AgreementStatus] = None
+    agreement_since: Optional[date] = None  # nothing has happened since then
+    agreement_stuck: bool = False
+    contract_type: Optional[ContractType] = None
+    start_date: Optional[date] = None
+    end_date: Optional[date] = None
+    joining: Optional[Literal["soon", "new"]] = None  # in the next 30 days, in the last 30 days
+    leaving: Optional[Literal["soon", "ended"]] = None  # in the next 30 days, or passed while their access is still on
+    last_checkin_at: Optional[datetime] = None
+    next_checkin_on: Optional[date] = None
+    checkin_due: bool = False
+
+
+class StaffLeaver(BaseModel):
+    """Someone whose access was switched off in the last 30 days."""
+    staff_id: UUID
+    full_name: str
+    job_title: Optional[str] = None
+    org_id: Optional[UUID] = None
+    body_name: Optional[str] = None
+    department_name: Optional[str] = None
+    left_on: date
+
+
+class StaffDashboard(BaseModel):
+    people: List[StaffDashboardPerson]
+    left: List[StaffLeaver]

@@ -144,7 +144,7 @@ export default function EditDetails({ person: p, me, departments, onClose }: {
 
           {p.can_edit_contract && (
             <div className={group}>
-              <p className={`text-sm ${classes.muted}`}>Contract: only {p.is_me ? 'you, your' : 'this person, their'} lead and HR see this part.</p>
+              <p className={`text-sm ${classes.muted}`}>Contract: only {p.is_me ? 'you, your' : 'this person, their'} lead, HR and management see this part.</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <PickOne
                   id="details-contract" label="Type" none="Not filled in" value={form.contract_type} onChange={set('contract_type')}

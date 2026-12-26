@@ -20,15 +20,16 @@ type View = 'mine' | 'led' | 'team' | 'checkins';
 
 const isOpen = (t: StaffTask) => !isFinished(t) && !waitsToBeConfirmed(t);
 
-/** What I have to do, what the people I lead have to do (everyone for HR), and what my team shares. */
+/** What I have to do, what the people I lead have to do (everyone for HR and management), and what my team shares. */
 export default function StaffTasks({ me }: { me: StaffMe }) {
   const [params, setParams] = useSearchParams();
   const queryClient = useQueryClient();
   const [adding, setAdding] = useState(false);
   const list = useQuery({ queryKey: [...STAFF_KEY, 'tasks'], queryFn: staffService.tasks, staleTime: 0, enabled: me.staff_login });
   const taskId = params.get('task');
-  const go = (to: { show?: string | null; task?: string; checkin?: string }) => {
-    setParams({ tab: 'tasks', ...(to.show && { show: to.show }), ...(to.task && { task: to.task }), ...(to.checkin && { checkin: to.checkin }) });
+  const personId = params.get('person'); // from the dashboard: only this person's
+  const go = (to: { show?: string | null; person?: string | null; task?: string; checkin?: string }) => {
+    setParams({ tab: 'tasks', ...(to.show && { show: to.show }), ...(to.person && { person: to.person }), ...(to.task && { task: to.task }), ...(to.checkin && { checkin: to.checkin }) });
     window.scrollTo({ top: 0 });
   };
 
@@ -41,7 +42,7 @@ export default function StaffTasks({ me }: { me: StaffMe }) {
       />
     );
   }
-  if (taskId) return <TaskPage key={taskId} id={taskId} onBack={() => go({ show: params.get('show') })} />;
+  if (taskId) return <TaskPage key={taskId} id={taskId} onBack={() => go({ show: params.get('show'), person: personId })} />;
   if (list.isLoading) return <LoadingCards />;
   if (!list.data) {
     return <EmptyState icon={<AlertTriangle size={22} />} title="Could not load the tasks" text="Check your connection and try again." />;
@@ -49,19 +50,21 @@ export default function StaffTasks({ me }: { me: StaffMe }) {
 
   const { tasks, people } = list.data;
   const mine = tasks.filter(t => t.is_mine);
-  const led = tasks.filter(t => !t.is_mine && (t.is_lead || me.hr));
-  const team = tasks.filter(t => !t.is_mine && !t.is_lead && !me.hr);
+  const led = tasks.filter(t => !t.is_mine && (t.is_lead || me.sees_records));
+  const team = tasks.filter(t => !t.is_mine && !t.is_lead && !me.sees_records);
   const myPlaces = people.filter(p => p.is_mine);
   const others = people.filter(p => !p.is_mine);
+  const mayAssign = others.filter(p => p.is_lead || me.hr);
+  const person = others.find(p => p.staff_id === personId);
   const late = others.filter(p => p.checkin_due).length;
   const views: { id: View; label: string; waiting?: number }[] = [
     { id: 'mine', label: 'My tasks', waiting: mine.filter(t => t.overdue).length + Number(myPlaces.some(p => p.checkin_due)) },
-    ...(others.length ? [{ id: 'led' as const, label: me.hr ? 'Everyone' : 'People I lead', waiting: led.filter(t => t.my_turn).length }] : []),
+    ...(others.length ? [{ id: 'led' as const, label: me.sees_records ? 'Everyone' : 'People I lead', waiting: led.filter(t => t.my_turn).length }] : []),
     ...(others.length || me.sees_all_bodies ? [{ id: 'checkins' as const, label: 'Check-ins' }] : []),
-    ...(me.hr ? [] : [{ id: 'team' as const, label: 'My team' }]),
+    ...(me.sees_records ? [] : [{ id: 'team' as const, label: 'My team' }]),
   ];
   const view = views.find(v => v.id === params.get('show'))?.id ?? 'mine';
-  const open = (id: string) => go({ show: view, task: id });
+  const open = (id: string) => go({ show: view, person: person?.staff_id, task: id });
 
   if (params.get('checkin') && mine.some(isOpen)) {
     return (
@@ -95,7 +98,19 @@ export default function StaffTasks({ me }: { me: StaffMe }) {
         </>
       )}
       {view === 'led' && (
-        <TaskList tasks={led} onOpen={open} withPeople severalBodies={me.bodies.length > 1} manages empty="Give someone a task, or wait until their agreement is approved." />
+        <>
+          {person && (
+            <div className="flex flex-wrap items-center gap-3">
+              <h2 className="font-semibold break-words">Tasks of {person.full_name}</h2>
+              <Button variant="outline" size="sm" onClick={() => go({ show: 'led' })}>Show {me.sees_records ? 'everyone' : 'all'}</Button>
+            </div>
+          )}
+          <TaskList
+            key={person?.staff_id} tasks={person ? led.filter(t => t.staff_id === person.staff_id) : led} onOpen={open} withPeople
+            severalBodies={me.bodies.length > 1} manages={mayAssign.length > 0}
+            empty={mayAssign.length ? 'Give someone a task, or wait until their agreement is approved.' : 'Deliverables come here once an agreement is approved.'}
+          />
+        </>
       )}
       {view === 'team' && (
         <>
@@ -107,13 +122,14 @@ export default function StaffTasks({ me }: { me: StaffMe }) {
       )}
       {view === 'checkins' && (
         <>
-          {me.sees_all_bodies && <Rhythm bodies={me.bodies} />}
+          {me.can_set_checkins && <Rhythm bodies={me.bodies} />}
           {others.length > 0 && <CheckIns people={others} late={late} severalBodies={me.bodies.length > 1} />}
         </>
       )}
       {adding && (
         <TaskDialog
-          people={[...myPlaces, ...others]} startWith={view === 'led' && others.length > 1 ? '' : view === 'led' ? others[0].staff_id : myPlaces[0]?.staff_id}
+          people={[...myPlaces, ...mayAssign]}
+          startWith={view !== 'led' || !mayAssign.length ? myPlaces[0]?.staff_id : person && mayAssign.includes(person) ? person.staff_id : mayAssign.length > 1 ? '' : mayAssign[0].staff_id}
           onClose={() => setAdding(false)}
         />
       )}

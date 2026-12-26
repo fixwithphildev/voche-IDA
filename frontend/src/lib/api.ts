@@ -199,6 +199,8 @@ export const STAFF = {
   TASK_COMMENTS: (id: string) => `${API_BASE}/staff/tasks/${id}/comments`,
   CHECK_IN: `${API_BASE}/staff/tasks/checkin`,
   CHECKINS: (orgId: string) => `${API_BASE}/staff/bodies/${orgId}/checkins`,
+  DASHBOARD: `${API_BASE}/staff/dashboard`,
+  DASHBOARD_EXPORT: `${API_BASE}/staff/dashboard/export`,
 };
 
 export const EVENTS = {

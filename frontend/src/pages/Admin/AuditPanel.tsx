@@ -89,6 +89,7 @@ const ACTION_LABELS: Record<string, { label: string; tone: Tone }> = {
   'staff.task_confirmed': { label: 'Confirmed that a task is done', tone: 'green' },
   'staff.task_sent_back': { label: 'Sent a task back as not done', tone: 'amber' },
   'staff.checkins_changed': { label: 'Changed how often a body checks in', tone: 'blue' },
+  'staff.dashboard_exported': { label: 'Downloaded a file from the staff dashboard', tone: 'amber' },
   'file.opened': { label: 'Opened a private file', tone: 'blue' },
   'system.announcement_sent': { label: 'Sent an announcement', tone: 'blue' },
   'audit.exported': { label: 'Exported the audit log', tone: 'blue' },

@@ -3,7 +3,7 @@ import { STAFF } from '../lib/api';
 import { saveFile } from '../lib/saveFile';
 import { staffSession } from '../lib/staffSession';
 
-export type StaffRole = 'superadmin' | 'hr' | 'admin' | 'lead' | 'editor' | 'viewer';
+export type StaffRole = 'superadmin' | 'hr' | 'management' | 'admin' | 'lead' | 'editor' | 'viewer';
 
 /** One of the main bodies that run VOCHE together. */
 export interface StaffBody {
@@ -30,10 +30,14 @@ export interface StaffMe {
   staff_login: boolean;
   superadmin: boolean;
   hr: boolean;
+  management: boolean;
   can_manage_people: boolean;
   can_make_codes: boolean;
   can_manage_departments: boolean;
+  can_set_checkins: boolean;
   sees_all_bodies: boolean;
+  /** HR and management: everyone's contract, agreements and tasks, and the dashboard */
+  sees_records: boolean;
   /** For me to sign, or to change */
   agreements_waiting: number;
   /** Late, for me to confirm, or a check-in */
@@ -49,7 +53,7 @@ export interface StaffPerson {
   org_id?: string | null;
   body_name?: string | null;
   is_active: boolean;
-  /** Only for superadmins, HR and the body's admins, like last_seen_at */
+  /** Only for superadmins, HR, management and the body's admins, like last_seen_at */
   email?: string | null;
   last_seen_at?: string | null;
   login_state?: LoginState | null;
@@ -104,7 +108,7 @@ interface AboutPerson {
 export interface StaffEntry extends AboutPerson {
   id: string;
   full_name: string;
-  /** A superadmin or HR */
+  /** A superadmin, HR or management */
   all_bodies: boolean;
   /** None: works for all bodies and is not in a department */
   org_id?: string | null;
@@ -119,7 +123,7 @@ export interface StaffEntry extends AboutPerson {
   hr_id?: string | null;
   hr_name?: string | null;
   email?: string | null;
-  /** Only for the person, their lead and HR */
+  /** Only for the person, their lead, HR and management */
   contract?: StaffContract | null;
   is_me: boolean;
   can_edit_about: boolean;
@@ -237,7 +241,7 @@ export interface StaffTaskWithNotes extends StaffTask {
   notes: { id: string; author_name?: string | null; status?: TaskStatus | null; text?: string | null; created_at: string }[];
 }
 
-/** Me, someone I lead, or anyone for HR. */
+/** Me, someone I lead, or anyone for HR and management. */
 export interface TaskPerson {
   staff_id: string;
   full_name: string;
@@ -257,6 +261,49 @@ export interface TaskPerson {
 export interface StaffTasksAnswer {
   tasks: StaffTask[];
   people: TaskPerson[];
+}
+
+/** Someone on the dashboard. Each task is counted once, and what people wrote for themselves isn't. */
+export interface DashboardPerson {
+  staff_id: string;
+  full_name: string;
+  email?: string | null;
+  job_title?: string | null;
+  org_id?: string | null;
+  body_name?: string | null;
+  department_id?: string | null;
+  department_name?: string | null;
+  lead_name?: string | null;
+  hr_name?: string | null;
+  on_track: number;
+  blocked: number;
+  /** Also what is blocked and late */
+  late: number;
+  to_confirm: number;
+  confirmed: number;
+  /** None: management, who don't need one */
+  agreement_status?: AgreementStatus | null;
+  /** Nothing has happened since then */
+  agreement_since?: string | null;
+  agreement_stuck: boolean;
+  contract_type?: ContractType | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  /** soon: in the next 30 days. new: in the last 30 days */
+  joining?: 'soon' | 'new' | null;
+  /** ended: while their access is still on */
+  leaving?: 'soon' | 'ended' | null;
+  last_checkin_at?: string | null;
+  next_checkin_on?: string | null;
+  checkin_due: boolean;
+}
+
+/** Whose access was switched off in the last 30 days. */
+export type Leaver = Pick<DashboardPerson, 'staff_id' | 'full_name' | 'job_title' | 'org_id' | 'body_name' | 'department_name'> & { left_on: string };
+
+export interface Dashboard {
+  people: DashboardPerson[];
+  left: Leaver[];
 }
 
 export type TaskValues = Pick<StaffTask, 'title' | 'due_date' | 'shared'> & { details: string };
@@ -320,5 +367,10 @@ export const staffService = {
   commentOnTask: async (id: string, text: string): Promise<StaffTaskWithNotes> => (await apiClient.post(STAFF.TASK_COMMENTS(id), { text })).data,
   /** How every open task of mine is going. */
   checkIn: async (tasks: (TaskUpdate & { id: string })[]): Promise<StaffTasksAnswer> => (await apiClient.post(STAFF.CHECK_IN, { tasks })).data,
+  dashboard: async (): Promise<Dashboard> => (await apiClient.get(STAFF.DASHBOARD)).data,
+  /** Of one body, or of all. */
+  saveDashboard: async (what: 'people' | 'tasks', orgId?: string): Promise<void> =>
+    saveFile((await apiClient.get(STAFF.DASHBOARD_EXPORT, { params: { what, org_id: orgId }, responseType: 'blob' })).data,
+      `voche-staff-${what}-${new Date().toLocaleDateString('en-CA')}.csv`),
   setCheckins: async (orgId: string, every: CheckinEvery): Promise<StaffBody> => (await apiClient.put(STAFF.CHECKINS(orgId), { every })).data,
 };

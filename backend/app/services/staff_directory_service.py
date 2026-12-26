@@ -2,13 +2,13 @@
 The staff directory (migration 019): who works where, who their lead and HR contact are, and the
 departments of each body. Who gets into the staff area at all: staff_service.py.
 
-Everyone sees the people of their own bodies; superadmins and HR see everybody. A person's details
+Everyone sees the people of their own bodies; superadmins, HR and management see everybody. A person's details
 are in three groups:
 
   about     location, skills...            the person fills them in, HR can too
   place     job title, department, lead    HR and superadmins
-  contract  type, hours, dates             only HR changes them, and only the person, their lead
-                                           and HR see them. Not superadmins, not the body's admins
+  contract  type, hours, dates             only HR changes them, and only the person, their lead, HR and
+                                           management see them. Not superadmins, not the body's admins
 
 The lead is the person someone reports to, or otherwise the lead of their department.
 """
@@ -25,7 +25,7 @@ PLACE = ("job_title", "department_id", "reports_to")
 CONTRACT = ("contract_type", "weekly_hours", "start_date", "end_date")
 
 # Where someone (staff_access s) works, and who their lead and HR contact are.
-# HR and superadmins have no body of their own, but they can be placed in a department.
+# Those with a role for all bodies have no body of their own, but they can be placed in a department.
 # A lead or HR contact whose access is off no longer counts, and nobody is their own lead.
 WORKPLACE = """
     LEFT JOIN staff_profiles p ON p.staff_id = s.id
@@ -80,8 +80,8 @@ def _entry(row, staff: Staff) -> Dict[str, Any]:
     is_my_report = me is not None and row["lead_email"] == me
     entry.update(
         all_bodies=row["access_org_id"] is None,
-        is_me=is_me, can_edit_about=is_me or staff.hr, can_edit_place=staff.sees_all, can_edit_contract=staff.hr,
-        contract={name: row[name] for name in CONTRACT} if is_me or is_my_report or staff.hr else None,
+        is_me=is_me, can_edit_about=is_me or staff.hr, can_edit_place=staff.runs_all, can_edit_contract=staff.hr,
+        contract={name: row[name] for name in CONTRACT} if is_me or is_my_report or staff.sees_records else None,
     )
     if not (is_me or is_my_report or staff.sees_details(row["access_org_id"])):
         entry["email"] = None
@@ -173,7 +173,7 @@ async def update_person(conn, staff: Staff, person_id: str, changes: Dict[str, A
 # Departments
 # ----------------------------------------------------------------------
 def _managers_only(staff: Staff) -> None:
-    if not staff.sees_all:
+    if not staff.runs_all:
         raise _refuse(403, "Only HR and the IT department can change departments.")
 
 
