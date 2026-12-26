@@ -1,6 +1,7 @@
 """
 Goals and learning agreements (migration 020). Someone writes what they will deliver and learn and
 signs it, then their lead signs, then HR. The signed agreement is kept as a PDF (agreement_pdf.py).
+Those that were signed before VOCHE come from HR's list and have no PDF here: staff_import_service.py.
 
   draft              the person is writing; nobody else can open it yet
   waiting_for_lead   signed by the person
@@ -44,7 +45,7 @@ _AGREEMENT = f"""
            COALESCE(boss.email, lead.email) AS lead_email, hr.full_name AS hr_name, hr.email AS hr_email,
            a.summary, a.deliverables, a.learning_goals, a.round, a.person_signature, a.person_signed_at,
            a.lead_signature, a.lead_signed_at, signer.email AS lead_signer_email, a.hr_signature, a.hr_signed_at,
-           a.changes_text, a.changes_by, a.changes_at, a.details, a.updated_at
+           a.changes_text, a.changes_by, a.changes_at, a.details, a.updated_at, a.imported_at, a.old_link
     FROM staff_access s
     {{agreements}} staff_agreements a ON a.staff_id = s.id
     {WORKPLACE}
@@ -156,6 +157,8 @@ async def pdf(conn, staff: Staff, agreement_id: str) -> tuple[str, bytes]:
     row = await _row(conn, staff, agreement_id)
     if row["status"] != "approved":
         raise _refuse(409, "The PDF is made when HR approves the agreement.")
+    if row["imported_at"]:
+        raise _refuse(404, "This agreement was signed before VOCHE, so the PDF is where HR kept it.")
     return (f"Goals and Learning Agreement - {row['full_name']}.pdf",
             await conn.fetchval("SELECT pdf FROM staff_agreements WHERE id = $1", agreement_id))
 

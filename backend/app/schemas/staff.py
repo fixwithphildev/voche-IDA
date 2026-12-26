@@ -1,8 +1,8 @@
 """The staff area: the bodies, who may do what in them, the staff directory, the departments, the agreements, the tasks, the checklists
-for joining and leaving, the news, the calendar, the emails, and the dashboard."""
+for joining and leaving, the news, the calendar, HR's lists, the emails, and the dashboard."""
 from datetime import date, datetime, time
 from decimal import Decimal
-from typing import Annotated, List, Literal, Optional
+from typing import Annotated, Dict, List, Literal, Optional
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, EmailStr, Field, field_validator, model_validator
@@ -374,6 +374,8 @@ class StaffAgreement(StaffAgreementRow):
     changes_at: Optional[datetime] = None
     step: Optional[Literal["person", "lead", "hr"]] = None  # what I can do now: write it, or sign it as the lead or HR
     sign_as: Optional[str] = None  # the name I type to sign
+    imported_at: Optional[datetime] = None  # it comes from HR's list. If it is approved, it was signed before VOCHE and has no PDF here
+    old_link: Optional[str] = None  # where the signed PDF is then
     missing: List[str]  # what I still have to write before I can sign
 
 
@@ -872,6 +874,63 @@ class StaffLinks(BaseModel):
     links: List[StaffLink]
     audiences: List[StaffAudienceChoice]  # for whom I can add a link
     can_add_policies: bool
+
+
+# ----------------------------------------------------------------------
+# HR's lists from before VOCHE
+# ----------------------------------------------------------------------
+ListName = Literal["people", "departments", "agreements", "deliverables"]
+
+
+class StaffImportColumn(BaseModel):
+    label: str
+    needed: bool
+    hint: Optional[str] = None
+
+
+class StaffImportList(BaseModel):
+    key: ListName
+    columns: List[StaffImportColumn]
+
+
+class StaffImport(BaseModel):
+    org_id: UUID  # the body the people work for
+    # The text of a CSV file, or copied from a sheet
+    lists: Dict[ListName, Annotated[str, Field(max_length=2_000_000)]]
+
+
+class StaffImportSave(StaffImport):
+    fingerprint: str = Field(min_length=1, max_length=64)  # of the check: what HR saw is what is saved
+
+
+class StaffImportRow(BaseModel):
+    line: int  # as in the sheet
+    label: str
+    about: str
+    result: Literal["new", "changed", "same", "left_out"]  # changed: something that was empty is filled in
+    notes: List[str]
+
+
+class StaffImportColumnRead(BaseModel):
+    name: str  # as in the sheet
+    read_as: Optional[str] = None  # none: VOCHE doesn't know this column
+
+
+class StaffImportListOutcome(BaseModel):
+    key: ListName
+    problem: Optional[str] = None  # why none of it can be read
+    columns: List[StaffImportColumnRead]
+    rows: List[StaffImportRow]
+    new: int
+    changed: int
+    same: int
+    left_out: int
+
+
+class StaffImportOutcome(BaseModel):
+    saved: bool
+    fingerprint: str
+    lists: List[StaffImportListOutcome]
 
 
 # ----------------------------------------------------------------------

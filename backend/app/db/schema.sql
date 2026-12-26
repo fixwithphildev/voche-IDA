@@ -907,13 +907,18 @@ CREATE TABLE IF NOT EXISTS staff_agreements (
     -- Kept on approval: the person's details of that day, and the signed PDF
     details JSONB,
     pdf BYTEA,
+    -- Signed in HR's old system: the names and days come from HR's list, and the signed PDF is at old_link
+    imported_at TIMESTAMPTZ,
+    old_link VARCHAR(500),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT check_staff_agreement_status
         CHECK (status IN ('draft', 'waiting_for_lead', 'changes_requested', 'waiting_for_hr', 'approved')),
     CONSTRAINT check_staff_agreement_approved
-        CHECK (status <> 'approved' OR (person_signature IS NOT NULL AND lead_signature IS NOT NULL
-                                        AND hr_signature IS NOT NULL AND details IS NOT NULL AND pdf IS NOT NULL))
+        CHECK (status <> 'approved' OR (hr_signed_at IS NOT NULL AND details IS NOT NULL
+                                        AND (imported_at IS NOT NULL
+                                             OR (person_signature IS NOT NULL AND lead_signature IS NOT NULL
+                                                 AND hr_signature IS NOT NULL AND pdf IS NOT NULL))))
 );
 
 -- One at a time. Approved ones stay

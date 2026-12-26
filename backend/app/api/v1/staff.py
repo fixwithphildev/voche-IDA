@@ -8,7 +8,7 @@ Onboarding checklists: services/staff_onboarding_service.py.
 Leaving, and the alumni: services/staff_leaving_service.py.
 News: services/staff_news_service.py. The calendar: services/staff_calendar_service.py.
 The handbook and the links: services/staff_link_service.py. The emails: services/staff_email_service.py.
-The dashboard: services/staff_dashboard_service.py.
+The dashboard: services/staff_dashboard_service.py. HR's lists from before VOCHE: services/staff_import_service.py.
 """
 from datetime import date, datetime, timezone
 from typing import List, Literal, Optional
@@ -25,7 +25,7 @@ from app.schemas.staff import (
     StaffAlumniChoice, StaffAlumnus, StaffBody, StaffBodyUpdate, StaffCalendar, StaffCalendarCreate, StaffCalendarEntry, StaffCalendarValues,
     StaffCertificateValues, StaffCheckin, StaffCheckinSetting, StaffChecklist, StaffChecklists, StaffChoosePassword, StaffCode,
     StaffDashboard, StaffDepartment, StaffDepartmentCreate, StaffDepartmentUpdate, StaffEmailChoice, StaffEmails,
-    StaffEntry, StaffEntryUpdate, StaffHandover, StaffLastDay, StaffLeavingList, StaffLeavingPerson, StaffLink, StaffLinkCreate, StaffLinks, StaffLinkValues, StaffMe,
+    StaffEntry, StaffEntryUpdate, StaffHandover, StaffImport, StaffImportList, StaffImportOutcome, StaffImportSave, StaffLastDay, StaffLeavingList, StaffLeavingPerson, StaffLink, StaffLinkCreate, StaffLinks, StaffLinkValues, StaffMe,
     StaffNews, StaffNewsCreate, StaffNewsEdit, StaffNewsPost, StaffNewsSeen, StaffPerson, StaffPersonCreate, StaffPersonUpdate, StaffPersonWithCode, StaffSession,
     StaffSignIn, StaffStep, StaffStepValues, StaffSurvey, StaffTaskComment, StaffTaskCreate, StaffTaskDecision, StaffTaskEdit, StaffTasks, StaffTaskUpdate, StaffTaskWithNotes, StaffTick,
 )
@@ -34,6 +34,7 @@ from app.services import staff_calendar_service as calendars
 from app.services import staff_dashboard_service as dashboards
 from app.services import staff_directory_service as directory
 from app.services import staff_email_service as emails
+from app.services import staff_import_service as imports
 from app.services import staff_leaving_service as leaving
 from app.services import staff_link_service as links
 from app.services import staff_login_service as logins
@@ -460,6 +461,24 @@ async def edit_link(link_id: UUID, data: StaffLinkValues, staff: service.Staff =
 async def remove_link(link_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
     """Whoever could add it."""
     await links.remove(conn, staff, str(link_id))
+
+
+@router.get("/import", response_model=List[StaffImportList])
+async def what_can_be_imported(staff: service.Staff = Depends(require_staff)):
+    """HR's lists from before VOCHE, and the columns they can have."""
+    return imports.what_can_be_imported(staff)
+
+
+@router.post("/import/check", response_model=StaffImportOutcome)
+async def check_import(data: StaffImport, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """HR: what importing these lists would do, row by row. Nothing is saved."""
+    return await imports.run(conn, staff, org_id=str(data.org_id), texts=data.lists)
+
+
+@router.post("/import", response_model=StaffImportOutcome)
+async def import_lists(data: StaffImportSave, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """HR: import them. 409 if it would do something else than the check said."""
+    return await imports.run(conn, staff, org_id=str(data.org_id), texts=data.lists, fingerprint=data.fingerprint)
 
 
 @router.get("/emails", response_model=StaffEmails)

@@ -209,6 +209,10 @@ export interface Agreement extends AgreementRow, AgreementText {
   sign_as?: string | null;
   /** What I still have to write before I can sign */
   missing: string[];
+  /** It comes from HR's list. If it is approved, it was signed before VOCHE and has no PDF here */
+  imported_at?: string | null;
+  /** Where the signed PDF is then */
+  old_link?: string | null;
 }
 
 /** done: says the person. confirmed: by their lead or HR. */
@@ -578,6 +582,36 @@ export interface StaffEmails {
   why_not?: string | null;
 }
 
+/** The lists HR kept before VOCHE. */
+export type ImportListName = 'people' | 'departments' | 'agreements' | 'deliverables';
+export interface ImportColumn { label: string; needed: boolean; hint?: string | null }
+export interface ImportListKind { key: ImportListName; columns: ImportColumn[] }
+export interface ImportRow {
+  /** As in the sheet */
+  line: number;
+  label: string;
+  about: string;
+  /** changed: something that was empty is filled in */
+  result: 'new' | 'changed' | 'same' | 'left_out';
+  notes: string[];
+}
+export interface ImportedList extends Record<ImportRow['result'], number> {
+  key: ImportListName;
+  /** Why none of it can be read */
+  problem?: string | null;
+  /** read_as is empty for a column VOCHE doesn't know */
+  columns: { name: string; read_as?: string | null }[];
+  rows: ImportRow[];
+}
+export interface ImportOutcome {
+  saved: boolean;
+  /** Sent back when I import, so that what I saw is what is saved */
+  fingerprint: string;
+  lists: ImportedList[];
+}
+/** The server goes through every row, and may have to wake up first. */
+const TAKES_LONGER = { timeout: 120_000 };
+
 const start = ({ access_token, expires_in }: StaffSessionAnswer) => staffSession.save(access_token, expires_in);
 
 export const staffService = {
@@ -610,6 +644,12 @@ export const staffService = {
   updateDepartment: async (id: string, values: DepartmentValues): Promise<StaffDepartment> =>
     (await apiClient.patch(STAFF.DEPARTMENT(id), values)).data,
   removeDepartment: async (id: string): Promise<void> => { await apiClient.delete(STAFF.DEPARTMENT(id)); },
+  importLists: async (): Promise<ImportListKind[]> => (await apiClient.get(STAFF.IMPORT)).data,
+  /** What importing them would do. Saves nothing. */
+  checkImport: async (orgId: string, lists: Partial<Record<ImportListName, string>>): Promise<ImportOutcome> =>
+    (await apiClient.post(STAFF.CHECK_IMPORT, { org_id: orgId, lists }, TAKES_LONGER)).data,
+  importStaff: async (orgId: string, lists: Partial<Record<ImportListName, string>>, fingerprint: string): Promise<ImportOutcome> =>
+    (await apiClient.post(STAFF.IMPORT, { org_id: orgId, lists, fingerprint }, TAKES_LONGER)).data,
   agreements: async (): Promise<AgreementRow[]> => (await apiClient.get(STAFF.AGREEMENTS)).data,
   agreement: async (id: string): Promise<Agreement> => (await apiClient.get(STAFF.AGREEMENT(id))).data,
   /** My own, or the one I am already working on. */

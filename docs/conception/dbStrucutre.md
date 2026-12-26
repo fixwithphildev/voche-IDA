@@ -502,6 +502,8 @@
 | 💬 `changes_text`, `changes_by`, `changes_at` | `VARCHAR`, `TIMESTAMP` | `NULL` | The last time changes were asked for |
 | 📄 `details`         | `JSONB`           | `NULL`            | The person's name, job title, body, department, contract type and start date on the day of approval |
 | 📎 `pdf`             | `BYTEA`           | `NULL`            | The signed agreement, made on approval    |
+| 📥 `imported_at`     | `TIMESTAMP`       | `NULL`            | It comes from HR's list. If approved, it was signed before VOCHE and has no `pdf` |
+| 🔗 `old_link`        | `VARCHAR(500)`    | `NULL`            | Where the signed PDF from before VOCHE is |
 | 📅 `created_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | Record creation timestamp                 |
 | 🔄 `updated_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | Last update timestamp                     |
 

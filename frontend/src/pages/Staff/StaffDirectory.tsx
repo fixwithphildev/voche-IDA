@@ -14,24 +14,30 @@ import { EmptyState, LoadingCards, ToneBadge } from '../Admin/AdminParts';
 import { useDialogClasses } from '../Admin/adminUtils';
 import EditDetails from './EditDetails';
 import StaffAlumni from './StaffAlumni';
+import StaffImport from './StaffImport';
 import { CONTRACT_TYPES, dayText, STAFF_KEY } from './staffRoles';
-import ViewSwitch from './ViewSwitch';
+import ViewSwitch, { type View } from './ViewSwitch';
+
+type DirectoryView = 'now' | 'alumni' | 'import';
 
 const canEdit = (p: StaffEntry) => p.can_edit_about || p.can_edit_place || p.can_edit_contract;
 
-/** Who works here, and who did. */
+/** Who works here, and who did. HR brings in their lists here too. */
 export default function StaffDirectory({ me }: { me: StaffMe }) {
   const [params, setParams] = useSearchParams();
-  const view = params.get('show') === 'alumni' ? 'alumni' : 'now';
+  const views: View<DirectoryView>[] = [
+    { id: 'now', label: 'Working here now' }, { id: 'alumni', label: 'Alumni' }, ...(me.hr ? [{ id: 'import' as const, label: 'Import lists' }] : []),
+  ];
+  const view = views.find(v => v.id === params.get('show'))?.id ?? 'now';
   return (
     <div className="space-y-6">
       <div className="flex">
         <ViewSwitch
-          views={[{ id: 'now', label: 'Working here now' }, { id: 'alumni', label: 'Alumni' }]} view={view} label="Who"
-          onChange={show => setParams({ tab: 'directory', ...(show === 'alumni' && { show }) }, { replace: true })}
+          views={views} view={view} label="Parts of the directory"
+          onChange={show => setParams({ tab: 'directory', ...(show !== 'now' && { show }) }, { replace: true })}
         />
       </div>
-      {view === 'alumni' ? <StaffAlumni me={me} /> : <People me={me} />}
+      {view === 'alumni' ? <StaffAlumni me={me} /> : view === 'import' ? <StaffImport me={me} /> : <People me={me} />}
     </div>
   );
 }

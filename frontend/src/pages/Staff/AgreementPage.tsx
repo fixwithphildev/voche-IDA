@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { AlertTriangle, ArrowLeft, Check, Clock, Download, ListChecks, Loader2, MessageSquareWarning } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, Clock, Download, ExternalLink, ListChecks, Loader2, MessageSquareWarning } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
@@ -63,11 +63,21 @@ export default function AgreementPage({ id, me, onBack }: { id: string; me: Staf
         {a.is_mine && (a.status === 'waiting_for_lead' || a.status === 'waiting_for_hr') && (
           <p className="text-sm text-muted-foreground">VOCHE doesn't send emails yet, so let them know that it is waiting.</p>
         )}
+        {a.imported_at && (
+          <p className="text-sm text-muted-foreground">
+            {a.status !== 'approved' ? "HR copied this from the list they had before VOCHE. Check it, complete it and sign it here."
+              : `Signed before VOCHE. HR copied the names and dates from their list on ${formatDate(a.imported_at, false)}.${a.old_link ? '' : ' The signed PDF is not in VOCHE. Ask HR for it.'}`}
+          </p>
+        )}
         {a.status === 'approved' && (
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => pdf.mutate(a)} disabled={pdf.isPending}>
-              {pdf.isPending ? <Loader2 className="animate-spin" /> : <Download />} Download the PDF
-            </Button>
+            {!a.imported_at ? (
+              <Button onClick={() => pdf.mutate(a)} disabled={pdf.isPending}>
+                {pdf.isPending ? <Loader2 className="animate-spin" /> : <Download />} Download the PDF
+              </Button>
+            ) : a.old_link && (
+              <Button asChild><a href={a.old_link} target="_blank" rel="noopener noreferrer"><ExternalLink /> Open the signed PDF</a></Button>
+            )}
             <Button variant="outline" asChild><Link to="/staff?tab=tasks"><ListChecks /> See the tasks</Link></Button>
           </div>
         )}
@@ -114,32 +124,37 @@ function Details({ agreement: a }: { agreement: Agreement }) {
 function Text({ agreement: a }: { agreement: Agreement }) {
   return (
     <>
-      <section className="space-y-2">
-        <h3 className="font-semibold">Role and tasks</h3>
-        <p className="whitespace-pre-line break-words">{a.summary}</p>
-      </section>
+      {a.summary && (
+        <section className="space-y-2">
+          <h3 className="font-semibold">Role and tasks</h3>
+          <p className="whitespace-pre-line break-words">{a.summary}</p>
+        </section>
+      )}
       <section className="space-y-3">
         <h3 className="font-semibold">Deliverables</h3>
+        {a.deliverables.length === 0 && <p className="text-sm text-muted-foreground">There were none in HR's list.</p>}
         <ol className="space-y-3">
           {a.deliverables.map((d, i) => (
             <li key={i}>
               <Card className="p-4 flex flex-col gap-1">
                 <p className="font-medium break-words whitespace-pre-line">{i + 1}. {d.what}</p>
-                <p className="text-sm text-muted-foreground break-words">Done when: {d.done_when}</p>
+                {d.done_when && <p className="text-sm text-muted-foreground break-words">Done when: {d.done_when}</p>}
                 <p className="text-sm text-muted-foreground">Target date: {dayText(d.target_date)}</p>
               </Card>
             </li>
           ))}
         </ol>
       </section>
-      <section className="space-y-3">
-        <h3 className="font-semibold">Learning goals</h3>
-        <ol className="space-y-2">
-          {a.learning_goals.map((g, i) => (
-            <li key={i} className="break-words">{i + 1}. {g.goal} {g.type && <ToneBadge tone="gray">{LEARNING_TYPES[g.type]}</ToneBadge>}</li>
-          ))}
-        </ol>
-      </section>
+      {a.learning_goals.length > 0 && (
+        <section className="space-y-3">
+          <h3 className="font-semibold">Learning goals</h3>
+          <ol className="space-y-2">
+            {a.learning_goals.map((g, i) => (
+              <li key={i} className="break-words">{i + 1}. {g.goal} {g.type && <ToneBadge tone="gray">{LEARNING_TYPES[g.type]}</ToneBadge>}</li>
+            ))}
+          </ol>
+        </section>
+      )}
     </>
   );
 }
@@ -156,8 +171,8 @@ function Signatures({ agreement: a }: { agreement: Agreement }) {
           <div key={i} className="p-3 px-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
             {name ? <Check size={16} className="text-primary-color shrink-0" aria-hidden /> : <Clock size={16} className="text-muted-foreground shrink-0" aria-hidden />}
             <span className="w-32 break-words text-muted-foreground">{i === 0 ? 'Staff member' : who}</span>
-            <span className="flex-1 min-w-32 break-words">{name ?? 'Not signed yet'}</span>
-            {at && <span className="text-muted-foreground">{formatDate(at)}</span>}
+            <span className="flex-1 min-w-32 break-words">{name ?? (a.imported_at ? "The name is not in HR's list" : 'Not signed yet')}</span>
+            {at && <span className="text-muted-foreground">{formatDate(at, !a.imported_at)}</span>}
           </div>
         ))}
       </Card>

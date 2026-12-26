@@ -68,6 +68,7 @@ const ACTION_LABELS: Record<string, { label: string; tone: Tone }> = {
   'survey.assigned': { label: 'Assigned a survey', tone: 'blue' },
   'account.made_admin': { label: 'Made an account admin', tone: 'red' },
   'staff.added': { label: 'Added someone to the staff list', tone: 'green' },
+  'staff.imported': { label: "Imported HR's lists", tone: 'amber' },
   'staff.role_changed': { label: "Changed someone's staff role", tone: 'amber' },
   'staff.switched_off': { label: 'Switched off staff access', tone: 'red' },
   'staff.switched_on': { label: 'Switched staff access back on', tone: 'green' },

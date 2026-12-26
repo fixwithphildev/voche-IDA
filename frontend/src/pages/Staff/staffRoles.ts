@@ -8,7 +8,7 @@ export const STAFF_KEY = ['staff'];
 
 export const ROLES: Record<StaffRole, { label: string; does: string; tone: Tone }> = {
   superadmin: { label: 'Superadmin', does: 'The IT department. Adds people, sets their role, makes codes, and edits every body and its departments.', tone: 'red' },
-  hr: { label: 'HR', does: 'Sees the people of every body with their contract, approves their agreements, confirms their tasks, opens the dashboard, runs the departments, posts news and adds to the calendar and the links for everyone, keeps the handbook, and makes new codes for admins, leads, editors and viewers.', tone: 'amber' },
+  hr: { label: 'HR', does: 'Sees the people of every body with their contract, approves their agreements, confirms their tasks, opens the dashboard, runs the departments, posts news and adds to the calendar and the links for everyone, keeps the handbook, brings in lists of staff, and makes new codes for admins, leads, editors and viewers.', tone: 'amber' },
   management: { label: 'Management', does: 'For the executive director. Sees everything HR sees, with the dashboard, can comment on tasks, and posts news and adds to the calendar and the links for everyone. Changes nothing else.', tone: 'amber' },
   admin: { label: 'Admin', does: 'Edits their body, posts its news and adds to its calendar and links, and sees its people with their email address and last visit.', tone: 'blue' },
   lead: { label: 'Lead', does: 'Leads a department or a project, and signs the agreements and confirms the tasks of the people who report to them. Posts news and adds to the calendar and the links for their body and department. Looks at their body without changing it.', tone: 'blue' },

@@ -17,7 +17,7 @@ request: switching it off works at once, and it ends by itself after someone's l
 
 Departments and what people do: staff_directory_service.py. Leaving: staff_leaving_service.py.
 Who posts news and adds to the calendar and the links for whom: staff_audience_service.py.
-The emails: staff_email_service.py.
+The emails: staff_email_service.py. The lists HR kept before VOCHE: staff_import_service.py.
 """
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
