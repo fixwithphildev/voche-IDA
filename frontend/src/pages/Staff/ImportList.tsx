@@ -81,7 +81,7 @@ export default function ImportList({ list, value, onChange, onRemove }: {
             </li>
           ))}
         </ul>
-        <p className="mt-3 text-muted-foreground">The order doesn't matter, and VOCHE knows other names for them too, such as "Role" for the job title.</p>
+        <p className="mt-3 text-muted-foreground">The order doesn't matter, and VOCHE knows other common names for them too.</p>
         <Button variant="outline" size="sm" className="mt-3" onClick={() => saveFile(emptySheet(list.columns), `voche-${list.key}.csv`)}><Download /> Empty sheet</Button>
       </details>
     </Card>

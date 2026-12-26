@@ -1,8 +1,9 @@
 """
-Bringing in the lists HR kept before VOCHE (migration 030): the people of one body, its departments, the
-agreements and their deliverables. Reading the lists: staff_import_lists.py.
+Bringing in the lists from before VOCHE (migration 030): HR's lists of the people of one body, its departments,
+the agreements and their deliverables, and the fundraising list. Reading the lists: staff_import_lists.py.
 
-Only HR can do it, because the lists say what is in people's contracts. They check the lists first: that
+Only HR can bring in theirs, because they say what is in people's contracts. The fundraising list: whoever can
+change every call of the body (staff_funding_service.py). They check the lists first: that
 does everything and then undoes it, so what they see is what will happen. Saving does the same thing again,
 and stops if the outcome has become a different one.
 
@@ -13,6 +14,7 @@ and stops if the outcome has become a different one.
   Those who had already left come in without access, and with a leaving checklist that is finished.
   An agreement that was signed in the old system stays signed: VOCHE keeps who signed and when, and says where
   that comes from. One that wasn't finished becomes a draft, because everyone signs for themselves.
+  What the fundraising list says in a way VOCHE can't use, such as "in summer" for a deadline, goes to the notes of the call.
 """
 import hashlib
 import json
@@ -25,6 +27,7 @@ from fastapi import HTTPException
 from pydantic import validate_email
 
 from app.services import staff_directory_service as directory
+from app.services import staff_funding_service as funding
 from app.services import staff_import_lists as lists
 from app.services import staff_service as area
 from app.services.staff_import_lists import Row, Unreadable, plain, plain_key
@@ -46,9 +49,10 @@ def _refuse(status_code: int, message: str) -> HTTPException:
     return HTTPException(status_code=status_code, detail=message)
 
 
-def _hr_only(staff: Staff) -> None:
-    if not staff.hr:
-        raise _refuse(403, "Only HR can import lists, because they say what is in people's contracts.")
+def _may_import(staff: Staff, name: str, org_id: Optional[str] = None) -> bool:
+    if name != "fundraising":
+        return staff.hr
+    return staff.sees_all or any(funding.manages(staff, body) for body in ([org_id] if org_id else staff.bodies))
 
 
 def _noon(day: date) -> datetime:
@@ -61,13 +65,18 @@ def _day(day: date) -> str:
 
 
 def what_can_be_imported(staff: Staff) -> List[Dict[str, Any]]:
-    _hr_only(staff)
-    return [lists.as_dict(name) for name in lists.LISTS]
+    mine = [lists.as_dict(name) for name in lists.LISTS if _may_import(staff, name)]
+    if not mine:
+        raise _refuse(403, "You can't import lists.")
+    return mine
 
 
 async def run(conn, staff: Staff, *, org_id: str, texts: Dict[str, str], fingerprint: Optional[str] = None) -> Dict[str, Any]:
     """Without a fingerprint: only check. With the one of the check: save it."""
-    _hr_only(staff)
+    if any(name != "fundraising" for name in texts) and not staff.hr:
+        raise _refuse(403, "Only HR can import these lists, because they say what is in people's contracts.")
+    if not all(_may_import(staff, name, org_id) for name in texts):
+        raise _refuse(403, "Only the admins, editors and leads of this body can import its fundraising list.")
     texts = {name: text for name, text in texts.items() if text and text.strip()}
     if not texts:
         raise _refuse(400, "Add at least one list.")
@@ -108,7 +117,8 @@ class _Import:
 
     async def run(self) -> List[Dict[str, Any]]:
         await self._who_is_there()
-        for name, step in (("people", self._people), ("departments", self._departments), ("people", self._places), ("agreements", self._agreements)):
+        for name, step in (("people", self._people), ("departments", self._departments), ("people", self._places), ("agreements", self._agreements),
+                           ("fundraising", self._fundraising)):
             if name in self.read and not self.read[name].problem:
                 await step(self.read[name].rows)
         if "deliverables" in self.read and "agreements" not in self.read:
@@ -563,3 +573,103 @@ class _Import:
                 deliverable.update(result="left_out", notes=[f"{person['full_name']} already has an unfinished agreement in VOCHE. They can add it there."
                                                              if there else f"A new agreement has at most {IN_A_DRAFT} deliverables."])
         return None if problem else {"contract_type": contract_type, "department_id": department and department["id"]}
+
+    # ------------------------------------------------------------------
+    # The fundraising list
+    # ------------------------------------------------------------------
+    async def _fundraising(self, rows: List[Row]) -> None:
+        there = {(plain_key(call["call_ref"]), plain(call["title"])): call for call in await funding.of_body(self.conn, self.staff, self.org_id)}
+        seen: Dict[tuple, int] = {}
+        for row in rows:
+            title = " ".join((row["title"] or row["funder"]).split())
+            entry = self._note("fundraising", row, title[:120] or "No title")
+            key = (plain_key(row["ref"]), plain(title))
+            try:
+                if not row["funder"]:
+                    raise LeftOut("The funder is missing.")
+                if key in seen:
+                    raise LeftOut(f"This call is in the list twice. Row {seen[key]} counts.")
+                for name, text, limit in (("funder", row["funder"], 200), ("title", title, 300), ("ID", row["ref"], 120)):
+                    if len(text) > limit:
+                        raise LeftOut(f"The {name} is longer than {limit} characters. Make it shorter.")
+            except LeftOut as problem:
+                entry.update(result="left_out", notes=[str(problem)])
+                continue
+            seen[key] = row.line
+            call = self._call(row, entry, title)
+            before = there.get(key)
+            if before:
+                await self._complete(entry, before, call)
+            else:
+                entry["result"] = "new"
+                await funding.add(self.conn, self.staff, org_id=self.org_id, **call)
+
+    def _call(self, row: Row, entry: Dict[str, Any], title: str) -> Dict[str, Any]:
+        to_notes = []
+        if not row["title"]:
+            entry["notes"].append("There is no title in the list, so the name of the funder stands there.")
+        stage = lists.FUNDING_STAGES.get(plain_key(row["stage"]))
+        if not stage:
+            entry["notes"].append(f"It comes in as Available: VOCHE doesn't know the stage {row['stage'][:60]}." if row["stage"]
+                                  else "It comes in as Available: the list doesn't say the stage.")
+        try:
+            days = lists.to_dates(row["deadline"], self.day_first)
+        except Unreadable:
+            days = []
+        if row["deadline"] and not 1 <= len(days) <= 2:
+            entry["notes"].append("The deadline goes to the notes: VOCHE can't read it as one or two days.")
+            to_notes.append(f"Deadline in the old list: {' '.join(row['deadline'].split())}")
+            days = []
+        people, unknown = self._focal_points(row["people"])
+        if unknown:
+            entry["notes"].append(f"VOCHE can't tell who {' and '.join(unknown)} {'is' if len(unknown) == 1 else 'are'}, so the name goes to the notes. "
+                                  "Choose the focal point in VOCHE.")
+            to_notes.append(f"Focal point in the old list: {', '.join(unknown)}")
+        links = {}
+        for name, label in (("link", "The link"), ("proposal_link", "The proposal link")):
+            found = lists.to_links(row[name])
+            links[name] = self._short(found[0], 2000, entry, label) if found else None
+            if row[name] and " ".join(row[name].split()) != (found[0] if found else ""):
+                to_notes.append(f"{label} in the old list: {' '.join(row[name].split())}")
+        notes = "\n".join(filter(None, (row["notes"], *to_notes)))
+        if len(notes) > 2000:
+            entry["notes"].append("The notes are too long, so only the beginning goes in.")
+        entry["about"] = " · ".join(filter(None, (
+            row["stage"], days and " and ".join(map(_day, days)), people and f"Focal point: {', '.join(p['full_name'] for p in people)}")))
+        return {
+            "funder": " ".join(row["funder"].split()), "title": title, "call_ref": row["ref"] or None, "stage": stage or "available",
+            "deadline": days[0] if days else None, "second_deadline": days[1] if len(days) == 2 else None, "people": [p["id"] for p in people],
+            "budget": self._short(row["budget"], 200, entry, "The expected budget"), "coordinator": self._short(row["coordinator"], 500, entry, "The coordinator"),
+            "partners": self._short(row["partners"], 2000, entry, "Partners"), "work_packages": self._short(row["work_packages"], 300, entry, "Work packages"),
+            **links, "notes": notes[:2000] or None,
+        }
+
+    def _focal_points(self, text: str) -> tuple:
+        """By address or full name, or by first name if only one person here has it."""
+        found, unknown = [], []
+        for name in lists.to_names(text):
+            if "@" in name:
+                matches = [person for email, person in self.by_email.items() if email == lists.to_address(name)]
+            else:
+                matches = self.by_name.get(plain(name)) or [p for people in self.by_name.values() for p in people if plain(p["full_name"]).split()[:1] == [plain(name)]]
+            matches = [p for p in matches if p["is_active"] and p["org_id"] == self.org_id]
+            if len(matches) != 1:
+                unknown.append(name)
+            elif matches[0] not in found:
+                found.append(matches[0])
+        return found, unknown
+
+    async def _complete(self, entry: Dict[str, Any], before: Dict[str, Any], call: Dict[str, Any]) -> None:
+        """A call that is in VOCHE already gets only what is still empty there. Its stage and notes are up to VOCHE now."""
+        labels = {"deadline": "deadline", "budget": "expected budget", "coordinator": "coordinator", "partners": "partners",
+                  "work_packages": "work packages", "link": "link", "proposal_link": "proposal link", "people": "focal point"}
+        new = [name for name in labels if call[name] and not before[name]]
+        entry.update(notes=[], about="")
+        if not new:
+            return
+        entry.update(result="changed", about=", ".join(f"{labels[name]} added" for name in new))
+        values = {name: before[name] for name in call if name not in ("stage", "people")}
+        values.update({name: call[name] for name in new if name != "people"})
+        if "deadline" in new:
+            values["second_deadline"] = call["second_deadline"]
+        await funding.edit(self.conn, self.staff, str(before["id"]), people=call["people"] if "people" in new else [p["staff_id"] for p in before["people"]], **values)

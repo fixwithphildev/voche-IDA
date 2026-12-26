@@ -98,10 +98,9 @@ def test_columns_are_found_by_many_names():
 async def test_only_hr(client, team, bodies, boss):  # noqa: F811
     for who in (team["it"], team["head"], team["writer"], team["reader"], boss):
         await check(client, who, bodies["ghfc"], 403, people=PEOPLE)
-        await call(client, who, "GET", "/import", expect=403)
         await call(client, who, "POST", "/import", {"org_id": bodies["ghfc"], "lists": ALL, "fingerprint": "x"}, 403)
     hr = team["hr"]
-    assert [found["key"] for found in await call(client, hr, "GET", "/import")] == ["people", "departments", "agreements", "deliverables"]
+    assert [found["key"] for found in await call(client, hr, "GET", "/import")] == ["people", "departments", "agreements", "deliverables", "fundraising"]
     await check(client, hr, bodies["clinic"], 404, people=PEOPLE)  # not one of the main bodies
     await check(client, hr, bodies["ghfc"], 400)
     await check(client, hr, bodies["ghfc"], 400, people="  ")

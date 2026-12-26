@@ -5,6 +5,7 @@ export const LIST_NAMES: Record<ImportListName, { title: string; text: string }>
   departments: { title: 'Departments', text: 'Who leads each department, and who its HR contact is.' },
   agreements: { title: 'Agreements', text: 'The goals and learning agreements, signed or not finished yet.' },
   deliverables: { title: 'Deliverables', text: 'What was agreed, and how far it is. Add the agreements list with it.' },
+  fundraising: { title: 'Fundraising list', text: 'The calls for proposals, with their stage, deadline and focal point.' },
 };
 
 export const MAX_SIZE = 2 * 1000 * 1000;

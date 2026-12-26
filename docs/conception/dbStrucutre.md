@@ -680,6 +680,32 @@
 
 ---
 
+### `staff_funding_calls`
+*The fundraising list: the calls for proposals each body looks at. Who sees and changes them: `staff_funding_service.py`.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `id`               | `UUID`            | `PRIMARY KEY`     | Unique identifier                         |
+| 🏢 `org_id`           | `UUID`            | `FOREIGN KEY, NOT NULL` | References `organizations(org_id)`: the body that goes for it, and sees it |
+| 🚦 `stage`            | `VARCHAR(30)`     | `DEFAULT 'available'` | `forthcoming`, `available`, `pursuing_coordinator`, `coordinator_found`, `in_consortium`, `writing`, `submitted`, `awarded`, `unsuccessful`, `no_go` |
+| 📝 `funder`, `title`, `call_ref` | `VARCHAR(200)`, `VARCHAR(300)`, `VARCHAR(120)` | `NOT NULL`, `NOT NULL`, `NULL` | Who gives the money, and the title and ID of their call |
+| ⏰ `deadline`, `second_deadline` | `DATE` | `NULL`           | The second one is later: only if there is a first stage |
+| 💶 `budget`, `coordinator`, `partners`, `work_packages`, `notes` | `VARCHAR` | `NULL` | In words, as the team writes them |
+| 🔗 `link`, `proposal_link` | `VARCHAR(2000)` | `NULL`         | The call at the funder, and our proposal, such as in Google Drive |
+| 👤 `author_id`        | `UUID`            | `FOREIGN KEY, NULL` | References `staff_access(id)`. Empty: the IT department, or someone who is gone |
+| 📅 `created_at`, `edited_at` | `TIMESTAMP`       | `DEFAULT NOW()`, `NULL` | When it was added, and last changed      |
+
+---
+
+### `staff_funding_people`
+*The focal points of a call: who looks after it, and hears of its deadlines.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `call_id`, `staff_id` | `UUID`         | `PRIMARY KEY, FOREIGN KEY` | References `staff_funding_calls(id)` and `staff_access(id)` |
+
+---
+
 ### `staff_emails`
 *The morning email to the staff: what someone chose, and what they have been told. Without a row: every working day, about everything. What is in it and when it goes out: `staff_email_service.py`.*
 

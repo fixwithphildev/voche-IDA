@@ -1,4 +1,4 @@
-import { CalendarClock, CalendarX2, Flag, ListChecks, Palmtree, Users, type LucideIcon } from 'lucide-react';
+import { CalendarClock, CalendarX2, Flag, HandCoins, ListChecks, Palmtree, Users, type LucideIcon } from 'lucide-react';
 import type { CalendarEntry, CalendarKind, CalendarRepeats } from '../../services/staffService';
 
 /** Days are text, as YYYY-MM-DD: they are the same everywhere, and they sort by themselves. */
@@ -33,6 +33,7 @@ export const KINDS: Record<CalendarEntry['kind'], { label: string; many: string;
   meeting: { label: 'Meeting', many: 'Meetings', icon: Users, tone: 'trust-blue' },
   deadline: { label: 'Deadline', many: 'Deadlines', icon: CalendarClock, tone: 'trust-coral' },
   task: { label: 'Task', many: 'Tasks', icon: ListChecks, tone: 'trust-amber' },
+  funding: { label: 'Fundraising deadline', many: 'Fundraising', icon: HandCoins, tone: 'trust-coral' },
   event: { label: 'Event', many: 'Events', icon: Flag, tone: 'trust-purple' },
   day_off: { label: 'Day off', many: 'Days off', icon: CalendarX2, tone: 'trust-teal' },
   away: { label: "I'm away", many: 'Away', icon: Palmtree, tone: 'trust-grey' },

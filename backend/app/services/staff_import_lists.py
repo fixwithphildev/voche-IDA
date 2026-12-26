@@ -1,5 +1,5 @@
 """
-Reading HR's lists: text from a CSV file, or copied out of a sheet. What is done with it: staff_import_service.py.
+Reading the lists from before VOCHE: text from a CSV file, or copied out of a sheet. What is done with it: staff_import_service.py.
 
 The lists come out of other systems, so the names of the columns are recognised loosely: "Start date",
 "start_date" and "Joined on" are the same. A column nobody recognises is reported, never guessed.
@@ -80,6 +80,22 @@ LISTS: Dict[str, List[Column]] = {
         Column("note", "Note", ("notes", "comment", "comments", "usernotes", "remarks")),
         Column("checked_in_on", "Last check-in", ("lastcheckindate", "lastcheckinat", "checkin", "checkindate"), hint=_DATE_HINT),
     ],
+    "fundraising": [
+        Column("funder", "Funder", ("donor", "fundingbody", "fundingagency", "agency", "organisation", "organization"), True),
+        Column("title", "Call title", ("title", "call", "topic", "opportunity", "name"), hint="Empty: the name of the funder stands there"),
+        Column("ref", "Call ID", ("id", "callref", "callnumber", "reference", "topicid")),
+        Column("stage", "Stage", ("status", "state", "phase"), hint="Such as pursuing coordinator, in consortium, submitted or no go"),
+        Column("people", "Focal point", ("focalpoints", "focalperson", "responsible", "owner", "lead", "assignedto"),
+               hint="First names are enough if nobody else at the body has the same. Several: with a comma between them"),
+        Column("deadline", "Deadline", ("deadlines", "due", "duedate", "closingdate", "submissiondeadline", "date"), hint="Like 2026-01-31. Two of them if there is a first stage"),
+        Column("budget", "Expected budget", ("budget", "amount", "funding", "expectedfunding", "value")),
+        Column("coordinator", "Coordinator", ("coordinators", "leadorganisation", "leadpartner")),
+        Column("partners", "Partners", ("partner", "consortium", "consortiumpartners")),
+        Column("work_packages", "Work packages", ("wps", "wp", "wpsinvolved", "wpinvolved", "workpackagesinvolved")),
+        Column("link", "Link", ("url", "calllink", "website", "webpage")),
+        Column("proposal_link", "Proposal link", ("proposal", "proposalurl", "proposaldocument")),
+        Column("notes", "Notes", ("note", "comment", "comments", "remarks")),
+    ],
 }
 
 
@@ -142,8 +158,12 @@ def read(name: str, text: str) -> ReadList:
             # Two columns can say the same, such as the lead's name and their address: the address is the surer one
             if column and cell and cell.lower() not in _EMPTY and (column.key not in values or ("@" in cell and "@" not in values[column.key])):
                 values[column.key] = cell
-        if values:
+        # The names of the columns can be there a second time, further down
+        if values and not all(column is known.get(plain_key(cell)) for (_, column), cell in zip(columns, cells) if column and cell.strip()):
             found.rows.append(Row(line, values))
+    for number, (name_of_it, _) in enumerate(columns):
+        if not name_of_it and any(len(cells) > number and cells[number].strip() for cells in sheet[header + 1:]):
+            found.columns.append({"name": f"Column {chr(65 + number) if number < 26 else number + 1}, which has no name", "read_as": None})
     if not found.rows:
         found.problem = "There are no rows under the names of the columns."
     elif len(found.rows) > MAX_ROWS:
@@ -225,6 +245,35 @@ TASK_STATES = {
     **dict.fromkeys(("done", "claimeddone", "doneclaimed", "claimdone", "completed", "complete", "finished", "waitingforconfirmation"), "done"),
     **dict.fromkeys(("confirmed", "leadconfirmed", "doneconfirmed", "approved"), "confirmed"),
 }
+
+
+FUNDING_STAGES = {
+    **dict.fromkeys(("forthcoming", "upcoming", "notopenyet", "planned"), "forthcoming"),
+    **dict.fromkeys(("available", "open", "new"), "available"),
+    **dict.fromkeys(("pursuingcoordinator", "screeningforcoordinator", "searchingforcoordinator", "lookingforcoordinator", "findingcoordinator"), "pursuing_coordinator"),
+    **dict.fromkeys(("coordinatorfound", "foundcoordinator"), "coordinator_found"),
+    **dict.fromkeys(("inconsortium", "consortium", "joinedconsortium", "consortiumfound"), "in_consortium"),
+    **dict.fromkeys(("writing", "writingtheproposal", "writingproposal", "proposaldrafting", "drafting", "draftingproposal", "inpreparation"), "writing"),
+    **dict.fromkeys(("submitted", "submittedtba", "submittedpending", "underreview", "underevaluation"), "submitted"),
+    **dict.fromkeys(("awarded", "submittedsuccessful", "submittedawarded", "successful", "won", "granted", "funded"), "awarded"),
+    **dict.fromkeys(("unsuccessful", "submittedunsuccessful", "declined", "rejected", "notselected", "notawarded", "lost"), "unsuccessful"),
+    **dict.fromkeys(("nogo", "notgoing", "dropped", "cancelled", "withdrawn", "notpursuing"), "no_go"),
+}
+
+
+def to_dates(text: str, is_day_first: Optional[bool]) -> List[date]:
+    """One day, or several with a new line, "and" or ; between them. In order."""
+    days = {to_date(part, is_day_first) for part in re.split(r"[\n;&]|\band\b", text) if part.strip()}
+    return sorted(day for day in days if day)
+
+
+def to_names(text: str) -> List[str]:
+    """Jane & Joe, Ada; Bo"""
+    return [name for name in (" ".join(part.split()) for part in re.split(r"[\n;,&/+]|\band\b", text)) if name]
+
+
+def to_links(text: str) -> List[str]:
+    return [link.rstrip(".,;)") for link in re.findall(r"https?://\S+", text)]
 
 
 def to_hours(text: str) -> Optional[Decimal]:

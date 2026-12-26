@@ -6,7 +6,8 @@ It is only sent when there is something new in it, or something from an earlier 
 after a week. Those who prefer it get it on Mondays, or never, and choose what it is about:
 
   tasks     their check-in, tasks that are late or due soon, and tasks to confirm. Leads and HR
-            also hear which tasks of their people are late
+            also hear which tasks of their people are late. And the deadlines of the calls for proposals
+            they look after, two weeks and three days before
   lists     agreements to sign, and the steps of the onboarding and leaving checklists
   calendar  meetings, deadlines, events and days off until the next email
   news      new posts, by title
@@ -30,6 +31,7 @@ from fastapi import HTTPException
 from app.core.config import settings
 from app.services import staff_agreement_service as agreements
 from app.services import staff_calendar_service as calendars
+from app.services import staff_funding_service as funding
 from app.services import staff_leaving_service as leaving
 from app.services import staff_login_service as logins
 from app.services import staff_news_service as news
@@ -46,6 +48,7 @@ TOPICS = ("tasks", "lists", "calendar", "news")
 MORNING = 6  # UTC: between 7 and 9 in Switzerland, depending on the summer time
 AGAIN = timedelta(days=7)  # what still waits after this is worth another email
 SOON = timedelta(days=3)  # so a Friday covers the Monday
+IN_GOOD_TIME = timedelta(days=14)  # a proposal takes longer than a task
 RECENTLY = timedelta(days=14)
 MOST_LINES = 8  # of each part
 MOST_FAILURES = 3  # in a row: then something is wrong with the sending, not with an address
@@ -94,6 +97,20 @@ async def _tasks(conn, staff: Staff, today: date, until: date) -> List[Line]:
             lines.append(Line(LATE, late, f"{task['full_name']}: {title} was due {_day(due, today)}."))
         elif task["is_mine"] and task["status"] in tasks.OPEN and due <= max(today + SOON, until):
             lines.append(Line(COMING, f"soon:{task['id']}:{due}", f"{title} is due {_day(due, today)}."))
+    return lines
+
+
+async def _funding(conn, staff: Staff, today: date, until: date) -> List[Line]:
+    lines = []
+    for call in await funding.mine_to_submit(conn, staff):
+        day, key = funding.next_deadline(call, today), f"funding:{call['id']}"
+        which = "" if not call["second_deadline"] else "first " if day == call["deadline"] else "second "
+        if day < today:
+            lines.append(Line(WAITING, f"{key}:{day}:passed", f"The {which}deadline of “{call['title']}” was {_day(day, today)}. Say how it went: choose its stage in the fundraising list."))
+        elif day <= today + IN_GOOD_TIME:
+            # The same call counts as new again when it gets close
+            near = "near" if day <= max(today + SOON, until) else "ahead"
+            lines.append(Line(COMING, f"{key}:{day}:{near}", f"The {which}deadline of “{call['title']}” ({call['funder']}) is {_day(day, today)}."))
     return lines
 
 
@@ -162,6 +179,7 @@ async def _all(conn, staff: Staff, left_out: List[str], now: datetime, until: da
     lines = []
     if "tasks" not in left_out:
         lines += await _tasks(conn, staff, now.date(), until)
+        lines += await _funding(conn, staff, now.date(), until)
     if "lists" not in left_out:
         lines += await _lists(conn, staff, now.date())
     if "calendar" not in left_out:

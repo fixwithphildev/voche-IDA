@@ -8,7 +8,8 @@ Onboarding checklists: services/staff_onboarding_service.py.
 Leaving, and the alumni: services/staff_leaving_service.py.
 News: services/staff_news_service.py. The calendar: services/staff_calendar_service.py.
 The handbook and the links: services/staff_link_service.py. The emails: services/staff_email_service.py.
-The dashboard: services/staff_dashboard_service.py. HR's lists from before VOCHE: services/staff_import_service.py.
+The fundraising list: services/staff_funding_service.py. The lists from before VOCHE: services/staff_import_service.py.
+The dashboard: services/staff_dashboard_service.py.
 """
 from datetime import date, datetime, timezone
 from typing import List, Literal, Optional
@@ -25,7 +26,7 @@ from app.schemas.staff import (
     StaffAlumniChoice, StaffAlumnus, StaffBody, StaffBodyUpdate, StaffCalendar, StaffCalendarCreate, StaffCalendarEntry, StaffCalendarValues,
     StaffCertificateValues, StaffCheckin, StaffCheckinSetting, StaffChecklist, StaffChecklists, StaffChoosePassword, StaffCode,
     StaffDashboard, StaffDepartment, StaffDepartmentCreate, StaffDepartmentUpdate, StaffEmailChoice, StaffEmails,
-    StaffEntry, StaffEntryUpdate, StaffHandover, StaffImport, StaffImportList, StaffImportOutcome, StaffImportSave, StaffLastDay, StaffLeavingList, StaffLeavingPerson, StaffLink, StaffLinkCreate, StaffLinks, StaffLinkValues, StaffMe,
+    StaffEntry, StaffEntryUpdate, StaffFunding, StaffFundingCall, StaffFundingCreate, StaffFundingStage, StaffFundingValues, StaffHandover, StaffImport, StaffImportList, StaffImportOutcome, StaffImportSave, StaffLastDay, StaffLeavingList, StaffLeavingPerson, StaffLink, StaffLinkCreate, StaffLinks, StaffLinkValues, StaffMe,
     StaffNews, StaffNewsCreate, StaffNewsEdit, StaffNewsPost, StaffNewsSeen, StaffPerson, StaffPersonCreate, StaffPersonUpdate, StaffPersonWithCode, StaffSession,
     StaffSignIn, StaffStep, StaffStepValues, StaffSurvey, StaffTaskComment, StaffTaskCreate, StaffTaskDecision, StaffTaskEdit, StaffTasks, StaffTaskUpdate, StaffTaskWithNotes, StaffTick,
 )
@@ -34,6 +35,7 @@ from app.services import staff_calendar_service as calendars
 from app.services import staff_dashboard_service as dashboards
 from app.services import staff_directory_service as directory
 from app.services import staff_email_service as emails
+from app.services import staff_funding_service as funding
 from app.services import staff_import_service as imports
 from app.services import staff_leaving_service as leaving
 from app.services import staff_link_service as links
@@ -92,6 +94,7 @@ async def my_access(staff: service.Staff = Depends(require_staff), conn=Depends(
         **await onboarding.for_me(conn, staff),
         **await leaving.for_me(conn, staff),
         "news_unread": await news.unread(conn, staff),
+        "funding_waiting": await funding.waiting_for_me(conn, staff),
         "bodies": await service.bodies(conn, staff),
     }
 
@@ -416,7 +419,7 @@ async def remove_news(post_id: UUID, staff: service.Staff = Depends(require_staf
 
 @router.get("/calendar", response_model=StaffCalendar)
 async def read_calendar(first: CalendarDay, last: CalendarDay, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
-    """What is on these days for everyone, my bodies and my department, who of them is away, and the tasks that are due of me and the people I lead."""
+    """What is on these days for everyone, my bodies and my department, who of them is away, the tasks that are due of me and the people I lead, and the deadlines of the calls I look after."""
     return await calendars.calendar(conn, staff, first, last)
 
 
@@ -463,21 +466,51 @@ async def remove_link(link_id: UUID, staff: service.Staff = Depends(require_staf
     await links.remove(conn, staff, str(link_id))
 
 
+@router.get("/fundraising", response_model=StaffFunding)
+async def list_funding_calls(staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """The calls for proposals of my bodies, and who can look after them. HR, management and superadmins: of every body."""
+    return await funding.overview(conn, staff)
+
+
+@router.post("/fundraising", response_model=StaffFundingCall, status_code=status.HTTP_201_CREATED)
+async def add_funding_call(data: StaffFundingCreate, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Everyone, for a body they work for."""
+    return await funding.add(conn, staff, **data.model_dump())
+
+
+@router.put("/fundraising/{call_id}", response_model=StaffFundingCall)
+async def edit_funding_call(call_id: UUID, data: StaffFundingValues, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Everything but the stage. Its focal points, whoever added it, the body's admins, editors and leads, HR, management and superadmins."""
+    return await funding.edit(conn, staff, str(call_id), **data.model_dump())
+
+
+@router.put("/fundraising/{call_id}/stage", response_model=StaffFundingCall)
+async def set_funding_stage(call_id: UUID, data: StaffFundingStage, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Whoever can change it."""
+    return await funding.set_stage(conn, staff, str(call_id), data.stage)
+
+
+@router.delete("/fundraising/{call_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_funding_call(call_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Whoever can change it."""
+    await funding.remove(conn, staff, str(call_id))
+
+
 @router.get("/import", response_model=List[StaffImportList])
 async def what_can_be_imported(staff: service.Staff = Depends(require_staff)):
-    """HR's lists from before VOCHE, and the columns they can have."""
+    """The lists from before VOCHE that I can bring in, and the columns they can have."""
     return imports.what_can_be_imported(staff)
 
 
 @router.post("/import/check", response_model=StaffImportOutcome)
 async def check_import(data: StaffImport, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
-    """HR: what importing these lists would do, row by row. Nothing is saved."""
+    """What importing these lists would do, row by row. Nothing is saved. The fundraising list: whoever can change all its calls. The others: HR."""
     return await imports.run(conn, staff, org_id=str(data.org_id), texts=data.lists)
 
 
 @router.post("/import", response_model=StaffImportOutcome)
 async def import_lists(data: StaffImportSave, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
-    """HR: import them. 409 if it would do something else than the check said."""
+    """Import them. 409 if it would do something else than the check said."""
     return await imports.run(conn, staff, org_id=str(data.org_id), texts=data.lists, fingerprint=data.fingerprint)
 
 

@@ -15,7 +15,8 @@ away: it has no place for a reason. HR can change it too.
 
 A meeting is kept on the clock where it was planned, so a weekly one stays at the same hour when
 summer time begins. Meetings and deadlines can repeat; those days are worked out here each time.
-What is due from the tasks of the reader and of the people they lead is on the calendar as well.
+What is due from the tasks of the reader and of the people they lead is on the calendar as well, and
+the deadlines of the calls for proposals they look after.
 """
 from calendar import monthrange
 from datetime import date, timedelta
@@ -23,6 +24,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import HTTPException
 
+from app.services import staff_funding_service as funding
 from app.services import staff_service as area
 from app.services import staff_task_service as tasks
 from app.services.staff_audience_service import AUTHOR, FOR_ME, JOINS, audiences, can_post, own_place, reader
@@ -115,6 +117,12 @@ def _task_entry(task: Dict[str, Any]) -> Dict[str, Any]:
             "person_name": task["full_name"], "is_mine": task["is_mine"], "org_ids": [], "can_edit": False}
 
 
+def _funding_entries(call: Dict[str, Any], first: date, last: date) -> List[Dict[str, Any]]:
+    return [{"id": call["id"], "kind": "funding", "title": call["title"], "day": day, "last_day": day, "starts_on": day,
+             "is_mine": True, "org_ids": [], "can_edit": False}
+            for day in (call["deadline"], call["second_deadline"]) if day and first <= day <= last]
+
+
 async def calendar(conn, staff: Staff, first: date, last: date) -> Dict[str, Any]:
     if not timedelta(0) <= last - first <= MOST_DAYS:
         raise _refuse(400, "Choose fewer days.")
@@ -125,7 +133,8 @@ async def calendar(conn, staff: Staff, first: date, last: date) -> Dict[str, Any
         "ORDER BY n.starts_on, n.start_time NULLS FIRST, LOWER(n.title), n.id", *reader(staff), early, late)
     entries = [_entry(row, day, staff) for row in rows for day in _days(row, early, late)]
     return {
-        "entries": [*await _with_times(conn, entries), *(_task_entry(t) for t in await tasks.due(conn, staff, first, last))],
+        "entries": [*await _with_times(conn, entries), *(_task_entry(t) for t in await tasks.due(conn, staff, first, last)),
+                    *(entry for call in await funding.mine_to_submit(conn, staff) for entry in _funding_entries(call, first, last))],
         "audiences": await audiences(conn, staff),
         "can_be_away": await own_place(conn, staff) is not None,
     }

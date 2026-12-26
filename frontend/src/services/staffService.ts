@@ -54,6 +54,8 @@ export interface StaffMe {
   leaving_myself: boolean;
   leaving_waiting: number;
   news_unread: number;
+  /** Calls I look after whose deadline has passed, and nobody has said how it went */
+  funding_waiting: number;
   bodies: StaffBody[];
 }
 
@@ -456,8 +458,8 @@ export interface CalendarValues {
 /** Of what repeats there is one for each time, all with the same id. */
 export interface CalendarEntry extends NewsAudience {
   id: string;
-  /** A task comes from the tasks: mine, or of someone I lead */
-  kind: CalendarKind | 'task';
+  /** A task comes from the tasks: mine, or of someone I lead. Funding: the deadline of a call I look after */
+  kind: CalendarKind | 'task' | 'funding';
   /** A meeting: where it was planned. Where I am it can be another day */
   day: string;
   last_day: string;
@@ -505,6 +507,45 @@ export interface StaffLinkList {
   /** For whom I can add a link */
   audiences: NewsAudience[];
   can_add_policies: boolean;
+}
+
+export type FundingStage =
+  | 'forthcoming' | 'available' | 'pursuing_coordinator' | 'coordinator_found' | 'in_consortium' | 'writing' | 'submitted' | 'awarded' | 'unsuccessful' | 'no_go';
+export interface FundingPerson { staff_id: string; full_name: string }
+/** Someone who can look after a call of this body */
+export interface FundingChoice extends FundingPerson { org_id: string; is_me: boolean }
+type FundingText = 'call_ref' | 'budget' | 'coordinator' | 'partners' | 'work_packages' | 'link' | 'proposal_link' | 'notes';
+export type FundingValues = { funder: string; title: string; deadline: string | null; second_deadline: string | null; people: string[] } & Record<FundingText, string>;
+/** A call for proposals */
+export interface FundingCall extends Partial<Record<FundingText, string | null>> {
+  id: string;
+  org_id: string;
+  body_name: string;
+  stage: FundingStage;
+  funder: string;
+  title: string;
+  deadline?: string | null;
+  /** Only when there is a first stage */
+  second_deadline?: string | null;
+  /** The first one that is still to come, or else the last */
+  next_deadline?: string | null;
+  /** It isn't submitted, and there is no deadline left */
+  passed: boolean;
+  /** The focal points */
+  people: FundingPerson[];
+  author_name?: string | null;
+  created_at: string;
+  edited_at?: string | null;
+  /** I am a focal point */
+  is_mine: boolean;
+  can_edit: boolean;
+}
+export interface FundingList {
+  /** The next deadline first */
+  calls: FundingCall[];
+  people: FundingChoice[];
+  /** The bodies whose old list I can bring in */
+  can_import: string[];
 }
 
 export interface Alumnus extends AlumniChoice, Pick<LeavingPerson, 'staff_id' | 'full_name' | 'job_title' | 'body_name' | 'department_name'> {
@@ -583,7 +624,7 @@ export interface StaffEmails {
 }
 
 /** The lists HR kept before VOCHE. */
-export type ImportListName = 'people' | 'departments' | 'agreements' | 'deliverables';
+export type ImportListName = 'people' | 'departments' | 'agreements' | 'deliverables' | 'fundraising';
 export interface ImportColumn { label: string; needed: boolean; hint?: string | null }
 export interface ImportListKind { key: ImportListName; columns: ImportColumn[] }
 export interface ImportRow {
@@ -644,6 +685,11 @@ export const staffService = {
   updateDepartment: async (id: string, values: DepartmentValues): Promise<StaffDepartment> =>
     (await apiClient.patch(STAFF.DEPARTMENT(id), values)).data,
   removeDepartment: async (id: string): Promise<void> => { await apiClient.delete(STAFF.DEPARTMENT(id)); },
+  fundraising: async (): Promise<FundingList> => (await apiClient.get(STAFF.FUNDING)).data,
+  addFundingCall: async (values: FundingValues & Pick<FundingCall, 'org_id' | 'stage'>): Promise<FundingCall> => (await apiClient.post(STAFF.FUNDING, values)).data,
+  editFundingCall: async (id: string, values: FundingValues): Promise<FundingCall> => (await apiClient.put(STAFF.FUNDING_CALL(id), values)).data,
+  setFundingStage: async (id: string, stage: FundingStage): Promise<FundingCall> => (await apiClient.put(STAFF.FUNDING_STAGE(id), { stage })).data,
+  removeFundingCall: async (id: string): Promise<void> => { await apiClient.delete(STAFF.FUNDING_CALL(id)); },
   importLists: async (): Promise<ImportListKind[]> => (await apiClient.get(STAFF.IMPORT)).data,
   /** What importing them would do. Saves nothing. */
   checkImport: async (orgId: string, lists: Partial<Record<ImportListName, string>>): Promise<ImportOutcome> =>

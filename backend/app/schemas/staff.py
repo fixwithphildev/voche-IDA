@@ -1,5 +1,5 @@
 """The staff area: the bodies, who may do what in them, the staff directory, the departments, the agreements, the tasks, the checklists
-for joining and leaving, the news, the calendar, HR's lists, the emails, and the dashboard."""
+for joining and leaving, the news, the calendar, the fundraising list, the lists from before VOCHE, the emails, and the dashboard."""
 from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Annotated, Dict, List, Literal, Optional
@@ -48,6 +48,7 @@ class StaffMe(BaseModel):
     leaving_myself: bool
     leaving_waiting: int  # steps for me
     news_unread: int
+    funding_waiting: int  # calls I look after whose deadline has passed, and nobody has said how it went
     bodies: List[StaffBody]
 
 
@@ -813,7 +814,7 @@ class StaffCalendarCreate(StaffAudience, StaffCalendarValues):
 class StaffCalendarEntry(StaffAudienceChoice):
     """One day of the calendar, or several in a row. Of what repeats there is one for each time."""
     id: UUID
-    kind: Literal[CalendarKind, "task"]
+    kind: Literal[CalendarKind, "task", "funding"]  # these two come from the tasks and the fundraising list
     day: date  # a meeting: where it was planned
     last_day: date
     starts_at: Optional[datetime] = None
@@ -877,9 +878,92 @@ class StaffLinks(BaseModel):
 
 
 # ----------------------------------------------------------------------
-# HR's lists from before VOCHE
+# The fundraising list
 # ----------------------------------------------------------------------
-ListName = Literal["people", "departments", "agreements", "deliverables"]
+FundingStage = Literal["forthcoming", "available", "pursuing_coordinator", "coordinator_found", "in_consortium", "writing",
+                       "submitted", "awarded", "unsuccessful", "no_go"]
+
+
+class StaffFundingStage(BaseModel):
+    stage: FundingStage
+
+
+class StaffFundingValues(_Written):
+    funder: str = Field(min_length=1, max_length=200)
+    title: str = Field(min_length=1, max_length=300)
+    call_ref: Optional[str] = Field(None, max_length=120)
+    deadline: Optional[CalendarDay] = None
+    second_deadline: Optional[CalendarDay] = None  # when there is a first stage
+    people: List[UUID] = Field(default_factory=list, max_length=20)  # the focal points
+    budget: Optional[str] = Field(None, max_length=200)
+    coordinator: Optional[str] = Field(None, max_length=500)
+    partners: Optional[str] = Field(None, max_length=2000)
+    work_packages: Optional[str] = Field(None, max_length=300)
+    link: Optional[str] = Field(None, max_length=2000)
+    proposal_link: Optional[str] = Field(None, max_length=2000)
+    notes: Optional[str] = Field(None, max_length=2000)
+
+    @field_validator("call_ref", "budget", "coordinator", "partners", "work_packages", "link", "proposal_link", "notes")
+    @classmethod
+    def _empty_is_none(cls, value: Optional[str]) -> Optional[str]:
+        return value or None
+
+    @field_validator("link", "proposal_link")
+    @classmethod
+    def _is_link(cls, value: Optional[str]) -> Optional[str]:
+        return _check_link(value or None, "The link")
+
+
+class StaffFundingCreate(StaffFundingStage, StaffFundingValues):
+    org_id: UUID
+
+
+class StaffFundingPerson(BaseModel):
+    staff_id: UUID
+    full_name: str
+
+
+class StaffFundingChoice(StaffFundingPerson):
+    org_id: UUID  # the body they work for
+    is_me: bool
+
+
+class StaffFundingCall(StaffFundingStage):
+    id: UUID
+    org_id: UUID
+    body_name: str
+    funder: str
+    title: str
+    call_ref: Optional[str] = None
+    deadline: Optional[date] = None
+    second_deadline: Optional[date] = None
+    next_deadline: Optional[date] = None  # the first one that is still to come, or else the last
+    passed: bool  # it isn't submitted, and there is no deadline left
+    people: List[StaffFundingPerson]
+    budget: Optional[str] = None
+    coordinator: Optional[str] = None
+    partners: Optional[str] = None
+    work_packages: Optional[str] = None
+    link: Optional[str] = None
+    proposal_link: Optional[str] = None
+    notes: Optional[str] = None
+    author_name: Optional[str] = None  # none: the IT department, or someone who is gone
+    created_at: datetime
+    edited_at: Optional[datetime] = None
+    is_mine: bool  # I am a focal point
+    can_edit: bool
+
+
+class StaffFunding(BaseModel):
+    calls: List[StaffFundingCall]
+    people: List[StaffFundingChoice]  # who can be a focal point
+    can_import: List[UUID]  # the bodies whose old list I can bring in
+
+
+# ----------------------------------------------------------------------
+# The lists from before VOCHE
+# ----------------------------------------------------------------------
+ListName = Literal["people", "departments", "agreements", "deliverables", "fundraising"]
 
 
 class StaffImportColumn(BaseModel):
@@ -894,13 +978,13 @@ class StaffImportList(BaseModel):
 
 
 class StaffImport(BaseModel):
-    org_id: UUID  # the body the people work for
+    org_id: UUID  # the body the lists are from
     # The text of a CSV file, or copied from a sheet
     lists: Dict[ListName, Annotated[str, Field(max_length=2_000_000)]]
 
 
 class StaffImportSave(StaffImport):
-    fingerprint: str = Field(min_length=1, max_length=64)  # of the check: what HR saw is what is saved
+    fingerprint: str = Field(min_length=1, max_length=64)  # of the check: what they saw is what is saved
 
 
 class StaffImportRow(BaseModel):
