@@ -14,27 +14,20 @@ import { useErrorHandler } from '../../hooks/useErrorHandler';
 import { staffService, type NewsAudience, type NewsPost } from '../../services/staffService';
 import { useDialogClasses } from '../Admin/adminUtils';
 import PickOne from './PickOne';
-import { newsFor, STAFF_KEY } from './staffRoles';
-
-const keyOf = (a: NewsAudience) => a.department_id ?? a.org_id ?? 'everyone';
-
-/** Who else, besides those it is for. */
-const alsoReads = (a: NewsAudience) =>
-  a.department_id ? `The admins and editors of ${a.body_name}, HR, management and the IT department can read it too.`
-    : a.org_id ? 'HR, management and the IT department can read it too.' : undefined;
+import { alsoSees, audienceChoices, audienceKey, newsFor, STAFF_KEY } from './staffRoles';
 
 /** Write news, or change it. Who reads it stays the same. */
 export default function NewsDialog({ post, audiences, onClose }: { post: NewsPost | null; audiences: NewsAudience[]; onClose: () => void }) {
   const classes = useDialogClasses();
   const queryClient = useQueryClient();
   const { handleError } = useErrorHandler();
-  const [readBy, setReadBy] = useState(audiences.length === 1 ? keyOf(audiences[0]) : '');
+  const [readBy, setReadBy] = useState(audiences.length === 1 ? audienceKey(audiences[0]) : '');
   const [title, setTitle] = useState(post?.title ?? '');
   const [text, setText] = useState(post?.text ?? '');
   const [link, setLink] = useState(post?.link ?? '');
   const [pinned, setPinned] = useState(post?.pinned ?? false);
   const welcome = !!post?.welcome;
-  const audience = audiences.find(a => keyOf(a) === readBy);
+  const audience = audiences.find(a => audienceKey(a) === readBy);
 
   const save = useMutation({
     mutationFn: () => {
@@ -67,8 +60,8 @@ export default function NewsDialog({ post, audiences, onClose }: { post: NewsPos
           {!post && (
             <PickOne
               id="news-audience" label="For" none="Choose who reads it" value={readBy} onChange={setReadBy}
-              options={audiences.map(a => ({ id: keyOf(a), name: a.department_id ? `${a.body_name} · ${a.department_name}` : a.org_id ? `Everyone at ${a.body_name}` : 'Everyone, in every body' }))}
-              hint={audience && alsoReads(audience)}
+              options={audienceChoices(audiences)}
+              hint={audience && alsoSees(audience)}
             />
           )}
           {!welcome && (

@@ -432,6 +432,57 @@ export interface News {
 /** An empty text on a welcome post: VOCHE writes it. */
 export type NewsValues = { title: string; text: string; link: string; pinned: boolean };
 
+export type CalendarKind = 'meeting' | 'deadline' | 'event' | 'day_off' | 'away';
+export type CalendarRepeats = 'week' | 'two_weeks' | 'month';
+/** What a kind doesn't have is left out by the server, such as the title when someone is away. */
+export interface CalendarValues {
+  title: string;
+  text: string;
+  link: string;
+  /** The first one, if it repeats */
+  starts_on: string;
+  ends_on: string | null;
+  /** These three: only a meeting */
+  start_time: string | null;
+  end_time: string | null;
+  time_zone: string | null;
+  repeats: CalendarRepeats | null;
+  repeats_until: string | null;
+}
+/** Of what repeats there is one for each time, all with the same id. */
+export interface CalendarEntry extends NewsAudience {
+  id: string;
+  /** A task comes from the tasks: mine, or of someone I lead */
+  kind: CalendarKind | 'task';
+  /** A meeting: where it was planned. Where I am it can be another day */
+  day: string;
+  last_day: string;
+  starts_at?: string | null;
+  ends_at?: string | null;
+  title?: string | null;
+  text?: string | null;
+  link?: string | null;
+  /** Who is away, or whose task it is */
+  person_name?: string | null;
+  is_mine: boolean;
+  /** The bodies that see it. Empty: all of them */
+  org_ids: string[];
+  author_name?: string | null;
+  can_edit: boolean;
+  starts_on: string;
+  start_time?: string | null;
+  end_time?: string | null;
+  time_zone?: string | null;
+  repeats?: CalendarRepeats | null;
+  repeats_until?: string | null;
+}
+export interface Calendar {
+  entries: CalendarEntry[];
+  /** For whom I can add something */
+  audiences: NewsAudience[];
+  can_be_away: boolean;
+}
+
 export interface Alumnus extends AlumniChoice, Pick<LeavingPerson, 'staff_id' | 'full_name' | 'job_title' | 'body_name' | 'department_name'> {
   left_on: string;
 }
@@ -580,6 +631,13 @@ export const staffService = {
   removeNews: async (id: string): Promise<void> => { await apiClient.delete(STAFF.NEWS_POST(id)); },
   /** I have read the list as it was then. */
   newsSeen: async (asOf: string): Promise<void> => { await apiClient.put(STAFF.NEWS_SEEN, { as_of: asOf }); },
+  calendar: async (first: string, last: string): Promise<Calendar> => (await apiClient.get(STAFF.CALENDAR, { params: { first, last } })).data,
+  addToCalendar: async (values: CalendarValues & { kind: CalendarKind } & Pick<NewsAudience, 'org_id' | 'department_id'>): Promise<CalendarEntry> =>
+    (await apiClient.post(STAFF.CALENDAR, values)).data,
+  /** All of them, if it repeats. */
+  editCalendar: async (id: string, values: CalendarValues): Promise<CalendarEntry> => (await apiClient.put(STAFF.CALENDAR_ENTRY(id), values)).data,
+  /** Only the one on this day, if it repeats and the day is given. */
+  removeFromCalendar: async (id: string, day?: string): Promise<void> => { await apiClient.delete(STAFF.CALENDAR_ENTRY(id), { params: { day } }); },
   dashboard: async (): Promise<Dashboard> => (await apiClient.get(STAFF.DASHBOARD)).data,
   /** Of one body, or of all. */
   saveDashboard: async (what: 'people' | 'tasks', orgId?: string): Promise<void> =>

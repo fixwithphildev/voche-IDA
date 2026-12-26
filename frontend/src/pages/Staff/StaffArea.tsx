@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { Building2, ClipboardCheck, Contact, DoorOpen, FileSignature, KeyRound, LayoutDashboard, ListChecks, Loader2, Lock, LogOut, Network, Newspaper } from 'lucide-react';
+import { Building2, CalendarDays, ClipboardCheck, Contact, DoorOpen, FileSignature, KeyRound, LayoutDashboard, ListChecks, Loader2, Lock, LogOut, Network, Newspaper } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -11,6 +11,7 @@ import { isAdmin } from '../../utils/userTypes';
 import { staffService, type StaffMe } from '../../services/staffService';
 import StaffAgreements from './StaffAgreements';
 import StaffBodies from './StaffBodies';
+import StaffCalendar from './StaffCalendar';
 import StaffDashboard from './StaffDashboard';
 import StaffDepartments from './StaffDepartments';
 import StaffDirectory from './StaffDirectory';
@@ -21,7 +22,7 @@ import StaffPeople from './StaffPeople';
 import StaffTasks from './StaffTasks';
 import { myRoleText, STAFF_KEY } from './staffRoles';
 
-type TabId = 'dashboard' | 'news' | 'bodies' | 'directory' | 'departments' | 'agreements' | 'tasks' | 'onboarding' | 'leaving' | 'people';
+type TabId = 'dashboard' | 'news' | 'calendar' | 'bodies' | 'directory' | 'departments' | 'agreements' | 'tasks' | 'onboarding' | 'leaving' | 'people';
 
 /** Who can get in and with which role: for those who manage people, and the body's admins. */
 const seesAccess = (me: StaffMe) => me.sees_all_bodies || me.bodies.some(b => b.my_role === 'admin');
@@ -29,6 +30,7 @@ const seesAccess = (me: StaffMe) => me.sees_all_bodies || me.bodies.some(b => b.
 const TABS: { id: TabId; label: string; icon: ReactNode; shown?: (me: StaffMe) => boolean }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={16} />, shown: me => me.sees_records },
   { id: 'news', label: 'News', icon: <Newspaper size={16} /> },
+  { id: 'calendar', label: 'Calendar', icon: <CalendarDays size={16} /> },
   { id: 'bodies', label: 'Bodies', icon: <Building2 size={16} /> },
   { id: 'directory', label: 'Staff directory', icon: <Contact size={16} /> },
   { id: 'departments', label: 'Departments', icon: <Network size={16} /> },
@@ -130,6 +132,7 @@ export default function StaffArea() {
       <div className="mt-6" role="tabpanel">
         {tab === 'dashboard' && <StaffDashboard me={staff} />}
         {tab === 'news' && <StaffNews me={staff} />}
+        {tab === 'calendar' && <StaffCalendar me={staff} onOpenTask={task => setParams({ tab: 'tasks', task })} />}
         {tab === 'bodies' && <StaffBodies bodies={staff.bodies} onShowPeople={body => setParams({ tab: 'directory', body })} />}
         {tab === 'directory' && <StaffDirectory me={staff} />}
         {tab === 'departments' && (

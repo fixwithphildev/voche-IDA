@@ -6,10 +6,10 @@ Goals and learning agreements: services/staff_agreement_service.py.
 Tasks and check-ins: services/staff_task_service.py.
 Onboarding checklists: services/staff_onboarding_service.py.
 Leaving, and the alumni: services/staff_leaving_service.py.
-News: services/staff_news_service.py.
+News: services/staff_news_service.py. The calendar: services/staff_calendar_service.py.
 The dashboard: services/staff_dashboard_service.py.
 """
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from typing import List, Literal, Optional
 from uuid import UUID
 
@@ -19,14 +19,17 @@ from fastapi.security import HTTPAuthorizationCredentials
 from app.api.dependencies.connections import get_connection
 from app.api.middleware.auth_middleware import security_optional
 from app.schemas.staff import (
+    CalendarDay,
     StaffAgreement, StaffAgreementDecision, StaffAgreementRow, StaffAgreementSign, StaffAgreementStart, StaffAgreementText,
-    StaffAlumniChoice, StaffAlumnus, StaffBody, StaffBodyUpdate, StaffCertificateValues, StaffCheckin, StaffCheckinSetting, StaffChecklist, StaffChecklists, StaffChoosePassword, StaffCode,
+    StaffAlumniChoice, StaffAlumnus, StaffBody, StaffBodyUpdate, StaffCalendar, StaffCalendarCreate, StaffCalendarEntry, StaffCalendarValues,
+    StaffCertificateValues, StaffCheckin, StaffCheckinSetting, StaffChecklist, StaffChecklists, StaffChoosePassword, StaffCode,
     StaffDashboard, StaffDepartment, StaffDepartmentCreate, StaffDepartmentUpdate,
     StaffEntry, StaffEntryUpdate, StaffHandover, StaffLastDay, StaffLeavingList, StaffLeavingPerson, StaffMe,
     StaffNews, StaffNewsCreate, StaffNewsEdit, StaffNewsPost, StaffNewsSeen, StaffPerson, StaffPersonCreate, StaffPersonUpdate, StaffPersonWithCode, StaffSession,
     StaffSignIn, StaffStep, StaffStepValues, StaffSurvey, StaffTaskComment, StaffTaskCreate, StaffTaskDecision, StaffTaskEdit, StaffTasks, StaffTaskUpdate, StaffTaskWithNotes, StaffTick,
 )
 from app.services import staff_agreement_service as agreements
+from app.services import staff_calendar_service as calendars
 from app.services import staff_dashboard_service as dashboards
 from app.services import staff_directory_service as directory
 from app.services import staff_leaving_service as leaving
@@ -405,6 +408,31 @@ async def edit_news(post_id: UUID, data: StaffNewsEdit, staff: service.Staff = D
 async def remove_news(post_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
     """Whoever can edit it, HR and superadmins."""
     await news.remove(conn, staff, str(post_id))
+
+
+@router.get("/calendar", response_model=StaffCalendar)
+async def read_calendar(first: CalendarDay, last: CalendarDay, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """What is on these days for everyone, my bodies and my department, who of them is away, and the tasks that are due of me and the people I lead."""
+    return await calendars.calendar(conn, staff, first, last)
+
+
+@router.post("/calendar", response_model=StaffCalendarEntry, status_code=status.HTTP_201_CREATED)
+async def add_to_calendar(data: StaffCalendarCreate, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """For one of the audiences that come with the calendar, or when I am away myself."""
+    return await calendars.add(conn, staff, **data.model_dump())
+
+
+@router.put("/calendar/{entry_id}", response_model=StaffCalendarEntry)
+async def edit_calendar(entry_id: UUID, data: StaffCalendarValues, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Whoever added it, HR and superadmins. When someone is away: that person and HR."""
+    return await calendars.edit(conn, staff, str(entry_id), data.model_dump())
+
+
+@router.delete("/calendar/{entry_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_from_calendar(entry_id: UUID, day: Optional[date] = Query(None, description="Only the one on this day, if it repeats"),
+                               staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Whoever can change it."""
+    await calendars.remove(conn, staff, str(entry_id), day)
 
 
 @router.get("/dashboard", response_model=StaffDashboard)

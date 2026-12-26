@@ -8,11 +8,11 @@ export const STAFF_KEY = ['staff'];
 
 export const ROLES: Record<StaffRole, { label: string; does: string; tone: Tone }> = {
   superadmin: { label: 'Superadmin', does: 'The IT department. Adds people, sets their role, makes codes, and edits every body and its departments.', tone: 'red' },
-  hr: { label: 'HR', does: 'Sees the people of every body with their contract, approves their agreements, confirms their tasks, opens the dashboard, runs the departments, posts news for everyone, and makes new codes for admins, leads, editors and viewers.', tone: 'amber' },
-  management: { label: 'Management', does: 'For the executive director. Sees everything HR sees, with the dashboard, can comment on tasks and posts news for everyone. Changes nothing else.', tone: 'amber' },
-  admin: { label: 'Admin', does: 'Edits their body and posts its news, and sees its people with their email address and last visit.', tone: 'blue' },
-  lead: { label: 'Lead', does: 'Leads a department or a project, and signs the agreements and confirms the tasks of the people who report to them. Posts news for their body and department. Looks at their body without changing it.', tone: 'blue' },
-  editor: { label: 'Editor', does: "Edits their body's details, and posts its news.", tone: 'green' },
+  hr: { label: 'HR', does: 'Sees the people of every body with their contract, approves their agreements, confirms their tasks, opens the dashboard, runs the departments, posts news and adds to the calendar for everyone, and makes new codes for admins, leads, editors and viewers.', tone: 'amber' },
+  management: { label: 'Management', does: 'For the executive director. Sees everything HR sees, with the dashboard, can comment on tasks, and posts news and adds to the calendar for everyone. Changes nothing else.', tone: 'amber' },
+  admin: { label: 'Admin', does: 'Edits their body, posts its news and adds to its calendar, and sees its people with their email address and last visit.', tone: 'blue' },
+  lead: { label: 'Lead', does: 'Leads a department or a project, and signs the agreements and confirms the tasks of the people who report to them. Posts news and adds to the calendar for their body and department. Looks at their body without changing it.', tone: 'blue' },
+  editor: { label: 'Editor', does: "Edits their body's details, posts its news and adds to its calendar.", tone: 'green' },
   viewer: { label: 'Viewer', does: 'Looks at their body, without changing anything.', tone: 'gray' },
 };
 
@@ -105,6 +105,17 @@ export const LEAVING_REASONS: Record<LeavingReason, string> = {
 /** "GHFC", "Policy", or "Policy at GHFC" for those who see several bodies. */
 export const newsFor = (p: NewsAudience, severalBodies: boolean) =>
   !p.org_id ? 'everyone' : !p.department_id ? p.body_name : severalBodies ? `${p.department_name} at ${p.body_name}` : p.department_name;
+
+/** The choices for whom something is, with the value of each. */
+export const audienceKey = (a: NewsAudience) => a.department_id ?? a.org_id ?? 'everyone';
+export const audienceChoices = (audiences: NewsAudience[]) => audiences.map(a => ({
+  id: audienceKey(a),
+  name: a.department_id ? `${a.body_name} · ${a.department_name}` : a.org_id ? `Everyone at ${a.body_name}` : 'Everyone, in every body',
+}));
+/** Who else sees it, besides those it is for. */
+export const alsoSees = (a: NewsAudience) =>
+  a.department_id ? `The admins and editors of ${a.body_name}, HR, management and the IT department can see it too.`
+    : a.org_id ? 'HR, management and the IT department can see it too.' : undefined;
 
 export const RATINGS = ['Bad', 'Not so good', 'Okay', 'Good', 'Very good'];
 

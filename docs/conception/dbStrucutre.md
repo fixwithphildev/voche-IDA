@@ -643,6 +643,26 @@
 
 ---
 
+### `staff_calendar`
+*The calendar of the staff. Who adds and sees what: `staff_calendar_service.py`. The due dates of tasks are on the calendar too, but they stay in `staff_tasks`.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `id`               | `UUID`            | `PRIMARY KEY`     | Unique identifier                         |
+| 🏷️ `kind`             | `VARCHAR(20)`     | `NOT NULL`        | `meeting`, `deadline`, `event`, `day_off`, `away` |
+| 🏢 `org_id`           | `UUID`            | `FOREIGN KEY, NULL` | References `organizations(org_id)`: who sees it. Empty: everyone |
+| 👥 `department_id`    | `UUID`            | `FOREIGN KEY, NULL` | References `staff_departments(id)`: only this department of the body |
+| 👤 `staff_id`         | `UUID`            | `FOREIGN KEY, NULL` | References `staff_access(id)`: who is away. Never why |
+| 📝 `title`, `text`, `link` | `VARCHAR(200)`, `VARCHAR(2000)`, `VARCHAR(500)` | `NULL` | There is always a title, except when someone is away |
+| 📅 `starts_on`, `ends_on` | `DATE`            | `NOT NULL`        | The first one, if it repeats              |
+| 🕐 `start_time`, `end_time`, `time_zone` | `TIME`, `TIME`, `VARCHAR(60)` | `NULL` | Only for a meeting, on the clock where it was planned |
+| 🔁 `repeats`, `repeats_until` | `VARCHAR(20)`, `DATE` | `NULL`       | `week`, `two_weeks`, `month` (such as every second Tuesday) |
+| 📅 `skipped`          | `DATE[]`          | `DEFAULT '{}'`    | Days removed from a repeated one          |
+| 👤 `author_id`        | `UUID`            | `FOREIGN KEY, NULL` | References `staff_access(id)`; empty for a VOCHE admin with their own account |
+| 📅 `created_at`, `edited_at` | `TIMESTAMP`       | `DEFAULT NOW()`, `NULL` | When it was added, and last changed       |
+
+---
+
 ### `working_groups`
 *Collaborative research and advocacy groups.*
 

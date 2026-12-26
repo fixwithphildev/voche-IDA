@@ -121,6 +121,15 @@ async def overview(conn, staff: Staff) -> Dict[str, Any]:
     return {"tasks": [_entry(row, staff) for row in tasks], "people": [_person(row, staff) for row in people]}
 
 
+async def due(conn, staff: Staff, first: date, last: date) -> List[Dict[str, Any]]:
+    """What is still open and due on these days, of mine and of the people I lead: for the calendar."""
+    rows = await conn.fetch(
+        f"{_TASK} AND (s.email = $2 OR COALESCE(boss.email, lead.email) = $2) AND s.is_active AND t.status = ANY($5::text[]) "
+        "AND t.due_date BETWEEN $6 AND $7 ORDER BY t.due_date, t.created_at, t.number, t.id",
+        *await _reader(conn, staff), list(OPEN), first, last)
+    return [_entry(row, staff) for row in rows]
+
+
 async def waiting_for_me(conn, staff: Staff) -> int:
     """My tasks that are late, what I have to confirm, and one for a check-in."""
     seen = await overview(conn, staff)

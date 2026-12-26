@@ -1,8 +1,8 @@
 """The staff area: the bodies, who may do what in them, the staff directory, the departments, the agreements, the tasks, the checklists
-for joining and leaving, the news, and the dashboard."""
-from datetime import date, datetime
+for joining and leaving, the news, the calendar, and the dashboard."""
+from datetime import date, datetime, time
 from decimal import Decimal
-from typing import List, Literal, Optional
+from typing import Annotated, List, Literal, Optional
 from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, EmailStr, Field, field_validator, model_validator
@@ -719,7 +719,7 @@ class StaffAlumnus(BaseModel):
 # News
 # ----------------------------------------------------------------------
 class StaffAudience(BaseModel):
-    """Who reads a post: everyone, one body, or one department of it."""
+    """Who a post or something on the calendar is for: everyone, one body, or one department of it."""
     org_id: Optional[UUID] = None
     department_id: Optional[UUID] = None
 
@@ -776,6 +776,67 @@ class StaffNews(BaseModel):
 
 class StaffNewsSeen(BaseModel):
     as_of: AwareDatetime
+
+
+# ----------------------------------------------------------------------
+# The calendar
+# ----------------------------------------------------------------------
+CalendarKind = Literal["meeting", "deadline", "event", "day_off", "away"]
+CalendarRepeats = Literal["week", "two_weeks", "month"]  # month: such as every second Tuesday
+CalendarDay = Annotated[date, Field(ge=date(2020, 1, 1), le=date(2100, 12, 31))]
+
+
+class StaffCalendarValues(_News):
+    """What doesn't belong to this kind is left out, such as the title when someone is away."""
+    title: Optional[str] = Field(None, max_length=200)
+    text: Optional[str] = Field(None, max_length=2000)
+    starts_on: CalendarDay  # the first one, if it repeats
+    ends_on: Optional[CalendarDay] = None  # none: the same day
+    start_time: Optional[time] = None  # these three: only a meeting
+    end_time: Optional[time] = None
+    time_zone: Optional[str] = Field(None, max_length=60)
+    repeats: Optional[CalendarRepeats] = None  # only a meeting or a deadline
+    repeats_until: Optional[CalendarDay] = None
+
+    @field_validator("start_time", "end_time")
+    @classmethod
+    def _on_that_clock(cls, value: Optional[time]) -> Optional[time]:
+        return value and value.replace(second=0, microsecond=0, tzinfo=None)
+
+
+class StaffCalendarCreate(StaffAudience, StaffCalendarValues):
+    kind: CalendarKind
+
+
+class StaffCalendarEntry(StaffAudienceChoice):
+    """One day of the calendar, or several in a row. Of what repeats there is one for each time."""
+    id: UUID
+    kind: Literal[CalendarKind, "task"]
+    day: date  # a meeting: where it was planned
+    last_day: date
+    starts_at: Optional[datetime] = None
+    ends_at: Optional[datetime] = None
+    title: Optional[str] = None
+    text: Optional[str] = None
+    link: Optional[str] = None
+    person_name: Optional[str] = None  # who is away, or whose task it is
+    is_mine: bool
+    org_ids: List[UUID]  # the bodies that see it. Empty: all of them
+    author_name: Optional[str] = None  # none: the IT department
+    can_edit: bool
+    # As it was planned, to change it. The first one, if it repeats
+    starts_on: date
+    start_time: Optional[time] = None
+    end_time: Optional[time] = None
+    time_zone: Optional[str] = None
+    repeats: Optional[CalendarRepeats] = None
+    repeats_until: Optional[date] = None
+
+
+class StaffCalendar(BaseModel):
+    entries: List[StaffCalendarEntry]
+    audiences: List[StaffAudienceChoice]  # for whom I can add something
+    can_be_away: bool  # not an admin with their own account
 
 
 # ----------------------------------------------------------------------

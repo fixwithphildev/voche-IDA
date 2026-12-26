@@ -215,6 +215,8 @@ export const STAFF = {
   NEWS: `${API_BASE}/staff/news`,
   NEWS_POST: (id: string) => `${API_BASE}/staff/news/${id}`,
   NEWS_SEEN: `${API_BASE}/staff/news/seen`,
+  CALENDAR: `${API_BASE}/staff/calendar`,
+  CALENDAR_ENTRY: (id: string) => `${API_BASE}/staff/calendar/${id}`,
   DASHBOARD: `${API_BASE}/staff/dashboard`,
   DASHBOARD_EXPORT: `${API_BASE}/staff/dashboard/export`,
 };
