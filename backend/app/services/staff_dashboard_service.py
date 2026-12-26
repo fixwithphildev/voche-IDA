@@ -1,8 +1,8 @@
 """
 The dashboard of the staff area: how everyone is doing at a glance, for HR and management.
 
-It adds nothing of its own. It counts what the directory, the agreements and the tasks already
-say, with their rules, so a task is late here when it is late there.
+It adds nothing of its own. It counts what the directory, the agreements, the tasks and the
+onboarding checklists already say, with their rules, so a task is late here when it is late there.
 
   tasks       deliverables, and tasks given by the lead or HR. Not what people wrote for themselves
   agreement   stuck: not approved, and nothing has happened for two weeks
@@ -19,6 +19,7 @@ from fastapi import HTTPException
 
 from app.services import staff_agreement_service as agreements
 from app.services import staff_directory_service as directory
+from app.services import staff_onboarding_service as onboarding
 from app.services import staff_service as area
 from app.services import staff_task_service as tasks
 from app.services.admin_service import csv_cell
@@ -63,6 +64,15 @@ def _agreement(theirs: List[Dict[str, Any]], role: str, here_since: date, today:
             "agreement_stuck": current["status"] != "approved" and since <= today - STUCK_AFTER}
 
 
+def _onboarding(checklist: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """How far they are, if they have a checklist."""
+    if not checklist:
+        return {"onboarding_status": None, "onboarding_done": 0, "onboarding_steps": 0, "onboarding_next": None}
+    still_open = [step["title"] for step in checklist["steps"] if not step["done_at"]]  # they come in the order in which they are due
+    return {"onboarding_status": checklist["status"], "onboarding_done": len(checklist["steps"]) - len(still_open),
+            "onboarding_steps": len(checklist["steps"]), "onboarding_next": still_open[0] if still_open else None}
+
+
 def _dates(contract: Dict[str, Any], today: date) -> Dict[str, Optional[str]]:
     start, end = contract["start_date"], contract["end_date"]
     return {
@@ -84,6 +94,7 @@ async def dashboard(conn, staff: Staff) -> Dict[str, Any]:
         checkins[person["staff_id"]] = person
     for agreement in await agreements.overview(conn, staff):
         agreed[agreement["staff_id"]].append(agreement)
+    begun = {checklist["staff_id"]: checklist for checklist in await onboarding.overview(conn, staff)}
     listed = {row["id"]: row for row in await conn.fetch("SELECT id, role, created_at FROM staff_access WHERE is_active")}
 
     people = []
@@ -97,6 +108,7 @@ async def dashboard(conn, staff: Staff) -> Dict[str, Any]:
             **{name: entry[name] for name in ("full_name", "email", "job_title", "org_id", "body_name", "department_id",
                                               "department_name", "lead_name", "hr_name")},
             "staff_id": entry["id"], **_count(given[entry["id"]]), **_agreement(agreed[entry["id"]], row["role"], here_since, today),
+            **_onboarding(begun.get(entry["id"])),
             **{name: contract[name] for name in ("contract_type", "start_date", "end_date")}, **_dates(contract, today),
             **{name: checkin[name] for name in ("last_checkin_at", "next_checkin_on", "checkin_due")},
         })
@@ -111,13 +123,14 @@ _WORDS = {
     "not_started": "Not started", "in_progress": "In progress", "blocked": "Blocked", "done": "Done, not confirmed yet",
     "confirmed": "Confirmed", "draft": "Draft", "waiting_for_lead": "Waiting for lead", "changes_requested": "Changes requested",
     "waiting_for_hr": "Waiting for HR", "approved": "Approved", "deliverable": "Agreement", "assigned": "Lead or HR",
-    "staff": "Staff", "contributor": "Contributor", "intern": "Intern", "volunteer": "Volunteer", "consultant": "Consultant",
+    "late": "Late", "finished": "Finished", "staff": "Staff", "contributor": "Contributor", "intern": "Intern", "volunteer": "Volunteer", "consultant": "Consultant",
 }
-_IN_WORDS = ("contract_type", "agreement_status", "kind", "status")
+_IN_WORDS = ("contract_type", "agreement_status", "onboarding_status", "kind", "status")
 _PEOPLE = {
     "Name": "full_name", "Email": "email", "Job title": "job_title", "Body": "body_name", "Department": "department_name",
     "Lead": "lead_name", "HR contact": "hr_name", "Contract": "contract_type", "Start date": "start_date", "End date": "end_date",
     "Agreement": "agreement_status", "Agreement since": "agreement_since", "Agreement stuck": "agreement_stuck",
+    "Onboarding": "onboarding_status", "Onboarding steps done": "onboarding_done", "Onboarding steps": "onboarding_steps",
     "Tasks on track": "on_track", "Tasks blocked": "blocked", "Tasks late": "late", "Tasks waiting to be confirmed": "to_confirm",
     "Tasks confirmed": "confirmed", "Last check-in": "last_checkin_at", "Next check-in": "next_checkin_on", "Check-in is late": "checkin_due",
 }

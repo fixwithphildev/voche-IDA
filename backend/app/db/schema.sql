@@ -968,6 +968,43 @@ CREATE TABLE IF NOT EXISTS staff_checkins (
 
 CREATE INDEX IF NOT EXISTS idx_staff_checkins_staff_id ON staff_checkins (staff_id, created_at);
 
+-- What a new colleague goes through in their first weeks (migration 024, which also adds the first steps).
+-- HR and the IT department write the steps once; everyone who starts gets those that fit their body, department and role.
+CREATE TABLE IF NOT EXISTS staff_onboarding_steps (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    title VARCHAR(200) NOT NULL,
+    details VARCHAR(1000),
+    link VARCHAR(500),
+    days SMALLINT NOT NULL,                   -- due this many days after the start date
+    org_id UUID REFERENCES organizations(org_id) ON DELETE CASCADE,            -- NULL: every body
+    department_id UUID REFERENCES staff_departments(id) ON DELETE CASCADE,     -- NULL: every department
+    role VARCHAR(20),                         -- one of those in staff_access. NULL: every role
+    ticked_by VARCHAR(20) NOT NULL,           -- person, lead, hr, or what VOCHE sees by itself:
+                                              -- signed_in (has a password), details (filled in), agreement (approved)
+    removed_at TIMESTAMPTZ,                   -- not for anyone new; those who ticked it keep it
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT check_staff_step_days CHECK (days BETWEEN 0 AND 365),
+    CONSTRAINT check_staff_step_ticked_by CHECK (ticked_by IN ('person', 'lead', 'hr', 'signed_in', 'details', 'agreement')),
+    CONSTRAINT check_staff_step_department CHECK (department_id IS NULL OR org_id IS NOT NULL)
+);
+
+-- Who has a checklist. It starts by itself for those with a recent start date, or HR starts it
+CREATE TABLE IF NOT EXISTS staff_onboarding (
+    staff_id UUID PRIMARY KEY REFERENCES staff_access(id) ON DELETE CASCADE,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,  -- FALSE: HR removed it, so it doesn't start by itself again
+    started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    finished_at TIMESTAMPTZ                   -- from then on steps that are added or changed are not for them
+);
+
+CREATE TABLE IF NOT EXISTS staff_onboarding_ticks (
+    staff_id UUID NOT NULL REFERENCES staff_onboarding(staff_id) ON DELETE CASCADE,
+    step_id UUID NOT NULL REFERENCES staff_onboarding_steps(id) ON DELETE CASCADE,
+    done_by UUID REFERENCES staff_access(id) ON DELETE SET NULL,  -- NULL: VOCHE itself
+    done_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (staff_id, step_id)
+);
+
 
 -- -----------------------------------------------------------------------------
 -- working_group_members: User membership in working groups

@@ -156,7 +156,8 @@ export default function EditDetails({ person: p, me, departments, onClose }: {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="details-start_date">Start date</Label>
-                  <Input {...text('start_date')} type="date" />
+                  <Input {...text('start_date')} type="date" aria-describedby="details-start_date-hint" />
+                  <p id="details-start_date-hint" className={`text-sm ${classes.muted}`}>Their onboarding checklist starts by itself if this is less than 30 days ago.</p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="details-end_date">End date</Label>

@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { AlertTriangle, CalendarCheck, CalendarX, Check, Download, FileSignature, Mail } from 'lucide-react';
+import { AlertTriangle, CalendarCheck, CalendarX, Check, ClipboardCheck, Download, FileSignature, Mail } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
@@ -10,10 +10,10 @@ import { useErrorHandler } from '../../hooks/useErrorHandler';
 import { staffService, type DashboardPerson, type StaffMe } from '../../services/staffService';
 import { EmptyState, LoadingCards, ToneBadge } from '../Admin/AdminParts';
 import { formatDate, useDialogClasses, type Tone } from '../Admin/adminUtils';
-import { AGREEMENT_STATES, agreementNews, dayText, STAFF_KEY } from './staffRoles';
+import { AGREEMENT_STATES, agreementNews, dayText, ONBOARDING_STATES, STAFF_KEY } from './staffRoles';
 import TaskHealth, { addUp } from './TaskHealth';
 
-type Section = 'tasks' | 'agreements' | 'dates' | 'checkins';
+type Section = 'tasks' | 'onboarding' | 'agreements' | 'dates' | 'checkins';
 
 const people_ = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
 const byDay = (day: 'start_date' | 'end_date' | 'next_checkin_on' | 'agreement_since') =>
@@ -46,6 +46,10 @@ export default function StaffDashboard({ me }: { me: StaffMe }) {
 
   const tasks = addUp(people);
   const open = tasks.on_track + tasks.blocked + tasks.late;
+  const withChecklist = people.filter(p => p.onboarding_status);
+  const behind = withChecklist.filter(p => p.onboarding_status === 'late').sort(byDay('start_date'));
+  const busy = withChecklist.filter(p => p.onboarding_status === 'in_progress').sort(byDay('start_date'));
+  const finished = withChecklist.length - behind.length - busy.length;
   const withAgreement = people.filter(p => p.agreement_status);
   const approved = withAgreement.filter(p => p.agreement_status === 'approved').length;
   const stuck = withAgreement.filter(p => p.agreement_stuck).sort(byDay('agreement_since'));
@@ -60,6 +64,8 @@ export default function StaffDashboard({ me }: { me: StaffMe }) {
   const tiles: { id: Section; label: string; value: number; text: string; icon: ReactNode }[] = [
     { id: 'tasks', label: 'Late tasks', value: tasks.late, icon: <AlertTriangle size={18} />,
       text: `of ${open} open${tasks.blocked ? `, and ${tasks.blocked} blocked` : ''}` },
+    { id: 'onboarding', label: 'Onboarding late', value: behind.length, icon: <ClipboardCheck size={18} />,
+      text: `${finished} of ${withChecklist.length} finished` },
     { id: 'agreements', label: 'Agreements stuck', value: stuck.length, icon: <FileSignature size={18} />,
       text: `${approved} of ${withAgreement.length} approved` },
     { id: 'dates', label: 'Contracts ending', value: ending.length + ended.length, icon: <CalendarX size={18} />,
@@ -104,9 +110,9 @@ export default function StaffDashboard({ me }: { me: StaffMe }) {
             ))}
           </div>
         </div>
-        <ul className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <ul className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
           {tiles.map(t => (
-            <li key={t.id}>
+            <li key={t.id} className="last:col-span-2 lg:last:col-span-1">
               <button
                 type="button" onClick={() => sections.current[t.id]?.scrollIntoView({ behavior: 'smooth' })}
                 className="h-full w-full flex flex-col items-start text-left rounded-xl border border-[hsl(var(--border))] bg-card p-4 sm:p-5 cursor-pointer transition-colors hover:border-primary-color/50"
@@ -128,6 +134,21 @@ export default function StaffDashboard({ me }: { me: StaffMe }) {
           key={bodyId} people={people} severalBodies={severalBodies}
           onOpenPerson={id => { setParams({ tab: 'tasks', show: 'led', person: id }); window.scrollTo({ top: 0 }); }}
         />)}
+
+      {section('onboarding', 'Onboarding',
+        `${finished} finished, ${busy.length} in progress and ${behind.length} late. Late means that a step is past its date.`,
+        <>
+          <Rows empty={withChecklist.length ? 'Everyone has finished.' : 'Nobody has a checklist now. It starts by itself for those with a start date in the last 30 days or later.'}>
+            {[...behind, ...busy].map(p => (
+              <PersonRow key={p.staff_id} name={p.full_name} about={where(p)} email={p.email}
+                tone={ONBOARDING_STATES[p.onboarding_status!].tone} badge={ONBOARDING_STATES[p.onboarding_status!].label}
+                text={`${p.onboarding_done} of ${p.onboarding_steps} steps done · next: ${p.onboarding_next}`} />
+            ))}
+          </Rows>
+          <Button variant="outline" onClick={() => { setParams({ tab: 'onboarding', show: 'people' }); window.scrollTo({ top: 0 }); }}>
+            <ClipboardCheck /> Everyone's checklists
+          </Button>
+        </>)}
 
       {section('agreements', 'Goals and learning agreements',
         `${approved} approved, ${underway.length} in progress and ${stuck.length} stuck. Stuck means that nothing has happened for two weeks.`,

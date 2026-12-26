@@ -199,6 +199,11 @@ export const STAFF = {
   TASK_COMMENTS: (id: string) => `${API_BASE}/staff/tasks/${id}/comments`,
   CHECK_IN: `${API_BASE}/staff/tasks/checkin`,
   CHECKINS: (orgId: string) => `${API_BASE}/staff/bodies/${orgId}/checkins`,
+  ONBOARDING: `${API_BASE}/staff/onboarding`,
+  CHECKLIST: (staffId: string) => `${API_BASE}/staff/onboarding/${staffId}`,
+  CHECKLIST_STEP: (staffId: string, stepId: string) => `${API_BASE}/staff/onboarding/${staffId}/steps/${stepId}`,
+  STEPS: `${API_BASE}/staff/onboarding/steps`,
+  STEP: (id: string) => `${API_BASE}/staff/onboarding/steps/${id}`,
   DASHBOARD: `${API_BASE}/staff/dashboard`,
   DASHBOARD_EXPORT: `${API_BASE}/staff/dashboard/export`,
 };

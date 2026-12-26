@@ -1,5 +1,6 @@
 import type {
-  AgreementRow, AgreementStatus, CheckinEvery, ContractType, LearningType, LoginState, StaffBody, StaffMe, StaffPerson, StaffRole, StaffTask, TaskStatus,
+  AgreementRow, AgreementStatus, CheckinEvery, ContractType, LearningType, LoginState, OnboardingStatus, StaffBody, StaffMe, StaffPerson, StaffRole, StaffTask,
+  StepTickedBy, TaskStatus,
 } from '../../services/staffService';
 import { formatDate, type Tone } from '../Admin/adminUtils';
 
@@ -82,6 +83,19 @@ export const isFinished = (t: StaffTask) => t.status === 'confirmed' || (t.statu
 export const taskState = (t: StaffTask) => waitsToBeConfirmed(t) ? { label: 'Done, not confirmed yet', tone: 'amber' as Tone } : TASK_STATES[t.status];
 export const taskFrom = (t: StaffTask) =>
   t.kind === 'deliverable' ? 'From the agreement' : t.kind === 'own' ? (t.is_mine ? 'Added by you' : 'Own task') : `Given by ${t.assigned_by_name ?? 'someone who left'}`;
+
+export const ONBOARDING_STATES: Record<OnboardingStatus, { label: string; tone: Tone }> = {
+  in_progress: { label: 'In progress', tone: 'blue' },
+  late: { label: 'Late', tone: 'red' },
+  finished: { label: 'Finished', tone: 'green' },
+};
+
+export const TICKED_BY: Record<StepTickedBy, string> = {
+  person: 'The person', lead: 'Their lead', hr: 'HR',
+  signed_in: 'VOCHE, once they have chosen a password',
+  details: 'VOCHE, once their location, working days and skills are filled in',
+  agreement: 'VOCHE, once their agreement is approved',
+};
 
 export const CHECKIN_EVERY: Record<CheckinEvery, string> = { two_weeks: 'Every 2 weeks', month: 'Every month, on the 1st' };
 

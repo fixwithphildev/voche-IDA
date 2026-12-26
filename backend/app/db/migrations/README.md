@@ -32,3 +32,4 @@ Each `.sql` file here runs **once** per database, in number order, when the back
 | 021 | Philip (Staff role Lead) |
 | 022 | Philip (Staff tasks and check-ins) |
 | 023 | Philip (Staff role Management) |
+| 024 | Philip (Staff onboarding checklist) |

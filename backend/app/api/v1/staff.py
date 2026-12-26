@@ -4,6 +4,7 @@ Who may do what: services/staff_service.py. Signing in: services/staff_login_ser
 The directory and the departments: services/staff_directory_service.py.
 Goals and learning agreements: services/staff_agreement_service.py.
 Tasks and check-ins: services/staff_task_service.py.
+Onboarding checklists: services/staff_onboarding_service.py.
 The dashboard: services/staff_dashboard_service.py.
 """
 from datetime import datetime, timezone
@@ -17,15 +18,16 @@ from app.api.dependencies.connections import get_connection
 from app.api.middleware.auth_middleware import security_optional
 from app.schemas.staff import (
     StaffAgreement, StaffAgreementDecision, StaffAgreementRow, StaffAgreementSign, StaffAgreementStart, StaffAgreementText,
-    StaffBody, StaffBodyUpdate, StaffCheckin, StaffCheckinSetting, StaffChoosePassword, StaffCode, StaffDashboard,
-    StaffDepartment, StaffDepartmentCreate, StaffDepartmentUpdate,
+    StaffBody, StaffBodyUpdate, StaffCheckin, StaffCheckinSetting, StaffChecklist, StaffChecklists, StaffChoosePassword, StaffCode,
+    StaffDashboard, StaffDepartment, StaffDepartmentCreate, StaffDepartmentUpdate,
     StaffEntry, StaffEntryUpdate, StaffMe, StaffPerson, StaffPersonCreate, StaffPersonUpdate, StaffPersonWithCode, StaffSession,
-    StaffSignIn, StaffTaskComment, StaffTaskCreate, StaffTaskDecision, StaffTaskEdit, StaffTasks, StaffTaskUpdate, StaffTaskWithNotes,
+    StaffSignIn, StaffStep, StaffStepValues, StaffTaskComment, StaffTaskCreate, StaffTaskDecision, StaffTaskEdit, StaffTasks, StaffTaskUpdate, StaffTaskWithNotes, StaffTick,
 )
 from app.services import staff_agreement_service as agreements
 from app.services import staff_dashboard_service as dashboards
 from app.services import staff_directory_service as directory
 from app.services import staff_login_service as logins
+from app.services import staff_onboarding_service as onboarding
 from app.services import staff_service as service
 from app.services import staff_task_service as tasks
 from app.services.storage_service import content_disposition
@@ -75,6 +77,7 @@ async def my_access(staff: service.Staff = Depends(require_staff), conn=Depends(
         "can_manage_departments": staff.runs_all, "can_set_checkins": staff.runs_all,
         "agreements_waiting": await agreements.waiting_for_me(conn, staff),
         "tasks_waiting": await tasks.waiting_for_me(conn, staff),
+        **await onboarding.for_me(conn, staff),
         "bodies": await service.bodies(conn, staff),
     }
 
@@ -261,6 +264,54 @@ async def decide_task(task_id: UUID, data: StaffTaskDecision, staff: service.Sta
 async def comment_on_task(task_id: UUID, data: StaffTaskComment, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
     """Everyone who can see it."""
     return await tasks.comment(conn, staff, str(task_id), data.text)
+
+
+@router.get("/onboarding", response_model=StaffChecklists)
+async def list_checklists(staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Mine, those of the people I lead, and everyone's for HR and management."""
+    return await onboarding.checklists(conn, staff)
+
+
+@router.get("/onboarding/steps", response_model=List[StaffStep])
+async def list_steps(staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """What everyone who starts goes through. HR, management and superadmins."""
+    return await onboarding.steps(conn, staff)
+
+
+@router.post("/onboarding/steps", response_model=StaffStep, status_code=status.HTTP_201_CREATED)
+async def add_step(data: StaffStepValues, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """HR and superadmins. Everyone who is still busy gets it too."""
+    return await onboarding.add_step(conn, staff, data.model_dump())
+
+
+@router.put("/onboarding/steps/{step_id}", response_model=StaffStep)
+async def edit_step(step_id: UUID, data: StaffStepValues, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    return await onboarding.edit_step(conn, staff, str(step_id), data.model_dump())
+
+
+@router.delete("/onboarding/steps/{step_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_step(step_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Those who ticked it keep it."""
+    await onboarding.remove_step(conn, staff, str(step_id))
+
+
+@router.post("/onboarding/{staff_id}", response_model=StaffChecklist, status_code=status.HTTP_201_CREATED)
+async def start_checklist(staff_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """HR only, for those whose checklist didn't start by itself."""
+    return await onboarding.start(conn, staff, str(staff_id))
+
+
+@router.delete("/onboarding/{staff_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_checklist(staff_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """HR only."""
+    await onboarding.remove(conn, staff, str(staff_id))
+
+
+@router.put("/onboarding/{staff_id}/steps/{step_id}", response_model=StaffChecklist)
+async def tick_step(staff_id: UUID, step_id: UUID, data: StaffTick, staff: service.Staff = Depends(require_staff),
+                    conn=Depends(get_connection)):
+    """This step is done, or not after all."""
+    return await onboarding.tick(conn, staff, str(staff_id), str(step_id), data.done)
 
 
 @router.get("/dashboard", response_model=StaffDashboard)

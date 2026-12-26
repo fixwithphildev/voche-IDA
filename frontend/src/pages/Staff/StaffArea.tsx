@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { Building2, Contact, FileSignature, KeyRound, LayoutDashboard, ListChecks, Loader2, Lock, LogOut, Network } from 'lucide-react';
+import { Building2, ClipboardCheck, Contact, FileSignature, KeyRound, LayoutDashboard, ListChecks, Loader2, Lock, LogOut, Network } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -14,11 +14,12 @@ import StaffBodies from './StaffBodies';
 import StaffDashboard from './StaffDashboard';
 import StaffDepartments from './StaffDepartments';
 import StaffDirectory from './StaffDirectory';
+import StaffOnboarding from './StaffOnboarding';
 import StaffPeople from './StaffPeople';
 import StaffTasks from './StaffTasks';
 import { myRoleText, STAFF_KEY } from './staffRoles';
 
-type TabId = 'dashboard' | 'bodies' | 'directory' | 'departments' | 'agreements' | 'tasks' | 'people';
+type TabId = 'dashboard' | 'bodies' | 'directory' | 'departments' | 'agreements' | 'tasks' | 'onboarding' | 'people';
 
 /** Who can get in and with which role: for those who manage people, and the body's admins. */
 const seesAccess = (me: StaffMe) => me.sees_all_bodies || me.bodies.some(b => b.my_role === 'admin');
@@ -30,6 +31,7 @@ const TABS: { id: TabId; label: string; icon: ReactNode; shown?: (me: StaffMe) =
   { id: 'departments', label: 'Departments', icon: <Network size={16} /> },
   { id: 'agreements', label: 'Agreements', icon: <FileSignature size={16} /> },
   { id: 'tasks', label: 'Tasks', icon: <ListChecks size={16} /> },
+  { id: 'onboarding', label: 'Onboarding', icon: <ClipboardCheck size={16} />, shown: me => me.sees_onboarding },
   { id: 'people', label: 'People and access', icon: <KeyRound size={16} />, shown: seesAccess },
 ];
 
@@ -66,8 +68,12 @@ export default function StaffArea() {
   if (!me.data) return <NotAllowed error={me.error} onRetry={() => me.refetch()} />;
 
   const staff = me.data;
-  const tabs = TABS.filter(t => !t.shown || t.shown(staff));
-  const waiting: Partial<Record<TabId, number>> = { agreements: staff.agreements_waiting, tasks: staff.tasks_waiting };
+  // Those who are new begin with their checklist
+  const isFirst = (id: TabId) => staff.onboarding_open && id === 'onboarding';
+  const tabs = TABS.filter(t => !t.shown || t.shown(staff)).sort((a, b) => Number(isFirst(b.id)) - Number(isFirst(a.id)));
+  const waiting: Partial<Record<TabId, number>> = {
+    agreements: staff.agreements_waiting, tasks: staff.tasks_waiting, onboarding: staff.onboarding_waiting,
+  };
   const tab = tabs.find(t => t.id === params.get('tab'))?.id ?? tabs[0].id;
 
   return (
@@ -126,6 +132,7 @@ export default function StaffArea() {
         )}
         {tab === 'agreements' && <StaffAgreements me={staff} />}
         {tab === 'tasks' && <StaffTasks me={staff} />}
+        {tab === 'onboarding' && <StaffOnboarding me={staff} />}
         {tab === 'people' && <StaffPeople me={staff} />}
       </div>
     </div>

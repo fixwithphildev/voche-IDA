@@ -554,6 +554,49 @@
 
 ---
 
+### `staff_onboarding_steps`
+*What a new colleague goes through in their first weeks. HR and the IT department write the steps; everyone who starts gets those that fit their body, department and role.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `id`              | `UUID`            | `PRIMARY KEY`     | Step identifier                           |
+| 📝 `title`           | `VARCHAR(200)`    | `NOT NULL`        | What has to be done                       |
+| 📝 `details`         | `VARCHAR(1000)`   | `NULL`            | How                                       |
+| 🔗 `link`            | `VARCHAR(500)`    | `NULL`            | Where                                     |
+| 📅 `days`            | `SMALLINT`        | `NOT NULL`        | Due this many days after the start date   |
+| 🏢 `org_id`          | `UUID`            | `FOREIGN KEY, NULL`| References `organizations(org_id)`; empty for every body |
+| 🏷️ `department_id`   | `UUID`            | `FOREIGN KEY, NULL`| References `staff_departments(id)`; empty for every department |
+| 👥 `role`            | `VARCHAR(20)`     | `NULL`            | As in `staff_access`; empty for every role |
+| ✅ `ticked_by`       | `VARCHAR(20)`     | `NOT NULL`        | `person`, `lead`, `hr`, or what VOCHE sees by itself: `signed_in`, `details`, `agreement` |
+| 📅 `removed_at`      | `TIMESTAMP`       | `NULL`            | Not for anyone new; those who ticked it keep it |
+| 📅 `created_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | Record creation timestamp                 |
+| 🔄 `updated_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | Last update timestamp                     |
+
+---
+
+### `staff_onboarding`
+*Who has a checklist. It starts by itself for those who start soon or started in the last 30 days, or HR starts it.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `staff_id`        | `UUID`            | `PRIMARY KEY, FOREIGN KEY`| References `staff_access(id)`     |
+| ⚡ `is_active`       | `BOOLEAN`         | `DEFAULT TRUE`    | FALSE once HR has removed it              |
+| 📅 `started_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | When the checklist started                |
+| 📅 `finished_at`     | `TIMESTAMP`       | `NULL`            | When the last step was ticked             |
+
+---
+
+### `staff_onboarding_ticks`
+*The steps that are done.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `staff_id`, `step_id` | `UUID`        | `PRIMARY KEY, FOREIGN KEY`| Reference `staff_onboarding` and `staff_onboarding_steps` |
+| 👤 `done_by`         | `UUID`            | `FOREIGN KEY, NULL`| References `staff_access(id)`; empty when VOCHE ticked it |
+| 📅 `done_at`         | `TIMESTAMP`       | `DEFAULT NOW()`   | When                                      |
+
+---
+
 ### `working_groups`
 *Collaborative research and advocacy groups.*
 

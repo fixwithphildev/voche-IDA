@@ -1,4 +1,5 @@
-"""The staff area: the bodies, who may do what in them, the staff directory, the departments, the agreements, the tasks and the dashboard."""
+"""The staff area: the bodies, who may do what in them, the staff directory, the departments, the agreements, the tasks, the onboarding
+checklists and the dashboard."""
 from datetime import date, datetime
 from decimal import Decimal
 from typing import List, Literal, Optional
@@ -40,6 +41,9 @@ class StaffMe(BaseModel):
     sees_records: bool  # everyone's contract, agreements and tasks, and the dashboard
     agreements_waiting: int  # for me to sign, or to change
     tasks_waiting: int  # late, for me to confirm, or a check-in
+    sees_onboarding: bool  # there is a checklist I may see, or I may change the steps
+    onboarding_open: bool  # my own checklist isn't finished
+    onboarding_waiting: int  # steps for me to tick
     bodies: List[StaffBody]
 
 
@@ -497,6 +501,97 @@ class StaffTasks(BaseModel):
 
 
 # ----------------------------------------------------------------------
+# Onboarding
+# ----------------------------------------------------------------------
+# The last three VOCHE ticks by itself: they have a password, filled in their details, and their agreement is approved
+StepTickedBy = Literal["person", "lead", "hr", "signed_in", "details", "agreement"]
+OnboardingStatus = Literal["in_progress", "late", "finished"]  # late: a step is past its date
+
+
+class StaffStepValues(_Task):
+    """A step for everyone who starts, or only for one body, department or role."""
+    title: str = Field(min_length=1, max_length=200)
+    details: Optional[str] = Field(None, max_length=1000)
+    link: Optional[str] = Field(None, max_length=500)
+    days: int = Field(ge=0, le=365)  # due this many days after the start date
+    org_id: Optional[UUID] = None
+    department_id: Optional[UUID] = None
+    role: Optional[StaffRole] = None
+    ticked_by: StepTickedBy
+
+    @field_validator("link")
+    @classmethod
+    def _is_link(cls, value: Optional[str]) -> Optional[str]:
+        return _check_link(value or None, "The link")
+
+    @model_validator(mode="after")
+    def _department_needs_body(self):
+        if self.department_id and not self.org_id:
+            raise ValueError("Choose the body of this department too.")
+        return self
+
+
+class StaffStep(BaseModel):
+    id: UUID
+    title: str
+    details: Optional[str] = None
+    link: Optional[str] = None
+    days: int
+    org_id: Optional[UUID] = None
+    body_name: Optional[str] = None
+    department_id: Optional[UUID] = None
+    department_name: Optional[str] = None
+    role: Optional[StaffRole] = None
+    ticked_by: StepTickedBy
+
+
+class StaffTick(BaseModel):
+    done: bool
+
+
+class StaffChecklistStep(BaseModel):
+    """A step on someone's checklist."""
+    id: UUID
+    title: str
+    details: Optional[str] = None
+    link: Optional[str] = None
+    ticked_by: StepTickedBy
+    due_date: date
+    overdue: bool
+    done_at: Optional[datetime] = None
+    done_by_name: Optional[str] = None  # none: VOCHE itself
+    can_tick: bool
+    can_untick: bool
+    my_turn: bool
+
+
+class StaffChecklist(BaseModel):
+    staff_id: UUID
+    full_name: str
+    body_name: Optional[str] = None
+    department_name: Optional[str] = None
+    job_title: Optional[str] = None
+    lead_name: Optional[str] = None
+    is_mine: bool
+    is_lead: bool
+    status: OnboardingStatus
+    starts_on: date  # the steps count from here
+    finished_at: Optional[datetime] = None
+    steps: List[StaffChecklistStep]
+
+
+class StaffWithoutChecklist(BaseModel):
+    staff_id: UUID
+    full_name: str
+    body_name: Optional[str] = None
+
+
+class StaffChecklists(BaseModel):
+    people: List[StaffChecklist]
+    without: List[StaffWithoutChecklist]  # only for HR, who can start one
+
+
+# ----------------------------------------------------------------------
 # The dashboard
 # ----------------------------------------------------------------------
 class StaffDashboardPerson(BaseModel):
@@ -520,6 +615,10 @@ class StaffDashboardPerson(BaseModel):
     agreement_status: Optional[AgreementStatus] = None
     agreement_since: Optional[date] = None  # nothing has happened since then
     agreement_stuck: bool = False
+    onboarding_status: Optional[OnboardingStatus] = None  # none: they have no checklist
+    onboarding_done: int = 0
+    onboarding_steps: int = 0
+    onboarding_next: Optional[str] = None  # the first step that is still open
     contract_type: Optional[ContractType] = None
     start_date: Optional[date] = None
     end_date: Optional[date] = None

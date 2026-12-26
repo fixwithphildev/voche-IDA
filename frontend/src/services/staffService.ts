@@ -42,6 +42,12 @@ export interface StaffMe {
   agreements_waiting: number;
   /** Late, for me to confirm, or a check-in */
   tasks_waiting: number;
+  /** There is a checklist I may see, or I may change the steps */
+  sees_onboarding: boolean;
+  /** My own checklist isn't finished */
+  onboarding_open: boolean;
+  /** Steps for me to tick */
+  onboarding_waiting: number;
   bodies: StaffBody[];
 }
 
@@ -263,6 +269,63 @@ export interface StaffTasksAnswer {
   people: TaskPerson[];
 }
 
+/** Who ticks a step. The last three: VOCHE, once they have a password, filled in their details, or have an approved agreement. */
+export type StepTickedBy = 'person' | 'lead' | 'hr' | 'signed_in' | 'details' | 'agreement';
+/** late: a step is past its date */
+export type OnboardingStatus = 'in_progress' | 'late' | 'finished';
+
+/** What everyone who starts goes through, or only those of one body, department or role. */
+export interface OnboardingStep {
+  id: string;
+  title: string;
+  details?: string | null;
+  link?: string | null;
+  /** Due this many days after the start date */
+  days: number;
+  org_id?: string | null;
+  body_name?: string | null;
+  department_id?: string | null;
+  department_name?: string | null;
+  role?: StaffRole | null;
+  ticked_by: StepTickedBy;
+}
+
+export type StepValues = Omit<OnboardingStep, 'id' | 'body_name' | 'department_name'>;
+
+export interface ChecklistStep extends Pick<OnboardingStep, 'id' | 'title' | 'details' | 'link' | 'ticked_by'> {
+  due_date: string;
+  overdue: boolean;
+  done_at?: string | null;
+  /** None: VOCHE itself */
+  done_by_name?: string | null;
+  can_tick: boolean;
+  can_untick: boolean;
+  my_turn: boolean;
+}
+
+export interface Checklist {
+  staff_id: string;
+  full_name: string;
+  body_name?: string | null;
+  department_name?: string | null;
+  job_title?: string | null;
+  lead_name?: string | null;
+  is_mine: boolean;
+  is_lead: boolean;
+  status: OnboardingStatus;
+  /** The steps count from here */
+  starts_on: string;
+  finished_at?: string | null;
+  /** In the order in which they are due */
+  steps: ChecklistStep[];
+}
+
+export interface Checklists {
+  people: Checklist[];
+  /** Only for HR, who can start one */
+  without: Pick<Checklist, 'staff_id' | 'full_name' | 'body_name'>[];
+}
+
 /** Someone on the dashboard. Each task is counted once, and what people wrote for themselves isn't. */
 export interface DashboardPerson {
   staff_id: string;
@@ -286,6 +349,12 @@ export interface DashboardPerson {
   /** Nothing has happened since then */
   agreement_since?: string | null;
   agreement_stuck: boolean;
+  /** None: they have no checklist */
+  onboarding_status?: OnboardingStatus | null;
+  onboarding_done: number;
+  onboarding_steps: number;
+  /** The first step that is still open */
+  onboarding_next?: string | null;
   contract_type?: ContractType | null;
   start_date?: string | null;
   end_date?: string | null;
@@ -367,6 +436,16 @@ export const staffService = {
   commentOnTask: async (id: string, text: string): Promise<StaffTaskWithNotes> => (await apiClient.post(STAFF.TASK_COMMENTS(id), { text })).data,
   /** How every open task of mine is going. */
   checkIn: async (tasks: (TaskUpdate & { id: string })[]): Promise<StaffTasksAnswer> => (await apiClient.post(STAFF.CHECK_IN, { tasks })).data,
+  checklists: async (): Promise<Checklists> => (await apiClient.get(STAFF.ONBOARDING)).data,
+  /** HR, for those whose checklist didn't start by itself. */
+  startChecklist: async (staffId: string): Promise<Checklist> => (await apiClient.post(STAFF.CHECKLIST(staffId))).data,
+  removeChecklist: async (staffId: string): Promise<void> => { await apiClient.delete(STAFF.CHECKLIST(staffId)); },
+  tickStep: async (staffId: string, stepId: string, done: boolean): Promise<Checklist> =>
+    (await apiClient.put(STAFF.CHECKLIST_STEP(staffId, stepId), { done })).data,
+  steps: async (): Promise<OnboardingStep[]> => (await apiClient.get(STAFF.STEPS)).data,
+  addStep: async (values: StepValues): Promise<OnboardingStep> => (await apiClient.post(STAFF.STEPS, values)).data,
+  editStep: async (id: string, values: StepValues): Promise<OnboardingStep> => (await apiClient.put(STAFF.STEP(id), values)).data,
+  removeStep: async (id: string): Promise<void> => { await apiClient.delete(STAFF.STEP(id)); },
   dashboard: async (): Promise<Dashboard> => (await apiClient.get(STAFF.DASHBOARD)).data,
   /** Of one body, or of all. */
   saveDashboard: async (what: 'people' | 'tasks', orgId?: string): Promise<void> =>

@@ -10,10 +10,12 @@ export default function PickOne({ id, label, none, value, onChange, options, hin
   options: { id: string; name: string }[]; hint?: string;
 }) {
   const classes = useDialogClasses();
+  // When the options arrive after the value, the select reports an empty value by itself. Nobody chose that.
+  const change = (chosen: string) => { if (chosen) onChange(chosen === NONE ? '' : chosen); };
   return (
     <div className="space-y-2">
       <Label htmlFor={id}>{label}</Label>
-      <Select value={options.some(o => o.id === value) ? value : NONE} onValueChange={v => onChange(v === NONE ? '' : v)}>
+      <Select value={options.some(o => o.id === value) ? value : NONE} onValueChange={change}>
         <SelectTrigger id={id} className="w-full" aria-describedby={hint ? `${id}-hint` : undefined}><SelectValue /></SelectTrigger>
         <SelectContent className={classes.menu}>
           <SelectItem value={NONE} className={`cursor-pointer ${classes.option}`}>{none}</SelectItem>
