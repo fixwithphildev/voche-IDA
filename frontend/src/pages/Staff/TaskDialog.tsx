@@ -55,6 +55,7 @@ export default function TaskDialog({ task, people = [], startWith = '', onSaved,
             <DialogDescription className={classes.muted}>
               {isDeliverable ? 'The rest is part of the signed agreement, so it stays as it is.'
                 : mine ? 'You say yourself when it is done, and nobody has to confirm it. Your lead, HR and management can see it.'
+                : task?.kind === 'meeting' ? 'It is an action item of a meeting, so it changes in the notes too. They say themselves when it is done.'
                 : 'They say how it is going, and you confirm it when it is done.'}
             </DialogDescription>
           </DialogHeader>

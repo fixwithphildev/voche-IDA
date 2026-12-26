@@ -4,7 +4,7 @@ The dashboard of the staff area: how everyone is doing at a glance, for HR and m
 It adds nothing of its own. It counts what the directory, the agreements, the tasks and the checklists
 for joining and leaving already say, with their rules, so a task is late here when it is late there.
 
-  tasks       deliverables, and tasks given by the lead or HR. Not what people wrote for themselves
+  tasks       deliverables, tasks given by the lead or HR, and action items. Not what people wrote for themselves
   agreement   stuck: not approved, and nothing has happened for two weeks
   joining     starts in the next 30 days, or started in the last 30
   leaving     the last day is in the next 30 days
@@ -45,8 +45,8 @@ def _count(their_tasks: List[Dict[str, Any]]) -> Dict[str, int]:
     """Each task once: what is blocked and late is late."""
     counts = dict.fromkeys(COUNTS, 0)
     for task in their_tasks:
-        if task["status"] in ("done", "confirmed"):
-            counts["to_confirm" if task["status"] == "done" else "confirmed"] += 1
+        if task["finished"] or task["status"] == "done":
+            counts["confirmed" if task["finished"] else "to_confirm"] += 1
         else:
             counts["late" if task["overdue"] else "blocked" if task["status"] == "blocked" else "on_track"] += 1
     return counts
@@ -121,7 +121,7 @@ async def dashboard(conn, staff: Staff) -> Dict[str, Any]:
 _WORDS = {
     "not_started": "Not started", "in_progress": "In progress", "blocked": "Blocked", "done": "Done, not confirmed yet",
     "confirmed": "Confirmed", "draft": "Draft", "waiting_for_lead": "Waiting for lead", "changes_requested": "Changes requested",
-    "waiting_for_hr": "Waiting for HR", "approved": "Approved", "deliverable": "Agreement", "assigned": "Lead or HR",
+    "waiting_for_hr": "Waiting for HR", "approved": "Approved", "deliverable": "Agreement", "assigned": "Lead or HR", "meeting": "Meeting",
     "late": "Late", "finished": "Finished", "staff": "Staff", "contributor": "Contributor", "intern": "Intern", "volunteer": "Volunteer", "consultant": "Consultant",
 }
 _IN_WORDS = ("contract_type", "agreement_status", "onboarding_status", "leaving_status", "kind", "status")
@@ -159,7 +159,8 @@ async def export(conn, staff: Staff, what: str, org_id: Optional[str]) -> str:
     else:
         theirs = {person["staff_id"] for person in people}
         columns = _TASKS
-        rows = [task for task in (await tasks.overview(conn, staff))["tasks"] if task["kind"] != "own" and task["staff_id"] in theirs]
+        rows = [{**task, "status": "finished"} if task["finished"] and task["status"] == "done" else task
+                for task in (await tasks.overview(conn, staff))["tasks"] if task["kind"] != "own" and task["staff_id"] in theirs]
     body = await area.body(conn, staff, org_id) if org_id else None
     out = io.StringIO()
     writer = csv.writer(out)

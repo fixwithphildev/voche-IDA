@@ -13,7 +13,7 @@ export const ROLES: Record<StaffRole, { label: string; does: string; tone: Tone 
   admin: { label: 'Admin', does: 'Edits their body, posts its news, adds to its calendar and links, keeps its fundraising list, and sees its people with their email address and last visit.', tone: 'blue' },
   lead: { label: 'Lead', does: 'Leads a department or a project, and signs the agreements and confirms the tasks of the people who report to them. Posts news and adds to the calendar and the links for their body and department. Keeps the fundraising list of their body, and looks at the rest without changing it.', tone: 'blue' },
   editor: { label: 'Editor', does: "Edits their body's details, posts its news, adds to its calendar and links, and keeps its fundraising list.", tone: 'green' },
-  viewer: { label: 'Viewer', does: 'Looks at their body without changing it. Can add calls to its fundraising list.', tone: 'gray' },
+  viewer: { label: 'Viewer', does: 'Looks at their body without changing it. Can write meeting notes, and add calls to its fundraising list.', tone: 'gray' },
 };
 
 export const ALL_BODIES_ROLES: StaffRole[] = ['superadmin', 'hr', 'management'];
@@ -77,12 +77,13 @@ export const TASK_STATES: Record<TaskStatus, { label: string; tone: Tone }> = {
   confirmed: { label: 'Confirmed', tone: 'green' },
 };
 
-/** Nobody confirms a task that someone wrote for themselves. */
-export const waitsToBeConfirmed = (t: StaffTask) => t.status === 'done' && t.kind !== 'own';
-export const isFinished = (t: StaffTask) => t.status === 'confirmed' || (t.status === 'done' && t.kind === 'own');
+/** Nobody confirms an action item, or a task that someone wrote for themselves. */
+export const isConfirmed = (t: StaffTask) => t.kind === 'deliverable' || t.kind === 'assigned';
+export const waitsToBeConfirmed = (t: StaffTask) => t.status === 'done' && !t.finished;
+export const isFinished = (t: StaffTask) => t.finished;
 export const taskState = (t: StaffTask) => waitsToBeConfirmed(t) ? { label: 'Done, not confirmed yet', tone: 'amber' as Tone } : TASK_STATES[t.status];
 export const taskFrom = (t: StaffTask) =>
-  t.kind === 'deliverable' ? 'From the agreement' : t.kind === 'own' ? (t.is_mine ? 'Added by you' : 'Own task') : `Given by ${t.assigned_by_name ?? 'someone who left'}`;
+  t.kind === 'deliverable' ? 'From the agreement' : t.kind === 'meeting' ? `From ${t.meeting_title ? `the meeting “${t.meeting_title}”` : 'a meeting'}` : t.kind === 'own' ? (t.is_mine ? 'Added by you' : 'Own task') : `Given by ${t.assigned_by_name ?? 'someone who left'}`;
 
 export const ONBOARDING_STATES: Record<OnboardingStatus, { label: string; tone: Tone }> = {
   in_progress: { label: 'In progress', tone: 'blue' },

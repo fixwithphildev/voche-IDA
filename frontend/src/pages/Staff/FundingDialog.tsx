@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Loader2, X } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -14,6 +14,7 @@ import { staffService, type FundingCall, type FundingChoice, type FundingStage, 
 import { useDialogClasses } from '../Admin/adminUtils';
 import { ALL_STAGES, STAGES } from './fundingStages';
 import PickOne from './PickOne';
+import PickPeople from './PickPeople';
 import { STAFF_KEY } from './staffRoles';
 
 const DATES = { type: 'date', min: '2020-01-01', max: '2100-12-31' };
@@ -35,9 +36,6 @@ export default function FundingDialog({ call, bodies = [], people, startWith = '
     work_packages: call?.work_packages ?? '', link: call?.link ?? '', proposal_link: call?.proposal_link ?? '', notes: call?.notes ?? '',
   });
   const change = (changes: Partial<FundingValues>) => setValues(v => ({ ...v, ...changes }));
-  // Someone who works for another body by now can stay a focal point
-  const names = new Map([...(call?.people ?? []), ...people].map(p => [p.staff_id, p.full_name]));
-  const choices = people.filter(p => p.org_id === bodyId && !values.people.includes(p.staff_id));
 
   const save = useMutation({
     mutationFn: () => {
@@ -111,23 +109,12 @@ export default function FundingDialog({ call, bodies = [], people, startWith = '
             </p>
           </div>
 
-          <div className="space-y-2">
-            <PickOne
-              id="call-people" label="Focal points" none={!bodyId ? 'Choose the body first' : choices.length ? 'Add someone' : 'Nobody else works for this body'} value=""
-              onChange={id => { if (id) change({ people: [...values.people, id] }); }} options={choices.map(p => ({ id: p.staff_id, name: p.is_me ? `${p.full_name} (me)` : p.full_name }))}
-              hint="They look after the call, and see its deadlines in their calendar."
-            />
-            {values.people.length > 0 && (
-              <ul className="flex flex-wrap gap-2" aria-label="Focal points">
-                {values.people.map(id => (
-                  <li key={id} className="flex items-center gap-1 rounded-full border border-[hsl(var(--border))] pl-3 pr-1 py-0.5 text-sm">
-                    <span className="break-words min-w-0">{names.get(id)}</span>
-                    <Button type="button" variant="ghost" size="icon" className="size-7 rounded-full" aria-label={`Take ${names.get(id)} out`} onClick={() => change({ people: values.people.filter(p => p !== id) })}><X /></Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          <PickPeople
+            id="call-people" label="Focal points" chosen={values.people} onChange={people => change({ people })}
+            choices={people.filter(p => p.org_id === bodyId)} known={call?.people ?? people}
+            waiting={bodyId ? undefined : 'Choose the body first'} nobody="Nobody else works for this body"
+            hint="They look after the call, and see its deadlines in their calendar."
+          />
           {!call && (
             <PickOne
               id="call-stage" label="Stage" none={STAGES.available.label} value={stage === 'available' ? '' : stage} onChange={s => setStage((s || 'available') as FundingStage)}

@@ -929,7 +929,7 @@ CREATE INDEX IF NOT EXISTS idx_staff_agreements_staff_id ON staff_agreements (st
 CREATE TABLE IF NOT EXISTS staff_tasks (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     staff_id UUID NOT NULL REFERENCES staff_access(id) ON DELETE CASCADE,  -- whose task it is
-    kind VARCHAR(20) NOT NULL,                -- deliverable: from their agreement. assigned: by their lead or HR. own: by themselves
+    kind VARCHAR(20) NOT NULL,                -- deliverable: from their agreement. assigned: by their lead or HR. own: by themselves. meeting: an action item
     agreement_id UUID REFERENCES staff_agreements(id) ON DELETE CASCADE,
     number SMALLINT,                          -- of the deliverable in the agreement
     assigned_by UUID REFERENCES staff_access(id) ON DELETE SET NULL,
@@ -943,7 +943,7 @@ CREATE TABLE IF NOT EXISTS staff_tasks (
     confirmed_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    CONSTRAINT check_staff_task_kind CHECK (kind IN ('deliverable', 'assigned', 'own')),
+    CONSTRAINT check_staff_task_kind CHECK (kind IN ('deliverable', 'assigned', 'own', 'meeting')),
     CONSTRAINT check_staff_task_status CHECK (status IN ('not_started', 'in_progress', 'blocked', 'done', 'confirmed')),
     CONSTRAINT check_staff_task_deliverable CHECK ((kind = 'deliverable') = (agreement_id IS NOT NULL AND number IS NOT NULL)),
     CONSTRAINT check_staff_task_confirmed CHECK ((status = 'confirmed') = (confirmed_at IS NOT NULL))
@@ -1165,6 +1165,40 @@ CREATE TABLE IF NOT EXISTS staff_funding_people (
     PRIMARY KEY (call_id, staff_id)
 );
 
+-- The meeting notes of the staff: for one day of a meeting on the calendar, or for a meeting that wasn't on it
+CREATE TABLE IF NOT EXISTS staff_meetings (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    org_id UUID REFERENCES organizations(org_id) ON DELETE CASCADE,         -- who reads them. NULL: everyone
+    department_id UUID REFERENCES staff_departments(id) ON DELETE CASCADE,  -- only this department of the body
+    calendar_id UUID REFERENCES staff_calendar(id) ON DELETE SET NULL,
+    held_on DATE NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    link VARCHAR(500),                        -- such as the slides or the recording
+    agenda VARCHAR(5000),
+    minutes VARCHAR(20000),
+    decisions VARCHAR(5000),
+    guests VARCHAR(500),                      -- who was there and isn't in staff_meeting_people
+    version INTEGER NOT NULL DEFAULT 1,       -- goes up with each change, so that two people don't overwrite each other
+    author_id UUID REFERENCES staff_access(id) ON DELETE SET NULL,  -- NULL: an admin with their own account
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    edited_by UUID REFERENCES staff_access(id) ON DELETE SET NULL,
+    edited_at TIMESTAMPTZ,
+    CONSTRAINT check_staff_meeting_department CHECK (department_id IS NULL OR org_id IS NOT NULL),
+    CONSTRAINT uq_staff_meeting_day UNIQUE (calendar_id, held_on)
+);
+CREATE INDEX IF NOT EXISTS idx_staff_meetings_held_on ON staff_meetings (held_on);
+
+-- Who was there
+CREATE TABLE IF NOT EXISTS staff_meeting_people (
+    meeting_id UUID NOT NULL REFERENCES staff_meetings(id) ON DELETE CASCADE,
+    staff_id UUID NOT NULL REFERENCES staff_access(id) ON DELETE CASCADE,
+    PRIMARY KEY (meeting_id, staff_id)
+);
+
+-- An action item of a meeting is a task of the person who does it. It stays theirs when the notes are removed
+ALTER TABLE staff_tasks ADD COLUMN IF NOT EXISTS meeting_id UUID REFERENCES staff_meetings(id) ON DELETE SET NULL
+    CONSTRAINT check_staff_task_meeting CHECK (meeting_id IS NULL OR kind = 'meeting');
+CREATE INDEX IF NOT EXISTS idx_staff_tasks_meeting_id ON staff_tasks (meeting_id);
 
 -- -----------------------------------------------------------------------------
 -- working_group_members: User membership in working groups

@@ -1,12 +1,13 @@
 """
-For whom the news, the calendar and the links are, and who can post for them:
+For whom the news, the calendar, the links and the meeting notes are, and who can post for them:
 
   everyone      HR, management and the IT department
   a body        they, and the body's admins, editors and leads
   a department  they, the body's admins and editors, and the department's lead
 
 What is for a department is for the people who work there, and for those who can post in it.
-HR, management and the IT department see everything.
+HR, management and the IT department see everything. Meeting notes can be written by everyone, for the
+body and the department they work in (own_places).
 """
 from typing import Any, Dict, List, Optional
 
@@ -64,6 +65,29 @@ async def audiences(conn, staff: Staff) -> List[Dict[str, Any]]:
 
 async def can_post(conn, staff: Staff, org_id: Any, department_id: Any) -> bool:
     return any((a["org_id"], a["department_id"]) == (org_id, department_id) for a in await audiences(conn, staff))
+
+
+async def own_places(conn, staff: Staff) -> List[Dict[str, Any]]:
+    """For whom I can write meeting notes: also for the body and the department I work in, everyone first."""
+    found = await audiences(conn, staff)
+    if not staff.sees_all:
+        known = {(a["org_id"], a["department_id"]) for a in found}
+        for place in await conn.fetch(
+                """
+                SELECT o.org_id, COALESCE(o.short_name, o.org_name) AS body_name, d.id AS department_id, d.name AS department_name
+                FROM staff_access s
+                JOIN organizations o ON o.org_id = s.org_id AND o.is_lead_body
+                LEFT JOIN staff_profiles p ON p.staff_id = s.id
+                LEFT JOIN staff_departments d ON d.id = p.department_id AND d.org_id = o.org_id
+                WHERE s.email = $1 AND s.is_active
+                """, own_address(staff)):
+            body = {**place, "department_id": None, "department_name": None}
+            for choice in (body, dict(place)):
+                if (choice["org_id"], choice["department_id"]) not in known:
+                    known.add((choice["org_id"], choice["department_id"]))
+                    found.append(choice)
+        found.sort(key=lambda a: (a["body_name"].lower(), (a["department_name"] or "").lower()))
+    return found
 
 
 async def own_place(conn, staff: Staff, org_id: Any = None) -> Optional[Any]:

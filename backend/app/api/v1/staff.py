@@ -8,6 +8,7 @@ Onboarding checklists: services/staff_onboarding_service.py.
 Leaving, and the alumni: services/staff_leaving_service.py.
 News: services/staff_news_service.py. The calendar: services/staff_calendar_service.py.
 The handbook and the links: services/staff_link_service.py. The emails: services/staff_email_service.py.
+Meeting notes: services/staff_meeting_service.py.
 The fundraising list: services/staff_funding_service.py. The lists from before VOCHE: services/staff_import_service.py.
 The dashboard: services/staff_dashboard_service.py.
 """
@@ -27,6 +28,7 @@ from app.schemas.staff import (
     StaffCertificateValues, StaffCheckin, StaffCheckinSetting, StaffChecklist, StaffChecklists, StaffChoosePassword, StaffCode,
     StaffDashboard, StaffDepartment, StaffDepartmentCreate, StaffDepartmentUpdate, StaffEmailChoice, StaffEmails,
     StaffEntry, StaffEntryUpdate, StaffFunding, StaffFundingCall, StaffFundingCreate, StaffFundingStage, StaffFundingValues, StaffHandover, StaffImport, StaffImportList, StaffImportOutcome, StaffImportSave, StaffLastDay, StaffLeavingList, StaffLeavingPerson, StaffLink, StaffLinkCreate, StaffLinks, StaffLinkValues, StaffMe,
+    StaffMeeting, StaffMeetingCreate, StaffMeetingEdit, StaffMeetingItemCreate, StaffMeetingItemValues, StaffMeetingReader, StaffMeetings,
     StaffNews, StaffNewsCreate, StaffNewsEdit, StaffNewsPost, StaffNewsSeen, StaffPerson, StaffPersonCreate, StaffPersonUpdate, StaffPersonWithCode, StaffSession,
     StaffSignIn, StaffStep, StaffStepValues, StaffSurvey, StaffTaskComment, StaffTaskCreate, StaffTaskDecision, StaffTaskEdit, StaffTasks, StaffTaskUpdate, StaffTaskWithNotes, StaffTick,
 )
@@ -40,6 +42,7 @@ from app.services import staff_import_service as imports
 from app.services import staff_leaving_service as leaving
 from app.services import staff_link_service as links
 from app.services import staff_login_service as logins
+from app.services import staff_meeting_service as meetings
 from app.services import staff_news_service as news
 from app.services import staff_onboarding_service as onboarding
 from app.services import staff_service as service
@@ -440,6 +443,60 @@ async def remove_from_calendar(entry_id: UUID, day: Optional[date] = Query(None,
                                staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
     """Whoever can change it."""
     await calendars.remove(conn, staff, str(entry_id), day)
+
+
+@router.get("/meetings", response_model=StaffMeetings)
+async def list_meetings(search: Optional[str] = Query(None, max_length=100), staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """The meeting notes for everyone, my bodies and my department, newest first, and what still has to be done. HR, management and superadmins: all of them."""
+    return await meetings.overview(conn, staff, (search or "").strip() or None)
+
+
+@router.get("/meetings/people", response_model=List[StaffMeetingReader])
+async def who_can_be_there(org_id: Optional[UUID] = None, department_id: Optional[UUID] = None,
+                           staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Those who can read the notes of a meeting of this body or department, or of everyone."""
+    return await meetings.people(conn, staff, org_id, department_id)
+
+
+@router.post("/meetings", response_model=StaffMeeting, status_code=status.HTTP_201_CREATED)
+async def add_meeting(data: StaffMeetingCreate, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """For one of the places that come with the list. 409 if this meeting on the calendar has notes already."""
+    return await meetings.add(conn, staff, **data.model_dump())
+
+
+@router.get("/meetings/{meeting_id}", response_model=StaffMeeting)
+async def read_meeting(meeting_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    return await meetings.meeting(conn, staff, meeting_id)
+
+
+@router.put("/meetings/{meeting_id}", response_model=StaffMeeting)
+async def edit_meeting(meeting_id: UUID, data: StaffMeetingEdit, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Whoever wrote the notes, and those who can post news for the same people. 409 if someone else changed them in the meantime."""
+    return await meetings.edit(conn, staff, str(meeting_id), **data.model_dump())
+
+
+@router.delete("/meetings/{meeting_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_meeting(meeting_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Whoever can change them. The action items stay with the people who do them."""
+    await meetings.remove(conn, staff, str(meeting_id))
+
+
+@router.post("/meetings/{meeting_id}/items", response_model=StaffMeeting, status_code=status.HTTP_201_CREATED)
+async def add_action_item(meeting_id: UUID, data: StaffMeetingItemCreate, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Whoever can change the notes, for someone who can read them. It becomes a task of that person."""
+    return await meetings.add_item(conn, staff, str(meeting_id), **data.model_dump())
+
+
+@router.put("/meetings/{meeting_id}/items/{task_id}", response_model=StaffMeeting)
+async def edit_action_item(meeting_id: UUID, task_id: UUID, data: StaffMeetingItemValues, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Until it is done."""
+    return await meetings.edit_item(conn, staff, str(meeting_id), str(task_id), **data.model_dump())
+
+
+@router.delete("/meetings/{meeting_id}/items/{task_id}", response_model=StaffMeeting)
+async def remove_action_item(meeting_id: UUID, task_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Until it is done."""
+    return await meetings.remove_item(conn, staff, str(meeting_id), str(task_id))
 
 
 @router.get("/links", response_model=StaffLinks)

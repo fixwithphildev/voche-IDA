@@ -15,6 +15,7 @@ away: it has no place for a reason. HR can change it too.
 
 A meeting is kept on the clock where it was planned, so a weekly one stays at the same hour when
 summer time begins. Meetings and deadlines can repeat; those days are worked out here each time.
+Each day of a meeting can have its own notes (staff_meeting_service.py).
 What is due from the tasks of the reader and of the people they lead is on the calendar as well, and
 the deadlines of the calls for proposals they look after.
 """
@@ -27,7 +28,7 @@ from fastapi import HTTPException
 from app.services import staff_funding_service as funding
 from app.services import staff_service as area
 from app.services import staff_task_service as tasks
-from app.services.staff_audience_service import AUTHOR, FOR_ME, JOINS, audiences, can_post, own_place, reader
+from app.services.staff_audience_service import AUTHOR, FOR_ME, JOINS, audiences, can_post, own_place, own_places, reader
 from app.services.staff_directory_service import own_address
 from app.services.staff_service import Staff
 
@@ -111,6 +112,19 @@ async def _with_times(conn, entries: List[Dict[str, Any]]) -> List[Dict[str, Any
     return entries
 
 
+async def _with_notes(conn, staff: Staff, entries: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Which meetings have notes, and for which I can start them. Those who see the meeting see its notes too."""
+    meetings = [e for e in entries if e["kind"] == "meeting"]
+    if meetings:
+        places = {(place["org_id"], place["department_id"]) for place in await own_places(conn, staff)}
+        notes = {(row["calendar_id"], row["held_on"]): row["id"] for row in await conn.fetch(
+            "SELECT id, calendar_id, held_on FROM staff_meetings WHERE calendar_id = ANY($1::uuid[])", list({e["id"] for e in meetings}))}
+        for meeting in meetings:
+            meeting["notes_id"] = notes.get((meeting["id"], meeting["day"]))
+            meeting["can_write_notes"] = not meeting["notes_id"] and (meeting["org_id"], meeting["department_id"]) in places
+    return entries
+
+
 def _task_entry(task: Dict[str, Any]) -> Dict[str, Any]:
     day = task["due_date"]
     return {"id": task["id"], "kind": "task", "title": task["title"], "day": day, "last_day": day, "starts_on": day,
@@ -133,7 +147,7 @@ async def calendar(conn, staff: Staff, first: date, last: date) -> Dict[str, Any
         "ORDER BY n.starts_on, n.start_time NULLS FIRST, LOWER(n.title), n.id", *reader(staff), early, late)
     entries = [_entry(row, day, staff) for row in rows for day in _days(row, early, late)]
     return {
-        "entries": [*await _with_times(conn, entries), *(_task_entry(t) for t in await tasks.due(conn, staff, first, last)),
+        "entries": [*await _with_notes(conn, staff, await _with_times(conn, entries)), *(_task_entry(t) for t in await tasks.due(conn, staff, first, last)),
                     *(entry for call in await funding.mine_to_submit(conn, staff) for entry in _funding_entries(call, first, last))],
         "audiences": await audiences(conn, staff),
         "can_be_away": await own_place(conn, staff) is not None,
@@ -145,6 +159,19 @@ async def _row(conn, staff: Staff, entry_id: str) -> Any:
     if not row:
         raise _refuse(404, "This is not on the calendar any more, or it isn't for you.")
     return row
+
+
+async def meeting_on(conn, staff: Staff, entry_id: Any, day: date) -> Any:
+    """The meeting whose notes someone starts."""
+    row = await _row(conn, staff, str(entry_id))
+    if row["kind"] != "meeting" or day not in _days(row, day, day):
+        raise _refuse(404, "There is no such meeting on this day. Load the calendar again.")
+    return row
+
+
+async def is_on(conn, entry_id: Any, day: date) -> bool:
+    row = await conn.fetchrow("SELECT * FROM staff_calendar WHERE id = $1", entry_id)
+    return row is not None and day in _days(row, day, day)
 
 
 async def _saved(conn, staff: Staff, entry_id: str) -> Dict[str, Any]:
@@ -216,7 +243,7 @@ async def _mine_to_change(conn, staff: Staff, entry_id: str) -> Any:
 
 
 async def edit(conn, staff: Staff, entry_id: str, values: Dict[str, Any]) -> Dict[str, Any]:
-    """All of them, if it repeats. On other days, the ones that were removed count no longer."""
+    """All of them, if it repeats. On other days, the ones that were removed count no longer. Of a single meeting, the notes move with it."""
     before = await _mine_to_change(conn, staff, entry_id)
     columns = await _checked(conn, before["kind"], values)
     if any(columns[name] != before[name] for name in ("starts_on", "repeats")):
@@ -224,6 +251,10 @@ async def edit(conn, staff: Staff, entry_id: str, values: Dict[str, Any]) -> Dic
     await conn.execute(
         f"UPDATE staff_calendar SET {', '.join(f'{name} = ${i}' for i, name in enumerate(columns, start=2))}, edited_at = NOW() WHERE id = $1",
         entry_id, *columns.values())
+    if not before["repeats"] and not columns["repeats"]:
+        await conn.execute("UPDATE staff_meetings SET held_on = $3 WHERE calendar_id = $1 AND held_on = $2 "
+                           "AND NOT EXISTS (SELECT 1 FROM staff_meetings other WHERE other.calendar_id = $1 AND other.held_on = $3)",
+                           entry_id, before["starts_on"], columns["starts_on"])
     await _log(conn, staff, "staff.calendar_changed", before)
     return await _saved(conn, staff, entry_id)
 

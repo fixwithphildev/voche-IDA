@@ -32,7 +32,7 @@ from app.services import staff_service as area
 from app.services.certificate_pdf import certificate_pdf
 from app.services.staff_directory_service import WORKPLACE, own_address
 from app.services.staff_service import Staff
-from app.services.staff_task_service import _today
+from app.services.staff_task_service import ENDS_WHEN_DONE, _today
 
 NOTICE = timedelta(days=30)
 A_WEEK = timedelta(days=7)  # a step waits for someone from a week before it is due
@@ -152,7 +152,7 @@ async def overview(conn, staff: Staff) -> List[Dict[str, Any]]:
                                  "WHERE t.staff_id = ANY($1::uuid[])", ids):
         ticks[tick["staff_id"]][tick["step"]] = tick
     for task in await conn.fetch("SELECT id, staff_id, kind, title, due_date, status FROM staff_tasks WHERE staff_id = ANY($1::uuid[]) "
-                                 "AND NOT (kind = 'own' AND status IN ('done', 'confirmed')) ORDER BY due_date, created_at, number, id", ids):
+                                 "AND NOT (kind = ANY($2::text[]) AND status = 'done') ORDER BY due_date, created_at, number, id", ids, list(ENDS_WHEN_DONE)):
         work[task["staff_id"]].append(task)
 
     people = []

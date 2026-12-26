@@ -10,6 +10,7 @@ from pydantic import AwareDatetime, BaseModel, EmailStr, Field, field_validator,
 StaffRole = Literal["superadmin", "hr", "management", "admin", "lead", "editor", "viewer"]
 ALL_BODIES_ROLES = ("superadmin", "hr", "management")
 CheckinEvery = Literal["two_weeks", "month"]  # month: from the 1st
+TaskKind = Literal["deliverable", "assigned", "own", "meeting"]
 
 
 class StaffBody(BaseModel):
@@ -453,18 +454,22 @@ class StaffTask(BaseModel):
     department_name: Optional[str] = None
     lead_name: Optional[str] = None
     hr_name: Optional[str] = None
-    kind: Literal["deliverable", "assigned", "own"]
+    kind: TaskKind
     title: str
     details: Optional[str] = None  # for a deliverable: how you know it is done
     due_date: date
     status: TaskStatus
     shared: bool  # with the person's team
     assigned_by_name: Optional[str] = None
+    meeting_id: Optional[UUID] = None  # these three: an action item. None once the notes are removed
+    meeting_title: Optional[str] = None
+    meeting_on: Optional[date] = None
     done_at: Optional[datetime] = None
     confirmed_at: Optional[datetime] = None
     confirmed_by_name: Optional[str] = None
     comments: int
     overdue: bool
+    finished: bool  # confirmed, or done if nobody has to confirm it
     is_mine: bool
     is_lead: bool
     my_turn: bool  # it waits for me to confirm
@@ -656,7 +661,7 @@ class StaffLeavingStep(BaseModel):
 
 class StaffOpenTask(BaseModel):
     id: UUID
-    kind: Literal["deliverable", "assigned", "own"]
+    kind: TaskKind
     title: str
     due_date: date
     status: TaskStatus
@@ -722,7 +727,7 @@ class StaffAlumnus(BaseModel):
 # News
 # ----------------------------------------------------------------------
 class StaffAudience(BaseModel):
-    """Who a post, something on the calendar or a link is for: everyone, one body, or one department of it."""
+    """Who a post, something on the calendar, a link or meeting notes are for: everyone, one body, or one department of it."""
     org_id: Optional[UUID] = None
     department_id: Optional[UUID] = None
 
@@ -834,6 +839,9 @@ class StaffCalendarEntry(StaffAudienceChoice):
     time_zone: Optional[str] = None
     repeats: Optional[CalendarRepeats] = None
     repeats_until: Optional[date] = None
+    # A meeting: its notes of this day, or whether I can start them
+    notes_id: Optional[UUID] = None
+    can_write_notes: bool = False
 
 
 class StaffCalendar(BaseModel):
@@ -958,6 +966,106 @@ class StaffFunding(BaseModel):
     calls: List[StaffFundingCall]
     people: List[StaffFundingChoice]  # who can be a focal point
     can_import: List[UUID]  # the bodies whose old list I can bring in
+
+
+# ----------------------------------------------------------------------
+# Meeting notes
+# ----------------------------------------------------------------------
+class StaffMeetingValues(_News):
+    title: str = Field(min_length=1, max_length=200)
+    held_on: CalendarDay
+    people: List[UUID] = Field(default_factory=list, max_length=300)  # who was there
+    guests: Optional[str] = Field(None, max_length=500)  # and isn't in the staff area, or not for these notes
+    agenda: Optional[str] = Field(None, max_length=5000)
+    minutes: Optional[str] = Field(None, max_length=20000)
+    decisions: Optional[str] = Field(None, max_length=5000)
+
+    @field_validator("guests", "agenda", "minutes", "decisions")
+    @classmethod
+    def _nothing_is_none(cls, value: Optional[str]) -> Optional[str]:
+        return value or None
+
+
+class StaffMeetingCreate(StaffAudience, StaffMeetingValues):
+    calendar_id: Optional[UUID] = None  # then it says who the meeting is for
+
+
+class StaffMeetingEdit(StaffMeetingValues):
+    version: int  # of the notes that were changed: 409 if they are different by now
+
+
+class StaffMeetingItemValues(_Written):
+    title: str = Field(min_length=1, max_length=500)
+    due_date: date
+
+
+class StaffMeetingItemCreate(StaffMeetingItemValues):
+    staff_id: UUID
+
+
+class StaffMeetingItem(BaseModel):
+    """An action item. id is the task."""
+    id: UUID
+    staff_id: UUID
+    full_name: str
+    has_left: bool
+    title: str
+    due_date: date
+    status: TaskStatus
+    done_at: Optional[datetime] = None
+    overdue: bool
+    is_mine: bool
+    can_open: bool  # the task, with what was written about it
+    meeting_id: UUID
+    meeting_title: str
+    meeting_on: date
+
+
+class StaffMeetingRow(StaffAudienceChoice):
+    id: UUID
+    title: str
+    held_on: date
+    author_name: Optional[str] = None  # none: the IT department, or someone who is gone
+    has_minutes: bool  # more than an agenda
+    open_items: int
+
+
+class StaffMeetings(BaseModel):
+    meetings: List[StaffMeetingRow]
+    more: bool  # there are older ones
+    items: List[StaffMeetingItem]  # still open, of all meetings
+    places: List[StaffAudienceChoice]  # for whom I can write notes
+
+
+class StaffMeetingPerson(BaseModel):
+    staff_id: UUID
+    full_name: str
+
+
+class StaffMeetingReader(StaffMeetingPerson):
+    is_me: bool
+    works_there: bool  # not only reads the notes, like HR
+
+
+class StaffMeeting(StaffAudienceChoice):
+    id: UUID
+    calendar_id: Optional[UUID] = None
+    title: str
+    held_on: date
+    link: Optional[str] = None
+    agenda: Optional[str] = None
+    minutes: Optional[str] = None
+    decisions: Optional[str] = None
+    guests: Optional[str] = None
+    people: List[StaffMeetingPerson]
+    items: List[StaffMeetingItem]
+    earlier_items: List[StaffMeetingItem]  # still open from the days before of the same meeting
+    version: int
+    author_name: Optional[str] = None
+    created_at: datetime
+    edited_by_name: Optional[str] = None
+    edited_at: Optional[datetime] = None
+    can_edit: bool
 
 
 # ----------------------------------------------------------------------

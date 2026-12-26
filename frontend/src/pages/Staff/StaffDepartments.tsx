@@ -111,7 +111,7 @@ export default function StaffDepartments({ me, onShowPeople }: { me: StaffMe; on
       <DecisionDialog
         config={removing && {
           title: `Remove ${removing.name}?`,
-          description: 'Nobody works there now. You can add it again later.',
+          description: "Nobody works there now. Its news, calendar, links and meeting notes are removed with it, and can't be brought back.",
           confirmLabel: 'Remove',
           destructive: true,
           reason: 'none',

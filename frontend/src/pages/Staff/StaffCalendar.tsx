@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { AlertTriangle, CalendarPlus, ChevronLeft, ChevronRight, ExternalLink, HandCoins, ListChecks, Pencil, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, CalendarPlus, ChevronLeft, ChevronRight, ExternalLink, HandCoins, ListChecks, NotebookPen, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import {
@@ -26,7 +26,11 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const FIT = 3; // in one day of the month
 
 /** Meetings, deadlines, events, days off, who is away, the tasks that are due, and the deadlines of my calls for proposals. */
-export default function StaffCalendar({ me, onOpenTask, onOpenCall }: { me: StaffMe; onOpenTask: (id: string) => void; onOpenCall: (id: string) => void }) {
+export default function StaffCalendar({ me, onOpenTask, onOpenCall, onOpenNotes }: {
+  me: StaffMe; onOpenTask: (id: string) => void; onOpenCall: (id: string) => void;
+  /** The notes of a meeting, or a place to start them */
+  onOpenNotes: (entry: CalendarEntry) => void;
+}) {
   const queryClient = useQueryClient();
   const { handleError } = useErrorHandler();
   const [day, setDay] = useState(today);
@@ -130,7 +134,10 @@ export default function StaffCalendar({ me, onOpenTask, onOpenCall }: { me: Staf
               <ul className="space-y-3">
                 {on(day).map(e => (
                   <li key={`${e.id}${e.day}`}>
-                    <Entry entry={e} severalBodies={severalBodies} onEdit={() => setOpen(e)} onRemove={() => setRemoving(e)} onOpen={() => (e.kind === 'funding' ? onOpenCall : onOpenTask)(e.id)} />
+                    <Entry
+                      entry={e} severalBodies={severalBodies} onEdit={() => setOpen(e)} onRemove={() => setRemoving(e)} onOpen={() => (e.kind === 'funding' ? onOpenCall : onOpenTask)(e.id)}
+                      onNotes={() => onOpenNotes(e)}
+                    />
                   </li>
                 ))}
               </ul>
@@ -177,6 +184,8 @@ const when = (e: Shown) => [
   e.starts_at && e.ends_at && `${clock(e.starts_at)} – ${clock(e.ends_at)}`,
 ].filter(Boolean).join(' · ');
 
+const notesText = (e: Shown) => e.notes_id ? 'Meeting notes' : e.first > today() ? 'Write the agenda' : 'Write notes';
+
 function MonthDay({ day, entries, outside, chosen, onChoose }: { day: string; entries: Shown[]; outside: boolean; chosen: boolean; onChoose: () => void }) {
   const isToday = day === today();
   const fits = entries.length > FIT ? entries.slice(0, FIT - 1) : entries;
@@ -210,8 +219,8 @@ function MonthDay({ day, entries, outside, chosen, onChoose }: { day: string; en
   );
 }
 
-function Entry({ entry: e, severalBodies, onEdit, onRemove, onOpen }: {
-  entry: Shown; severalBodies: boolean; onEdit: () => void; onRemove: () => void; onOpen: () => void;
+function Entry({ entry: e, severalBodies, onEdit, onRemove, onOpen, onNotes }: {
+  entry: Shown; severalBodies: boolean; onEdit: () => void; onRemove: () => void; onOpen: () => void; onNotes: () => void;
 }) {
   const { icon: Icon, tone } = KINDS[e.kind];
   const [away, task, call, title] = [e.kind === 'away', e.kind === 'task', e.kind === 'funding', titleOf(e)];
@@ -242,6 +251,9 @@ function Entry({ entry: e, severalBodies, onEdit, onRemove, onOpen }: {
         <div className="flex flex-wrap gap-2 empty:hidden">
           {task && <Button variant="outline" size="sm" onClick={onOpen} aria-label={`Open the task: ${title}`}><ListChecks /> Open the task</Button>}
           {call && <Button variant="outline" size="sm" onClick={onOpen} aria-label={`Open the call: ${title}`}><HandCoins /> Open the call</Button>}
+          {(e.notes_id || e.can_write_notes) && (
+            <Button variant="outline" size="sm" onClick={onNotes} aria-label={`${notesText(e)}: ${title}`}><NotebookPen /> {notesText(e)}</Button>
+          )}
           {e.can_edit && <Button variant="outline" size="sm" onClick={onEdit} aria-label={`Change: ${title}`}><Pencil /> Change</Button>}
           {e.can_edit && <Button variant="outline" size="sm" onClick={onRemove} aria-label={`Remove: ${title}`} title="Remove"><Trash2 /></Button>}
           {!task && !away && (

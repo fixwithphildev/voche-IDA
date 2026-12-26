@@ -516,8 +516,9 @@
 | :------------------- | :---------------- | :---------------- | :---------------------------------------- |
 | 🔑 `id`              | `UUID`            | `PRIMARY KEY`     | Task identifier                           |
 | 👤 `staff_id`        | `UUID`            | `FOREIGN KEY, NOT NULL`| References `staff_access(id)`; whose task it is |
-| 🏷️ `kind`            | `VARCHAR(20)`     | `NOT NULL`        | `deliverable`, `assigned` (by the lead or HR), `own` |
+| 🏷️ `kind`            | `VARCHAR(20)`     | `NOT NULL`        | `deliverable`, `assigned` (by the lead or HR), `own`, `meeting` (an action item; like `own`, nobody confirms it) |
 | 📄 `agreement_id`, `number` | `UUID`, `SMALLINT` | `FOREIGN KEY, NULL` | Only for a deliverable: which one of which agreement |
+| 🗒️ `meeting_id`      | `UUID`            | `FOREIGN KEY, NULL`| Only for an action item: references `staff_meetings(id)`. Empty once the notes are removed |
 | 👤 `assigned_by`     | `UUID`            | `FOREIGN KEY, NULL`| References `staff_access(id)`            |
 | 📝 `title`           | `VARCHAR(500)`    | `NOT NULL`        | What has to be done                       |
 | 📝 `details`         | `VARCHAR(2000)`   | `NULL`            | For a deliverable: how you know it is done |
@@ -703,6 +704,32 @@
 | Field                | Type              | Constraints       | Notes                                     |
 | :------------------- | :---------------- | :---------------- | :---------------------------------------- |
 | 🔑 `call_id`, `staff_id` | `UUID`         | `PRIMARY KEY, FOREIGN KEY` | References `staff_funding_calls(id)` and `staff_access(id)` |
+
+---
+
+### `staff_meetings`
+*The meeting notes of the staff. Who reads and writes them: `staff_meeting_service.py`. Their action items are in `staff_tasks`.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `id`               | `UUID`            | `PRIMARY KEY`     | Unique identifier                         |
+| 🏢 `org_id`           | `UUID`            | `FOREIGN KEY, NULL` | References `organizations(org_id)`: who reads them. Empty: everyone |
+| 👥 `department_id`    | `UUID`            | `FOREIGN KEY, NULL` | References `staff_departments(id)`: only this department of the body |
+| 📅 `calendar_id`, `held_on` | `UUID`, `DATE` | `UNIQUE, FOREIGN KEY, NULL`, `NOT NULL` | Which day of which meeting in `staff_calendar`. Empty: it isn't on the calendar |
+| 📝 `title`, `link`, `agenda`, `minutes`, `decisions` | `VARCHAR` | Only `title` is `NOT NULL` | `minutes` up to 20,000 characters |
+| 👤 `guests`           | `VARCHAR(500)`    | `NULL`            | Who else was there, in words              |
+| 🔢 `version`          | `INTEGER`         | `DEFAULT 1`       | Goes up with each change, so that two people don't overwrite each other |
+| 👤 `author_id`, `edited_by` | `UUID`      | `FOREIGN KEY, NULL` | Reference `staff_access(id)`. Empty: the IT department, or someone who is gone |
+| 📅 `created_at`, `edited_at` | `TIMESTAMP`       | `DEFAULT NOW()`, `NULL` | When they were written, and last changed |
+
+---
+
+### `staff_meeting_people`
+*Who was there.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `meeting_id`, `staff_id` | `UUID`      | `PRIMARY KEY, FOREIGN KEY` | References `staff_meetings(id)` and `staff_access(id)` |
 
 ---
 

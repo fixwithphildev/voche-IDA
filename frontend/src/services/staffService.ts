@@ -230,8 +230,8 @@ export interface StaffTask {
   department_name?: string | null;
   lead_name?: string | null;
   hr_name?: string | null;
-  /** deliverable: from their agreement. assigned: by their lead or HR. own: by themselves */
-  kind: 'deliverable' | 'assigned' | 'own';
+  /** deliverable: from their agreement. assigned: by their lead or HR. own: by themselves. meeting: an action item */
+  kind: 'deliverable' | 'assigned' | 'own' | 'meeting';
   title: string;
   /** For a deliverable: how you know it is done */
   details?: string | null;
@@ -240,11 +240,17 @@ export interface StaffTask {
   /** With the person's team */
   shared: boolean;
   assigned_by_name?: string | null;
+  /** An action item: the notes it is from. None once they are removed */
+  meeting_id?: string | null;
+  meeting_title?: string | null;
+  meeting_on?: string | null;
   done_at?: string | null;
   confirmed_at?: string | null;
   confirmed_by_name?: string | null;
   comments: number;
   overdue: boolean;
+  /** Confirmed, or done if nobody has to confirm it */
+  finished: boolean;
   is_mine: boolean;
   is_lead: boolean;
   /** It waits for me to confirm */
@@ -481,6 +487,9 @@ export interface CalendarEntry extends NewsAudience {
   time_zone?: string | null;
   repeats?: CalendarRepeats | null;
   repeats_until?: string | null;
+  /** A meeting: its notes of this day, or whether I can start them */
+  notes_id?: string | null;
+  can_write_notes: boolean;
 }
 export interface Calendar {
   entries: CalendarEntry[];
@@ -546,6 +555,69 @@ export interface FundingList {
   people: FundingChoice[];
   /** The bodies whose old list I can bring in */
   can_import: string[];
+}
+
+/** What someone has to do after a meeting. The id is the one of the task */
+export interface ActionItem {
+  id: string;
+  staff_id: string;
+  full_name: string;
+  has_left: boolean;
+  title: string;
+  due_date: string;
+  status: TaskStatus;
+  done_at?: string | null;
+  overdue: boolean;
+  is_mine: boolean;
+  /** The task, with what was written about it */
+  can_open: boolean;
+  meeting_id: string;
+  meeting_title: string;
+  meeting_on: string;
+}
+export interface MeetingPerson { staff_id: string; full_name: string }
+/** Someone who can be there and get action items */
+export interface MeetingReader extends MeetingPerson {
+  is_me: boolean;
+  /** Not only reads the notes, like HR */
+  works_there: boolean;
+}
+
+type MeetingText = 'link' | 'agenda' | 'minutes' | 'decisions' | 'guests';
+export type MeetingValues = { title: string; held_on: string; people: string[] } & Record<MeetingText, string>;
+/** The notes of one meeting */
+export interface Meeting extends NewsAudience, Partial<Record<MeetingText, string | null>> {
+  id: string;
+  /** None: it is not on the calendar */
+  calendar_id?: string | null;
+  title: string;
+  held_on: string;
+  people: MeetingPerson[];
+  items: ActionItem[];
+  /** Still open from the days before of the same meeting */
+  earlier_items: ActionItem[];
+  /** Send it back with a change, so that nobody overwrites someone else */
+  version: number;
+  author_name?: string | null;
+  created_at: string;
+  edited_by_name?: string | null;
+  edited_at?: string | null;
+  can_edit: boolean;
+}
+export interface MeetingRow extends NewsAudience, Pick<Meeting, 'id' | 'title' | 'held_on' | 'author_name'> {
+  /** More than an agenda */
+  has_minutes: boolean;
+  open_items: number;
+}
+export interface Meetings {
+  /** The newest first */
+  meetings: MeetingRow[];
+  /** There are older ones */
+  more: boolean;
+  /** Still open, of all meetings */
+  items: ActionItem[];
+  /** For whom I can write notes */
+  places: NewsAudience[];
 }
 
 export interface Alumnus extends AlumniChoice, Pick<LeavingPerson, 'staff_id' | 'full_name' | 'job_title' | 'body_name' | 'department_name'> {
@@ -685,6 +757,17 @@ export const staffService = {
   updateDepartment: async (id: string, values: DepartmentValues): Promise<StaffDepartment> =>
     (await apiClient.patch(STAFF.DEPARTMENT(id), values)).data,
   removeDepartment: async (id: string): Promise<void> => { await apiClient.delete(STAFF.DEPARTMENT(id)); },
+  meetings: async (search: string): Promise<Meetings> => (await apiClient.get(STAFF.MEETINGS, { params: search ? { search } : {} })).data,
+  meeting: async (id: string): Promise<Meeting> => (await apiClient.get(STAFF.MEETING(id))).data,
+  meetingPeople: async (place: NewsAudience): Promise<MeetingReader[]> =>
+    (await apiClient.get(STAFF.MEETING_PEOPLE, { params: { org_id: place.org_id ?? undefined, department_id: place.department_id ?? undefined } })).data,
+  addMeeting: async (values: MeetingValues & Pick<NewsAudience, 'org_id' | 'department_id'> & { calendar_id: string | null }): Promise<Meeting> =>
+    (await apiClient.post(STAFF.MEETINGS, values)).data,
+  editMeeting: async (id: string, values: MeetingValues & { version: number }): Promise<Meeting> => (await apiClient.put(STAFF.MEETING(id), values)).data,
+  removeMeeting: async (id: string): Promise<void> => { await apiClient.delete(STAFF.MEETING(id)); },
+  addActionItem: async (id: string, item: Pick<ActionItem, 'staff_id' | 'title' | 'due_date'>): Promise<Meeting> => (await apiClient.post(STAFF.MEETING_ITEMS(id), item)).data,
+  editActionItem: async (id: string, taskId: string, item: Pick<ActionItem, 'title' | 'due_date'>): Promise<Meeting> => (await apiClient.put(STAFF.MEETING_ITEM(id, taskId), item)).data,
+  removeActionItem: async (id: string, taskId: string): Promise<Meeting> => (await apiClient.delete(STAFF.MEETING_ITEM(id, taskId))).data,
   fundraising: async (): Promise<FundingList> => (await apiClient.get(STAFF.FUNDING)).data,
   addFundingCall: async (values: FundingValues & Pick<FundingCall, 'org_id' | 'stage'>): Promise<FundingCall> => (await apiClient.post(STAFF.FUNDING, values)).data,
   editFundingCall: async (id: string, values: FundingValues): Promise<FundingCall> => (await apiClient.put(STAFF.FUNDING_CALL(id), values)).data,
