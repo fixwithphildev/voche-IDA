@@ -111,6 +111,12 @@ async def unread(conn, staff: Staff) -> int:
     return await conn.fetchval(f"SELECT COUNT(*) {_POSTS} AND {_IS_NEW}", *_reader(staff))
 
 
+async def new_posts(conn, staff: Staff) -> List[Dict[str, Any]]:
+    """What they haven't seen yet: for the morning email."""
+    await catch_up(conn)
+    return await _posts(conn, staff, f"AND {_IS_NEW}")
+
+
 async def news(conn, staff: Staff) -> Dict[str, Any]:
     await catch_up(conn)
     as_of = await conn.fetchval("SELECT NOW()")

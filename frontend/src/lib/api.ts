@@ -219,6 +219,8 @@ export const STAFF = {
   LINK: (id: string) => `${API_BASE}/staff/links/${id}`,
   CALENDAR: `${API_BASE}/staff/calendar`,
   CALENDAR_ENTRY: (id: string) => `${API_BASE}/staff/calendar/${id}`,
+  EMAILS: `${API_BASE}/staff/emails`,
+  TEST_EMAIL: `${API_BASE}/staff/emails/test`,
   DASHBOARD: `${API_BASE}/staff/dashboard`,
   DASHBOARD_EXPORT: `${API_BASE}/staff/dashboard/export`,
 };

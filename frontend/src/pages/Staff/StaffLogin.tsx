@@ -1,6 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Eye, EyeOff, KeyRound, Loader2, Lock } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
@@ -22,6 +22,8 @@ const TEXT: Record<Step, { title: string; intro: string; button: string }> = {
 export default function StaffLogin() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [params] = useSearchParams();
+  const next = params.get('emails') === '1' ? '/staff?emails=1' : '/staff';  // from the link in an email
   const [step, setStep] = useState<Step>('password');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -36,7 +38,7 @@ export default function StaffLogin() {
     onSuccess: () => {
       if (step === 'code') return go('choose');
       queryClient.removeQueries({ queryKey: STAFF_KEY });
-      navigate('/staff', { replace: true });
+      navigate(next, { replace: true });
     },
     onError: (err: { code?: string; message?: unknown }) => {
       // They typed their one-time code as the password, and it is right
@@ -50,7 +52,7 @@ export default function StaffLogin() {
 
   // Only when the page opens: a login made here goes to /staff by itself
   const [alreadyIn] = useState(() => !!staffSession.get());
-  if (alreadyIn) return <Navigate to="/staff" replace />;
+  if (alreadyIn) return <Navigate to={next} replace />;
 
   function go(to: Step) {
     setStep(to);

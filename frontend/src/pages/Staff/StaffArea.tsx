@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { BookOpen, Building2, CalendarDays, ClipboardCheck, Contact, DoorOpen, FileSignature, KeyRound, LayoutDashboard, ListChecks, Loader2, Lock, LogOut, Network, Newspaper } from 'lucide-react';
+import { BookOpen, Building2, CalendarDays, ClipboardCheck, Contact, DoorOpen, FileSignature, KeyRound, LayoutDashboard, ListChecks, Loader2, Lock, LogOut, Mail, Network, Newspaper } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -9,6 +9,7 @@ import { useAuthContext } from '../../contexts/AuthContext';
 import { staffSession } from '../../lib/staffSession';
 import { isAdmin } from '../../utils/userTypes';
 import { staffService, type StaffMe } from '../../services/staffService';
+import EmailsDialog from './EmailsDialog';
 import StaffAgreements from './StaffAgreements';
 import StaffBodies from './StaffBodies';
 import StaffCalendar from './StaffCalendar';
@@ -62,10 +63,11 @@ export default function StaffArea() {
   const { user, isLoading } = useAuthContext();
   const [params, setParams] = useSearchParams();
   const signOut = useStaffSignOut();
+  const emailsOpen = params.get('emails') === '1';  // the link in every email
   const mayAsk = !!staffSession.get() || isAdmin(user);
   const me = useQuery({ queryKey: [...STAFF_KEY, 'me'], queryFn: staffService.me, enabled: mayAsk, retry: false });
 
-  if ((!mayAsk && !isLoading) || (me.error as { status?: number } | null)?.status === 401) return <Navigate to="/staff/login" replace />;
+  if ((!mayAsk && !isLoading) || (me.error as { status?: number } | null)?.status === 401) return <Navigate to={`/staff/login${emailsOpen ? '?emails=1' : ''}`} replace />;
   if (!mayAsk || me.isLoading) {
     return (
       <div className="min-h-[50vh] flex items-center justify-center" aria-busy="true">
@@ -83,6 +85,12 @@ export default function StaffArea() {
     news: staff.news_unread, agreements: staff.agreements_waiting, tasks: staff.tasks_waiting, onboarding: staff.onboarding_waiting, leaving: staff.leaving_waiting,
   };
   const tab = tabs.find(t => t.id === params.get('tab'))?.id ?? tabs[0].id;
+  const showEmails = (open: boolean) => setParams(now => {
+    const next = new URLSearchParams(now);
+    if (open) next.set('emails', '1'); else next.delete('emails');
+    return next;
+  }, { replace: true });
+  const onDark = 'bg-transparent text-white border-white/40 hover:bg-white/10 hover:text-white';
 
   return (
     <div className="container mx-auto p-4 md:p-8 max-w-6xl animate-in fade-in duration-500">
@@ -92,12 +100,13 @@ export default function StaffArea() {
           ? 'The bodies that run VOCHE together, and the people who work for them.'
           : 'Your body on VOCHE, and the people you work with.'}
         badgeText={myRoleText(staff)}
-        action={staff.staff_login && (
+        action={(staff.staff_login || staff.superadmin) && (
           <div className="space-y-2 md:text-right">
-            <p className="text-sm text-white/90 break-all">{staff.full_name}<br />{staff.email}</p>
-            <Button variant="outline" size="sm" onClick={signOut} className="bg-transparent text-white border-white/40 hover:bg-white/10 hover:text-white">
-              <LogOut /> Sign out
-            </Button>
+            {staff.staff_login && <p className="text-sm text-white/90 break-all">{staff.full_name}<br />{staff.email}</p>}
+            <div className="flex flex-wrap gap-2 md:justify-end">
+              <Button variant="outline" size="sm" onClick={() => showEmails(true)} className={onDark}><Mail /> My emails</Button>
+              {staff.staff_login && <Button variant="outline" size="sm" onClick={signOut} className={onDark}><LogOut /> Sign out</Button>}
+            </div>
           </div>
         )}
       />
@@ -147,6 +156,7 @@ export default function StaffArea() {
         {tab === 'leaving' && <StaffLeaving me={staff} />}
         {tab === 'people' && <StaffPeople me={staff} />}
       </div>
+      {emailsOpen && <EmailsDialog me={staff} onClose={() => showEmails(false)} />}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 """The staff area: the bodies, who may do what in them, the staff directory, the departments, the agreements, the tasks, the checklists
-for joining and leaving, the news, the calendar, and the dashboard."""
+for joining and leaving, the news, the calendar, the emails, and the dashboard."""
 from datetime import date, datetime, time
 from decimal import Decimal
 from typing import Annotated, List, Literal, Optional
@@ -872,6 +872,24 @@ class StaffLinks(BaseModel):
     links: List[StaffLink]
     audiences: List[StaffAudienceChoice]  # for whom I can add a link
     can_add_policies: bool
+
+
+# ----------------------------------------------------------------------
+# The emails
+# ----------------------------------------------------------------------
+EmailTopic = Literal["tasks", "lists", "calendar", "news"]  # lists: agreements, onboarding and leaving
+
+
+class StaffEmailChoice(BaseModel):
+    how_often: Literal["daily", "weekly", "never"]
+    topics: List[EmailTopic] = Field(max_length=10)
+
+
+class StaffEmails(BaseModel):
+    how_often: Optional[Literal["daily", "weekly", "never"]] = None  # none: no staff login, so no morning email
+    topics: List[EmailTopic]
+    sending: bool  # VOCHE can write to this person
+    why_not: Optional[str] = None  # only for the IT department
 
 
 # ----------------------------------------------------------------------

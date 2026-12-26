@@ -1,4 +1,6 @@
 {
+  "crons": [{ "path": "/api/morning", "schedule": "0 6 * * 1-5" }],
+  "functions": { "api/morning.js": { "maxDuration": 60 } },
   "headers": [
     {
       "source": "/(.*)",

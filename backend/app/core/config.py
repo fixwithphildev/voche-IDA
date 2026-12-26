@@ -12,12 +12,15 @@ class Settings(BaseSettings):
     # Google sign-in: the OAuth Client ID (public, the same one the frontend uses)
     google_client_id: str = ""
 
-    # Email Configuration
+    # Emails: with a Brevo key over https (the free server plan closes the mail ports), or with a mail server
+    brevo_api_key: str = ""
     smtp_host: str = "smtp.gmail.com"
     smtp_port: int = 587
     smtp_user: str = ""
     smtp_password: str = ""
     email_from: str = ""
+    # Addresses with commas between them: nobody else gets an email. The test site sends none without it
+    email_only_to: str = ""
     frontend_url: str = "http://localhost:5173"
     frontend_var: str = "http://localhost:5173"
     cors_origins: list[str] = ["http://localhost:5173", "http://localhost:3000", "http://localhost:8000"]

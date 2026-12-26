@@ -17,6 +17,7 @@ request: switching it off works at once, and it ends by itself after someone's l
 
 Departments and what people do: staff_directory_service.py. Leaving: staff_leaving_service.py.
 Who posts news and adds to the calendar and the links for whom: staff_audience_service.py.
+The emails: staff_email_service.py.
 """
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
@@ -118,6 +119,11 @@ async def staff_for_token(conn, token: Optional[str]) -> Staff:
     login = await conn.fetchrow("SELECT id, email, session_version FROM staff_logins WHERE id = $1", payload["sub"])
     if not login or login["session_version"] != payload.get("v"):
         raise _sign_in_first("Your session has ended. Sign in again.")
+    return await staff_for_login(conn, login)
+
+
+async def staff_for_login(conn, login) -> Staff:
+    """What the person with this staff login may do. login has its id and email."""
     rows = await conn.fetch("SELECT role, org_id, full_name FROM staff_access WHERE email = $1 AND is_active", login["email"])
     if not rows:
         raise logins.access_off()

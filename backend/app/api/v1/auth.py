@@ -19,7 +19,7 @@ from app.models.profile_model import ProfileModel
 from app.core.security import hash_password, verify_password, create_jwt, decode_jwt
 from app.core.token_blacklist import revoke_token
 from app.api.dependencies.connections import get_connection, get_transaction
-from app.services.email import EmailService
+from app.services.email import EmailError, EmailService
 from app.services.google_auth import verify_google_credential, sign_in_with_google
 from app.api.middleware.auth_middleware import auth_middleware, account_suspended_error, security_optional
 
@@ -225,13 +225,10 @@ async def request_password_reset(
     # Generate token
     token = await pwd_model.create_token(str(user['id']))
     
-    # Send password reset email
-    logging.info(f"📤 Preparing to send password reset email to {data.email}")
     try:
         await EmailService.send_password_reset(data.email, token)
-        logging.info(f"✅ Reset email sent. TOKEN for {data.email}: {token}")
-    except Exception as e:
-        logging.error(f"❌ Failed to send reset email to {data.email}: {str(e)}")
+    except EmailError:
+        pass  # the email service has logged why, and the answer must not tell
     
     return generic_msg
 

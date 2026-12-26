@@ -678,6 +678,19 @@
 
 ---
 
+### `staff_emails`
+*The morning email to the staff: what someone chose, and what they have been told. Without a row: every working day, about everything. What is in it and when it goes out: `staff_email_service.py`.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `login_id`         | `UUID`            | `PRIMARY KEY, FOREIGN KEY` | References `staff_logins(id)`    |
+| 🔁 `how_often`        | `VARCHAR(10)`     | `DEFAULT 'daily'` | `daily` (working days), `weekly` (Mondays), `never` |
+| 🚫 `left_out`         | `TEXT[]`          | `DEFAULT '{}'`    | What they don't want to hear about: `tasks`, `lists` (agreements, onboarding, leaving), `calendar`, `news` |
+| 📨 `told`             | `JSONB`           | `DEFAULT '{}'`    | What still waits and was in an email, with the day of that email. No texts, only what it was about |
+| 📅 `checked_on`       | `DATE`            | `NULL`            | The last morning VOCHE looked if there was something to say |
+
+---
+
 ### `working_groups`
 *Collaborative research and advocacy groups.*
 

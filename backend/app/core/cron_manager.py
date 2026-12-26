@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import time
 from typing import Callable, Coroutine, List
 from app.db.postgres import PostgresDB
 from app.models.user_model import UserModel
@@ -180,3 +181,45 @@ async def message_digests():
 
 
 cron_manager.add_job("message_digests", message_digests, interval_seconds=3600)
+
+STAFF_EMAILS_LOCK_ID = 74210303  # one process at a time
+
+
+async def staff_emails():
+    """The morning emails to the staff, for those who haven't had theirs today."""
+    from app.services.email import EmailService
+    from app.services.staff_email_service import send_morning_emails
+
+    pool = PostgresDB.get_pool()
+    if not pool or not EmailService.configured():
+        return
+    async with pool.acquire() as conn:
+        if not await conn.fetchval("SELECT pg_try_advisory_lock($1)", STAFF_EMAILS_LOCK_ID):
+            return
+        try:
+            sent = await send_morning_emails(conn)
+        finally:
+            await conn.execute("SELECT pg_advisory_unlock($1)", STAFF_EMAILS_LOCK_ID)
+        if sent:
+            logger.info(f"Cron [staff_emails]: sent {sent} morning email(s)")
+
+
+cron_manager.add_job("staff_emails", staff_emails, interval_seconds=3600)
+
+
+MORNING_ROUND_GAP = 600  # seconds: everyone can ask for a round, so it doesn't use the database each time
+_last_round = None
+
+
+async def morning_round():
+    """The website asks for this once every working day, because the free server sleeps when nobody visits and its jobs
+    with it. What the hourly job has done already isn't done again, so asking more often changes nothing."""
+    global _last_round
+    if _last_round and time.monotonic() - _last_round < MORNING_ROUND_GAP:
+        return
+    _last_round = time.monotonic()
+    try:
+        await staff_emails()
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"The morning round failed: {e}", exc_info=True)
+

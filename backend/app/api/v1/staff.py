@@ -7,7 +7,7 @@ Tasks and check-ins: services/staff_task_service.py.
 Onboarding checklists: services/staff_onboarding_service.py.
 Leaving, and the alumni: services/staff_leaving_service.py.
 News: services/staff_news_service.py. The calendar: services/staff_calendar_service.py.
-The handbook and the links: services/staff_link_service.py.
+The handbook and the links: services/staff_link_service.py. The emails: services/staff_email_service.py.
 The dashboard: services/staff_dashboard_service.py.
 """
 from datetime import date, datetime, timezone
@@ -24,7 +24,7 @@ from app.schemas.staff import (
     StaffAgreement, StaffAgreementDecision, StaffAgreementRow, StaffAgreementSign, StaffAgreementStart, StaffAgreementText,
     StaffAlumniChoice, StaffAlumnus, StaffBody, StaffBodyUpdate, StaffCalendar, StaffCalendarCreate, StaffCalendarEntry, StaffCalendarValues,
     StaffCertificateValues, StaffCheckin, StaffCheckinSetting, StaffChecklist, StaffChecklists, StaffChoosePassword, StaffCode,
-    StaffDashboard, StaffDepartment, StaffDepartmentCreate, StaffDepartmentUpdate,
+    StaffDashboard, StaffDepartment, StaffDepartmentCreate, StaffDepartmentUpdate, StaffEmailChoice, StaffEmails,
     StaffEntry, StaffEntryUpdate, StaffHandover, StaffLastDay, StaffLeavingList, StaffLeavingPerson, StaffLink, StaffLinkCreate, StaffLinks, StaffLinkValues, StaffMe,
     StaffNews, StaffNewsCreate, StaffNewsEdit, StaffNewsPost, StaffNewsSeen, StaffPerson, StaffPersonCreate, StaffPersonUpdate, StaffPersonWithCode, StaffSession,
     StaffSignIn, StaffStep, StaffStepValues, StaffSurvey, StaffTaskComment, StaffTaskCreate, StaffTaskDecision, StaffTaskEdit, StaffTasks, StaffTaskUpdate, StaffTaskWithNotes, StaffTick,
@@ -33,6 +33,7 @@ from app.services import staff_agreement_service as agreements
 from app.services import staff_calendar_service as calendars
 from app.services import staff_dashboard_service as dashboards
 from app.services import staff_directory_service as directory
+from app.services import staff_email_service as emails
 from app.services import staff_leaving_service as leaving
 from app.services import staff_link_service as links
 from app.services import staff_login_service as logins
@@ -459,6 +460,24 @@ async def edit_link(link_id: UUID, data: StaffLinkValues, staff: service.Staff =
 async def remove_link(link_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
     """Whoever could add it."""
     await links.remove(conn, staff, str(link_id))
+
+
+@router.get("/emails", response_model=StaffEmails)
+async def my_emails(staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Which emails I get."""
+    return await emails.choice(conn, staff)
+
+
+@router.put("/emails", response_model=StaffEmails)
+async def choose_emails(data: StaffEmailChoice, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Everyone with a staff login, for themselves."""
+    return await emails.choose(conn, staff, how_often=data.how_often, topics=data.topics)
+
+
+@router.post("/emails/test", status_code=status.HTTP_204_NO_CONTENT)
+async def send_test_email(staff: service.Staff = Depends(require_staff)):
+    """Superadmins only, to themselves. 502 says why it didn't work."""
+    await emails.send_test(staff)
 
 
 @router.get("/dashboard", response_model=StaffDashboard)

@@ -8,14 +8,16 @@ Endpoints:
   GET    /system/admin/overview — Health, review queues and platform figures (VOCHE Team)
   GET    /system/audit-logs  — The audit log, most recent first, with filters (VOCHE Team)
   GET    /system/audit-logs/export — The filtered audit log as CSV (admins); the export is logged
+  POST   /system/morning     — Wakes the server and starts the morning emails (public; called by the website every working day)
   GET    /health             — Health check (public, registered at root level); ?database=true checks the database too
 """
 import logging
 from datetime import date, datetime, timezone
 from typing import Literal, Optional, List
 from uuid import UUID
-from fastapi import APIRouter, Depends, Query, Request, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, HTTPException
 from fastapi.responses import Response
+from app.core.cron_manager import morning_round
 from app.core.roles import is_admin
 
 from app.api.dependencies.connections import get_connection
@@ -34,6 +36,15 @@ router = APIRouter(prefix="/system", tags=["System"])
 
 # Separate health router (no prefix — mounted at /api/v1 level in main.py)
 health_router = APIRouter(tags=["Health"])
+
+
+# ── POST /system/morning ────────────────────────────────────────────────────
+
+@router.post("/morning", status_code=202)
+async def good_morning(background_tasks: BackgroundTasks):
+    """Public, because it only starts what the server does by itself when it is awake, and says nothing about it."""
+    background_tasks.add_task(morning_round)
+    return {"status": "started"}
 
 
 # ── POST /system/feedback ───────────────────────────────────────────────────

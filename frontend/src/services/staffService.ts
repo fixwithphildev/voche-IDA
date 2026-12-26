@@ -565,6 +565,19 @@ export interface TaskUpdate { status: TaskProgress; text: string }
 
 export type BodyDetails = Pick<StaffBody, 'description' | 'website' | 'contact_email' | 'country'>;
 
+/** lists: agreements, onboarding and leaving */
+export type EmailTopic = 'tasks' | 'lists' | 'calendar' | 'news';
+export interface EmailChoice { how_often: 'daily' | 'weekly' | 'never'; topics: EmailTopic[] }
+export interface StaffEmails {
+  /** None without a staff login: then there is no morning email */
+  how_often?: EmailChoice['how_often'] | null;
+  topics: EmailTopic[];
+  /** VOCHE can write to me */
+  sending: boolean;
+  /** Only for the IT department */
+  why_not?: string | null;
+}
+
 const start = ({ access_token, expires_in }: StaffSessionAnswer) => staffSession.save(access_token, expires_in);
 
 export const staffService = {
@@ -663,6 +676,9 @@ export const staffService = {
   editCalendar: async (id: string, values: CalendarValues): Promise<CalendarEntry> => (await apiClient.put(STAFF.CALENDAR_ENTRY(id), values)).data,
   /** Only the one on this day, if it repeats and the day is given. */
   removeFromCalendar: async (id: string, day?: string): Promise<void> => { await apiClient.delete(STAFF.CALENDAR_ENTRY(id), { params: { day } }); },
+  emails: async (): Promise<StaffEmails> => (await apiClient.get(STAFF.EMAILS)).data,
+  chooseEmails: async (choice: EmailChoice): Promise<StaffEmails> => (await apiClient.put(STAFF.EMAILS, choice)).data,
+  sendTestEmail: async (): Promise<void> => { await apiClient.post(STAFF.TEST_EMAIL); },
   dashboard: async (): Promise<Dashboard> => (await apiClient.get(STAFF.DASHBOARD)).data,
   /** Of one body, or of all. */
   saveDashboard: async (what: 'people' | 'tasks', orgId?: string): Promise<void> =>
