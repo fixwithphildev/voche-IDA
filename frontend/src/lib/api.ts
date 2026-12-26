@@ -192,6 +192,13 @@ export const STAFF = {
   SIGN_AGREEMENT: (id: string) => `${API_BASE}/staff/agreements/${id}/sign`,
   DECIDE_AGREEMENT: (id: string) => `${API_BASE}/staff/agreements/${id}/decision`,
   AGREEMENT_PDF: (id: string) => `${API_BASE}/staff/agreements/${id}/pdf`,
+  TASKS: `${API_BASE}/staff/tasks`,
+  TASK: (id: string) => `${API_BASE}/staff/tasks/${id}`,
+  TASK_STATUS: (id: string) => `${API_BASE}/staff/tasks/${id}/status`,
+  TASK_DECISION: (id: string) => `${API_BASE}/staff/tasks/${id}/decision`,
+  TASK_COMMENTS: (id: string) => `${API_BASE}/staff/tasks/${id}/comments`,
+  CHECK_IN: `${API_BASE}/staff/tasks/checkin`,
+  CHECKINS: (orgId: string) => `${API_BASE}/staff/bodies/${orgId}/checkins`,
 };
 
 export const EVENTS = {

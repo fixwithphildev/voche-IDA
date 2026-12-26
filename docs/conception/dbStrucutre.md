@@ -391,6 +391,7 @@
 | 👥 `member_count`    | `INTEGER`         | `DEFAULT 0`       | Total members                             |
 | 🔤 `short_name`      | `VARCHAR(20)`     | `NULL`            | For example `GHFC`                        |
 | ⭐ `is_lead_body`    | `BOOLEAN`         | `DEFAULT FALSE`   | One of the main bodies that run VOCHE; they have staff in `staff_access` |
+| 🔁 `checkin_every`   | `VARCHAR(20)`     | `DEFAULT 'two_weeks'` | How often its staff go through their tasks: `two_weeks` or `month` |
 | 📅 `created_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | Record creation timestamp                 |
 | 🔄 `updated_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | Last update timestamp                     |
 
@@ -484,7 +485,7 @@
 ---
 
 ### `staff_agreements`
-*Goals and learning agreements: signed by the person, their lead and HR, and only shown to these three.*
+*Goals and learning agreements: signed by the person, their lead and HR, and only shown to these three. Once approved, the deliverables are in `staff_tasks` too, where the person's team sees them.*
 
 | Field                | Type              | Constraints       | Notes                                     |
 | :------------------- | :---------------- | :---------------- | :---------------------------------------- |
@@ -503,6 +504,53 @@
 | 📎 `pdf`             | `BYTEA`           | `NULL`            | The signed agreement, made on approval    |
 | 📅 `created_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | Record creation timestamp                 |
 | 🔄 `updated_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | Last update timestamp                     |
+
+---
+
+### `staff_tasks`
+*What someone in the staff area has to do, and how far it is. The deliverables of an agreement become tasks when HR approves it.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `id`              | `UUID`            | `PRIMARY KEY`     | Task identifier                           |
+| 👤 `staff_id`        | `UUID`            | `FOREIGN KEY, NOT NULL`| References `staff_access(id)`; whose task it is |
+| 🏷️ `kind`            | `VARCHAR(20)`     | `NOT NULL`        | `deliverable`, `assigned` (by the lead or HR), `own` |
+| 📄 `agreement_id`, `number` | `UUID`, `SMALLINT` | `FOREIGN KEY, NULL` | Only for a deliverable: which one of which agreement |
+| 👤 `assigned_by`     | `UUID`            | `FOREIGN KEY, NULL`| References `staff_access(id)`            |
+| 📝 `title`           | `VARCHAR(500)`    | `NOT NULL`        | What has to be done                       |
+| 📝 `details`         | `VARCHAR(2000)`   | `NULL`            | For a deliverable: how you know it is done |
+| 📅 `due_date`        | `DATE`            | `NOT NULL`        | Late once this day has passed             |
+| 🚦 `status`          | `VARCHAR(20)`     | `DEFAULT 'not_started'` | `not_started`, `in_progress`, `blocked`, `done` (says the person), `confirmed` (by the lead or HR) |
+| 👥 `shared`          | `BOOLEAN`         | `DEFAULT FALSE`   | The person's department and the people with the same lead see it too; always for a deliverable |
+| 📅 `done_at`, `confirmed_at` | `TIMESTAMP` | `NULL`          | When it got that status                   |
+| 👤 `confirmed_by`    | `UUID`            | `FOREIGN KEY, NULL`| References `staff_access(id)`            |
+| 📅 `created_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | Record creation timestamp                 |
+| 🔄 `updated_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | Last update timestamp                     |
+
+---
+
+### `staff_task_notes`
+*What happened to a task: a new status, a comment, or both.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `id`              | `UUID`            | `PRIMARY KEY`     | Note identifier                           |
+| 📋 `task_id`         | `UUID`            | `FOREIGN KEY, NOT NULL`| References `staff_tasks(id)`         |
+| 👤 `author_id`       | `UUID`            | `FOREIGN KEY, NULL`| References `staff_access(id)`            |
+| 🚦 `status`          | `VARCHAR(20)`     | `NULL`            | The new status, if it changed             |
+| 💬 `text`            | `VARCHAR(1000)`   | `NULL`            | The comment                               |
+| 📅 `created_at`      | `TIMESTAMP`       | `DEFAULT CLOCK_TIMESTAMP()` | Record creation timestamp       |
+
+---
+
+### `staff_checkins`
+*Each time someone went through their open tasks. How often they are asked to is `organizations.checkin_every`.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `id`              | `UUID`            | `PRIMARY KEY`     | Check-in identifier                       |
+| 👤 `staff_id`        | `UUID`            | `FOREIGN KEY, NOT NULL`| References `staff_access(id)`        |
+| 📅 `created_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | When they checked in                      |
 
 ---
 

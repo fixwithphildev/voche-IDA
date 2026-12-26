@@ -182,6 +182,8 @@ CREATE TABLE organizations (
     org_name VARCHAR(255) UNIQUE NOT NULL,
     short_name VARCHAR(20),
     is_lead_body BOOLEAN NOT NULL DEFAULT FALSE, -- one of the main bodies that run VOCHE together (staff area)
+    checkin_every VARCHAR(20) NOT NULL DEFAULT 'two_weeks' -- how often its staff go through their tasks: two_weeks or month
+        CONSTRAINT check_checkin_every CHECK (checkin_every IN ('two_weeks', 'month')),
     org_type VARCHAR(100) NOT NULL,              -- see check_org_type; corporate = industry
     description TEXT,
     country VARCHAR(100) NOT NULL,
@@ -916,6 +918,55 @@ CREATE TABLE IF NOT EXISTS staff_agreements (
 -- One at a time. Approved ones stay
 CREATE UNIQUE INDEX IF NOT EXISTS uq_staff_agreements_open ON staff_agreements (staff_id) WHERE status <> 'approved';
 CREATE INDEX IF NOT EXISTS idx_staff_agreements_staff_id ON staff_agreements (staff_id);
+
+-- What someone has to do, and how far it is. The deliverables of an agreement become tasks when HR approves it.
+CREATE TABLE IF NOT EXISTS staff_tasks (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    staff_id UUID NOT NULL REFERENCES staff_access(id) ON DELETE CASCADE,  -- whose task it is
+    kind VARCHAR(20) NOT NULL,                -- deliverable: from their agreement. assigned: by their lead or HR. own: by themselves
+    agreement_id UUID REFERENCES staff_agreements(id) ON DELETE CASCADE,
+    number SMALLINT,                          -- of the deliverable in the agreement
+    assigned_by UUID REFERENCES staff_access(id) ON DELETE SET NULL,
+    title VARCHAR(500) NOT NULL,
+    details VARCHAR(2000),                    -- for a deliverable: how you know it is done
+    due_date DATE NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'not_started',
+    shared BOOLEAN NOT NULL DEFAULT FALSE,    -- the person's department and the people with the same lead see it too
+    done_at TIMESTAMPTZ,
+    confirmed_by UUID REFERENCES staff_access(id) ON DELETE SET NULL,
+    confirmed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT check_staff_task_kind CHECK (kind IN ('deliverable', 'assigned', 'own')),
+    CONSTRAINT check_staff_task_status CHECK (status IN ('not_started', 'in_progress', 'blocked', 'done', 'confirmed')),
+    CONSTRAINT check_staff_task_deliverable CHECK ((kind = 'deliverable') = (agreement_id IS NOT NULL AND number IS NOT NULL)),
+    CONSTRAINT check_staff_task_confirmed CHECK ((status = 'confirmed') = (confirmed_at IS NOT NULL))
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_staff_tasks_deliverable ON staff_tasks (agreement_id, number);
+CREATE INDEX IF NOT EXISTS idx_staff_tasks_staff_id ON staff_tasks (staff_id);
+
+-- What happened to a task: a new status, a comment, or both
+CREATE TABLE IF NOT EXISTS staff_task_notes (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    task_id UUID NOT NULL REFERENCES staff_tasks(id) ON DELETE CASCADE,
+    author_id UUID REFERENCES staff_access(id) ON DELETE SET NULL,
+    status VARCHAR(20),                       -- the new one, if it changed
+    text VARCHAR(1000),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CLOCK_TIMESTAMP(),
+    CONSTRAINT check_staff_task_note CHECK (status IS NOT NULL OR text IS NOT NULL)
+);
+
+CREATE INDEX IF NOT EXISTS idx_staff_task_notes_task_id ON staff_task_notes (task_id);
+
+-- Each time someone went through their open tasks. How often they are asked to: organizations.checkin_every
+CREATE TABLE IF NOT EXISTS staff_checkins (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    staff_id UUID NOT NULL REFERENCES staff_access(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_staff_checkins_staff_id ON staff_checkins (staff_id, created_at);
 
 
 -- -----------------------------------------------------------------------------

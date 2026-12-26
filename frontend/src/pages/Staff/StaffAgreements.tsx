@@ -65,6 +65,7 @@ function Overview({ me, onOpen }: { me: StaffMe; onOpen: (id: string) => void })
         <h2 className="text-lg font-semibold">My goals and learning agreement</h2>
         <p className="text-sm text-muted-foreground max-w-2xl">
           What you will deliver and learn. You sign it first, then your lead, then HR. Nobody else can open it.
+          Once it is approved, the deliverables are your tasks, and your team can see those.
         </p>
         <ul className="grid gap-4 md:grid-cols-2">
           {mine.map(a => (

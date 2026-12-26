@@ -17,7 +17,11 @@ export interface StaffBody {
   staff_count: number;
   my_role?: StaffRole | null;
   can_edit: boolean;
+  checkin_every: CheckinEvery;
 }
+
+/** month: on the 1st */
+export type CheckinEvery = 'two_weeks' | 'month';
 
 export interface StaffMe {
   email: string;
@@ -32,6 +36,8 @@ export interface StaffMe {
   sees_all_bodies: boolean;
   /** For me to sign, or to change */
   agreements_waiting: number;
+  /** Late, for me to confirm, or a check-in */
+  tasks_waiting: number;
   bodies: StaffBody[];
 }
 
@@ -189,6 +195,73 @@ export interface Agreement extends AgreementRow, AgreementText {
   missing: string[];
 }
 
+/** done: says the person. confirmed: by their lead or HR. */
+export type TaskStatus = 'not_started' | 'in_progress' | 'blocked' | 'done' | 'confirmed';
+/** What the person can say themselves. */
+export type TaskProgress = Exclude<TaskStatus, 'confirmed'>;
+
+export interface StaffTask {
+  id: string;
+  staff_id: string;
+  full_name: string;
+  body_name?: string | null;
+  department_name?: string | null;
+  lead_name?: string | null;
+  hr_name?: string | null;
+  /** deliverable: from their agreement. assigned: by their lead or HR. own: by themselves */
+  kind: 'deliverable' | 'assigned' | 'own';
+  title: string;
+  /** For a deliverable: how you know it is done */
+  details?: string | null;
+  due_date: string;
+  status: TaskStatus;
+  /** With the person's team */
+  shared: boolean;
+  assigned_by_name?: string | null;
+  done_at?: string | null;
+  confirmed_at?: string | null;
+  confirmed_by_name?: string | null;
+  comments: number;
+  overdue: boolean;
+  is_mine: boolean;
+  is_lead: boolean;
+  /** It waits for me to confirm */
+  my_turn: boolean;
+  can_update: boolean;
+  can_confirm: boolean;
+  can_reopen: boolean;
+  can_edit: boolean;
+}
+
+export interface StaffTaskWithNotes extends StaffTask {
+  notes: { id: string; author_name?: string | null; status?: TaskStatus | null; text?: string | null; created_at: string }[];
+}
+
+/** Me, someone I lead, or anyone for HR. */
+export interface TaskPerson {
+  staff_id: string;
+  full_name: string;
+  body_name?: string | null;
+  department_name?: string | null;
+  job_title?: string | null;
+  lead_name?: string | null;
+  is_mine: boolean;
+  is_lead: boolean;
+  checkin_every: CheckinEvery;
+  last_checkin_at?: string | null;
+  /** None: no open tasks */
+  next_checkin_on?: string | null;
+  checkin_due: boolean;
+}
+
+export interface StaffTasksAnswer {
+  tasks: StaffTask[];
+  people: TaskPerson[];
+}
+
+export type TaskValues = Pick<StaffTask, 'title' | 'due_date' | 'shared'> & { details: string };
+export interface TaskUpdate { status: TaskProgress; text: string }
+
 export type BodyDetails = Pick<StaffBody, 'description' | 'website' | 'contact_email' | 'country'>;
 
 const start = ({ access_token, expires_in }: StaffSessionAnswer) => staffSession.save(access_token, expires_in);
@@ -235,4 +308,17 @@ export const staffService = {
     (await apiClient.post(STAFF.DECIDE_AGREEMENT(a.id), { ...answer, approve: 'signature' in answer, round: a.round })).data,
   saveAgreementPdf: async (a: Pick<Agreement, 'id' | 'full_name'>): Promise<void> =>
     saveFile((await apiClient.get(STAFF.AGREEMENT_PDF(a.id), { responseType: 'blob' })).data, `Goals and Learning Agreement - ${a.full_name}.pdf`),
+  tasks: async (): Promise<StaffTasksAnswer> => (await apiClient.get(STAFF.TASKS)).data,
+  task: async (id: string): Promise<StaffTaskWithNotes> => (await apiClient.get(STAFF.TASK(id))).data,
+  addTask: async (values: TaskValues & { staff_id: string }): Promise<StaffTaskWithNotes> => (await apiClient.post(STAFF.TASKS, values)).data,
+  editTask: async (id: string, values: Partial<TaskValues>): Promise<StaffTaskWithNotes> => (await apiClient.patch(STAFF.TASK(id), values)).data,
+  removeTask: async (id: string): Promise<void> => { await apiClient.delete(STAFF.TASK(id)); },
+  updateTask: async (id: string, update: TaskUpdate): Promise<StaffTaskWithNotes> => (await apiClient.post(STAFF.TASK_STATUS(id), update)).data,
+  /** The lead or HR: it is done, or not yet and why. */
+  decideTask: async (id: string, confirm: boolean, text = ''): Promise<StaffTaskWithNotes> =>
+    (await apiClient.post(STAFF.TASK_DECISION(id), { confirm, text })).data,
+  commentOnTask: async (id: string, text: string): Promise<StaffTaskWithNotes> => (await apiClient.post(STAFF.TASK_COMMENTS(id), { text })).data,
+  /** How every open task of mine is going. */
+  checkIn: async (tasks: (TaskUpdate & { id: string })[]): Promise<StaffTasksAnswer> => (await apiClient.post(STAFF.CHECK_IN, { tasks })).data,
+  setCheckins: async (orgId: string, every: CheckinEvery): Promise<StaffBody> => (await apiClient.put(STAFF.CHECKINS(orgId), { every })).data,
 };

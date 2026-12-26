@@ -1,4 +1,4 @@
-"""The staff area: the bodies, who may do what in them, the staff directory, the departments and the agreements."""
+"""The staff area: the bodies, who may do what in them, the staff directory, the departments, the agreements and the tasks."""
 from datetime import date, datetime
 from decimal import Decimal
 from typing import List, Literal, Optional
@@ -8,6 +8,7 @@ from pydantic import BaseModel, EmailStr, Field, field_validator, model_validato
 
 StaffRole = Literal["superadmin", "hr", "admin", "lead", "editor", "viewer"]
 ALL_BODIES_ROLES = ("superadmin", "hr")
+CheckinEvery = Literal["two_weeks", "month"]  # month: from the 1st
 
 
 class StaffBody(BaseModel):
@@ -21,6 +22,7 @@ class StaffBody(BaseModel):
     staff_count: int  # people with access now; superadmins and HR only if they are in one of its departments
     my_role: Optional[StaffRole] = None  # none for superadmins and HR who have no role in this body
     can_edit: bool
+    checkin_every: CheckinEvery
 
 
 class StaffMe(BaseModel):
@@ -34,6 +36,7 @@ class StaffMe(BaseModel):
     can_manage_departments: bool
     sees_all_bodies: bool
     agreements_waiting: int  # for me to sign, or to change
+    tasks_waiting: int  # late, for me to confirm, or a check-in
     bodies: List[StaffBody]
 
 
@@ -361,3 +364,130 @@ class StaffAgreement(StaffAgreementRow):
     step: Optional[Literal["person", "lead", "hr"]] = None  # what I can do now: write it, or sign it as the lead or HR
     sign_as: Optional[str] = None  # the name I type to sign
     missing: List[str]  # what I still have to write before I can sign
+
+
+# ----------------------------------------------------------------------
+# Tasks and check-ins
+# ----------------------------------------------------------------------
+TaskStatus = Literal["not_started", "in_progress", "blocked", "done", "confirmed"]
+TaskProgress = Literal["not_started", "in_progress", "blocked", "done"]  # what the person can say themselves
+
+
+class _Task(_Written):
+    @field_validator("text", "details", check_fields=False)
+    @classmethod
+    def _empty_is_none(cls, value: Optional[str]) -> Optional[str]:
+        return value or None
+
+
+class _Note(_Task):
+    text: Optional[str] = Field(None, max_length=1000)
+
+
+class StaffTaskCreate(_Task):
+    staff_id: UUID  # whose task it is: mine, or someone I lead
+    title: str = Field(min_length=1, max_length=500)
+    details: Optional[str] = Field(None, max_length=2000)
+    due_date: date
+    shared: bool = False
+
+
+class StaffTaskEdit(_Task):
+    """Only the fields that are sent change."""
+    title: Optional[str] = Field(None, min_length=1, max_length=500)
+    details: Optional[str] = Field(None, max_length=2000)
+    due_date: Optional[date] = None
+    shared: Optional[bool] = None
+
+
+class StaffTaskUpdate(_Note):
+    status: TaskProgress
+
+
+class StaffTaskDecision(_Note):
+    """The lead or HR: it is done, or not yet and why."""
+    confirm: bool
+
+    @model_validator(mode="after")
+    def _says_what_is_missing(self):
+        if not self.confirm and not self.text:
+            raise ValueError("Write what is still missing.")
+        return self
+
+
+class StaffTaskComment(_Written):
+    text: str = Field(min_length=1, max_length=1000)
+
+
+class StaffCheckinTask(StaffTaskUpdate):
+    id: UUID
+
+
+class StaffCheckin(BaseModel):
+    tasks: List[StaffCheckinTask] = Field(max_length=200)  # all my open tasks
+
+
+class StaffCheckinSetting(BaseModel):
+    every: CheckinEvery
+
+
+class StaffTask(BaseModel):
+    id: UUID
+    staff_id: UUID
+    full_name: str
+    body_name: Optional[str] = None
+    department_name: Optional[str] = None
+    lead_name: Optional[str] = None
+    hr_name: Optional[str] = None
+    kind: Literal["deliverable", "assigned", "own"]
+    title: str
+    details: Optional[str] = None  # for a deliverable: how you know it is done
+    due_date: date
+    status: TaskStatus
+    shared: bool  # with the person's team
+    assigned_by_name: Optional[str] = None
+    done_at: Optional[datetime] = None
+    confirmed_at: Optional[datetime] = None
+    confirmed_by_name: Optional[str] = None
+    comments: int
+    overdue: bool
+    is_mine: bool
+    is_lead: bool
+    my_turn: bool  # it waits for me to confirm
+    can_update: bool
+    can_confirm: bool
+    can_reopen: bool
+    can_edit: bool
+
+
+class StaffTaskNote(BaseModel):
+    id: UUID
+    author_name: Optional[str] = None
+    status: Optional[TaskStatus] = None  # the new one, if it changed
+    text: Optional[str] = None
+    created_at: datetime
+
+
+class StaffTaskWithNotes(StaffTask):
+    notes: List[StaffTaskNote]
+
+
+class StaffTaskPerson(BaseModel):
+    """Me, someone I lead, or anyone for HR."""
+    staff_id: UUID
+    full_name: str
+    body_name: Optional[str] = None
+    department_name: Optional[str] = None
+    job_title: Optional[str] = None
+    lead_name: Optional[str] = None
+    is_mine: bool
+    is_lead: bool
+    checkin_every: CheckinEvery
+    last_checkin_at: Optional[datetime] = None
+    next_checkin_on: Optional[date] = None  # none: no open tasks
+    checkin_due: bool
+
+
+class StaffTasks(BaseModel):
+    tasks: List[StaffTask]
+    people: List[StaffTaskPerson]

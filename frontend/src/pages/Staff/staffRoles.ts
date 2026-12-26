@@ -1,13 +1,15 @@
-import type { AgreementRow, AgreementStatus, ContractType, LearningType, LoginState, StaffBody, StaffMe, StaffPerson, StaffRole } from '../../services/staffService';
+import type {
+  AgreementRow, AgreementStatus, CheckinEvery, ContractType, LearningType, LoginState, StaffBody, StaffMe, StaffPerson, StaffRole, StaffTask, TaskStatus,
+} from '../../services/staffService';
 import { formatDate, type Tone } from '../Admin/adminUtils';
 
 export const STAFF_KEY = ['staff'];
 
 export const ROLES: Record<StaffRole, { label: string; does: string; tone: Tone }> = {
   superadmin: { label: 'Superadmin', does: 'The IT department. Adds people, sets their role, makes codes, and edits every body and its departments.', tone: 'red' },
-  hr: { label: 'HR', does: 'Sees the people of every body with their contract, approves their agreements, runs the departments, and makes new codes for admins, leads, editors and viewers.', tone: 'amber' },
+  hr: { label: 'HR', does: 'Sees the people of every body with their contract, approves their agreements, confirms their tasks, runs the departments, and makes new codes for admins, leads, editors and viewers.', tone: 'amber' },
   admin: { label: 'Admin', does: 'Edits their body, and sees its people with their email address and last visit.', tone: 'blue' },
-  lead: { label: 'Lead', does: 'Leads a department or a project, and signs the agreements of the people who report to them. Looks at their body without changing it.', tone: 'blue' },
+  lead: { label: 'Lead', does: 'Leads a department or a project, and signs the agreements and confirms the tasks of the people who report to them. Looks at their body without changing it.', tone: 'blue' },
   editor: { label: 'Editor', does: "Edits their body's details.", tone: 'green' },
   viewer: { label: 'Viewer', does: 'Looks at their body, without changing anything.', tone: 'gray' },
 };
@@ -59,6 +61,26 @@ export const LEARNING_TYPES: Record<LearningType, string> = { on_the_job: 'On th
 /** A day without a time, so it stays the same day in every time zone. */
 export const dayText = (day?: string | null) =>
   day && formatDate(`${day}T00:00`, false);
+
+/** Today where I am, as YYYY-MM-DD. */
+export const today = () => new Date().toLocaleDateString('en-CA');
+
+export const TASK_STATES: Record<TaskStatus, { label: string; tone: Tone }> = {
+  not_started: { label: 'Not started', tone: 'gray' },
+  in_progress: { label: 'In progress', tone: 'blue' },
+  blocked: { label: 'Blocked', tone: 'red' },
+  done: { label: 'Done', tone: 'green' },
+  confirmed: { label: 'Confirmed', tone: 'green' },
+};
+
+/** Nobody confirms a task that someone wrote for themselves. */
+export const waitsToBeConfirmed = (t: StaffTask) => t.status === 'done' && t.kind !== 'own';
+export const isFinished = (t: StaffTask) => t.status === 'confirmed' || (t.status === 'done' && t.kind === 'own');
+export const taskState = (t: StaffTask) => waitsToBeConfirmed(t) ? { label: 'Done, not confirmed yet', tone: 'amber' as Tone } : TASK_STATES[t.status];
+export const taskFrom = (t: StaffTask) =>
+  t.kind === 'deliverable' ? 'From the agreement' : t.kind === 'own' ? (t.is_mine ? 'Added by you' : 'Own task') : `Given by ${t.assigned_by_name ?? 'someone who left'}`;
+
+export const CHECKIN_EVERY: Record<CheckinEvery, string> = { two_weeks: 'Every 2 weeks', month: 'Every month, on the 1st' };
 
 /** The rules are checked by the server (staff_login_service.py). */
 export const PASSWORD = { min: 4, max: 8, rule: '4 to 8 characters: letters, numbers or symbols, without spaces.' };

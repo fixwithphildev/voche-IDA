@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { AlertTriangle, ArrowLeft, Check, Clock, Download, Loader2, MessageSquareWarning } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, Clock, Download, ListChecks, Loader2, MessageSquareWarning } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
@@ -64,9 +64,12 @@ export default function AgreementPage({ id, me, onBack }: { id: string; me: Staf
           <p className="text-sm text-muted-foreground">VOCHE doesn't send emails yet, so let them know that it is waiting.</p>
         )}
         {a.status === 'approved' && (
-          <Button onClick={() => pdf.mutate(a)} disabled={pdf.isPending}>
-            {pdf.isPending ? <Loader2 className="animate-spin" /> : <Download />} Download the PDF
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => pdf.mutate(a)} disabled={pdf.isPending}>
+              {pdf.isPending ? <Loader2 className="animate-spin" /> : <Download />} Download the PDF
+            </Button>
+            <Button variant="outline" asChild><Link to="/staff?tab=tasks"><ListChecks /> See the tasks</Link></Button>
+          </div>
         )}
       </header>
 

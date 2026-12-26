@@ -7,9 +7,10 @@ signs it, then their lead signs, then HR. The signed agreement is kept as a PDF 
   waiting_for_hr     signed by the lead too
   changes_requested  the lead or HR asked for changes: no signature counts any more, and the person
                      edits the same text and signs again
-  approved           signed by HR. Nothing changes after that; new goals go in a new agreement
+  approved           signed by HR. Nothing changes after that; new goals go in a new agreement. The
+                     deliverables are now tasks (staff_task_service.py), which the person's team sees too
 
-Only the person, their lead and HR see it, like the contract in the directory. The lead is looked up
+Only the person, their lead and HR see the agreement, like the contract in the directory. The lead is looked up
 each time: when someone gets another lead, a waiting agreement waits for the new one.
 
 A signature is the signer's own name, typed by themselves while signed in with their staff login.
@@ -24,6 +25,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import HTTPException
 
 from app.services import staff_service as area
+from app.services import staff_task_service as tasks
 from app.services.agreement_pdf import agreement_pdf
 from app.services.staff_directory_service import WORKPLACE, own_address
 from app.services.staff_service import Staff
@@ -291,3 +293,4 @@ async def _finish(conn, staff: Staff, row, hr_signature: str, now: datetime) -> 
         "details = $5, pdf = $6, updated_at = $4 WHERE id = $1",
         row["id"], hr_signature, hr_id, now, json.dumps(details), document,
     )
+    await tasks.from_agreement(conn, row["id"])

@@ -3,6 +3,7 @@ The staff area: the bodies that run VOCHE together and the people who work for t
 Who may do what: services/staff_service.py. Signing in: services/staff_login_service.py.
 The directory and the departments: services/staff_directory_service.py.
 Goals and learning agreements: services/staff_agreement_service.py.
+Tasks and check-ins: services/staff_task_service.py.
 """
 from typing import List, Optional
 from uuid import UUID
@@ -14,14 +15,16 @@ from app.api.dependencies.connections import get_connection
 from app.api.middleware.auth_middleware import security_optional
 from app.schemas.staff import (
     StaffAgreement, StaffAgreementDecision, StaffAgreementRow, StaffAgreementSign, StaffAgreementStart, StaffAgreementText,
-    StaffBody, StaffBodyUpdate, StaffChoosePassword, StaffCode, StaffDepartment, StaffDepartmentCreate, StaffDepartmentUpdate,
+    StaffBody, StaffBodyUpdate, StaffCheckin, StaffCheckinSetting, StaffChoosePassword, StaffCode,
+    StaffDepartment, StaffDepartmentCreate, StaffDepartmentUpdate,
     StaffEntry, StaffEntryUpdate, StaffMe, StaffPerson, StaffPersonCreate, StaffPersonUpdate, StaffPersonWithCode, StaffSession,
-    StaffSignIn,
+    StaffSignIn, StaffTaskComment, StaffTaskCreate, StaffTaskDecision, StaffTaskEdit, StaffTasks, StaffTaskUpdate, StaffTaskWithNotes,
 )
 from app.services import staff_agreement_service as agreements
 from app.services import staff_directory_service as directory
 from app.services import staff_login_service as logins
 from app.services import staff_service as service
+from app.services import staff_task_service as tasks
 from app.services.storage_service import content_disposition
 
 router = APIRouter(prefix="/staff", tags=["Staff area"])
@@ -66,6 +69,7 @@ async def my_access(staff: service.Staff = Depends(require_staff), conn=Depends(
         "superadmin": staff.superadmin, "hr": staff.hr, "sees_all_bodies": staff.sees_all,
         "can_manage_people": staff.superadmin, "can_make_codes": staff.sees_all,
         "can_manage_departments": staff.sees_all, "agreements_waiting": await agreements.waiting_for_me(conn, staff),
+        "tasks_waiting": await tasks.waiting_for_me(conn, staff),
         "bodies": await service.bodies(conn, staff),
     }
 
@@ -75,6 +79,13 @@ async def update_body(org_id: UUID, data: StaffBodyUpdate, staff: service.Staff 
                       conn=Depends(get_connection)):
     """Superadmins, and the body's admins and editors."""
     return await service.update_body(conn, staff, str(org_id), data.model_dump(exclude_unset=True))
+
+
+@router.put("/bodies/{org_id}/checkins", response_model=StaffBody)
+async def set_checkins(org_id: UUID, data: StaffCheckinSetting, staff: service.Staff = Depends(require_staff),
+                       conn=Depends(get_connection)):
+    """HR and superadmins: how often the people of this body go through their tasks."""
+    return await tasks.set_checkins(conn, staff, str(org_id), data.every)
 
 
 @router.get("/people", response_model=List[StaffPerson])
@@ -192,3 +203,56 @@ async def agreement_pdf(agreement_id: UUID, staff: service.Staff = Depends(requi
     return Response(document, media_type="application/pdf", headers={
         "Content-Disposition": content_disposition(file_name, download=True), "Cache-Control": "private, no-store",
     })
+
+
+@router.get("/tasks", response_model=StaffTasks)
+async def list_tasks(staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Mine, those of the people I lead, everyone's for HR, and what my team shares."""
+    return await tasks.overview(conn, staff)
+
+
+@router.post("/tasks", response_model=StaffTaskWithNotes, status_code=status.HTTP_201_CREATED)
+async def add_task(data: StaffTaskCreate, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """For myself, or for someone I lead. HR: for anyone."""
+    return await tasks.add(conn, staff, **data.model_dump())
+
+
+@router.post("/tasks/checkin", response_model=StaffTasks)
+async def check_in(data: StaffCheckin, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """How all my open tasks are going."""
+    return await tasks.check_in(conn, staff, [task.model_dump() for task in data.tasks])
+
+
+@router.get("/tasks/{task_id}", response_model=StaffTaskWithNotes)
+async def read_task(task_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    return await tasks.task(conn, staff, str(task_id))
+
+
+@router.patch("/tasks/{task_id}", response_model=StaffTaskWithNotes)
+async def edit_task(task_id: UUID, data: StaffTaskEdit, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """My own task, or as the lead or HR one that isn't. Of a deliverable only the due date."""
+    return await tasks.edit(conn, staff, str(task_id), data.model_dump(exclude_unset=True))
+
+
+@router.delete("/tasks/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_task(task_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Whoever can edit it."""
+    await tasks.remove(conn, staff, str(task_id))
+
+
+@router.post("/tasks/{task_id}/status", response_model=StaffTaskWithNotes)
+async def update_task(task_id: UUID, data: StaffTaskUpdate, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """The person says how it is going."""
+    return await tasks.update(conn, staff, str(task_id), status=data.status, text=data.text)
+
+
+@router.post("/tasks/{task_id}/decision", response_model=StaffTaskWithNotes)
+async def decide_task(task_id: UUID, data: StaffTaskDecision, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """The lead or HR: confirm that it is done, or send it back."""
+    return await tasks.decide(conn, staff, str(task_id), confirm=data.confirm, text=data.text)
+
+
+@router.post("/tasks/{task_id}/comments", response_model=StaffTaskWithNotes, status_code=status.HTTP_201_CREATED)
+async def comment_on_task(task_id: UUID, data: StaffTaskComment, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Everyone who can see it."""
+    return await tasks.comment(conn, staff, str(task_id), data.text)

@@ -10,7 +10,7 @@ import { Textarea } from '../../components/ui/textarea';
 import { staffService, type Agreement, type AgreementText, type LearningType } from '../../services/staffService';
 import PickOne from './PickOne';
 import SignBox, { problemOf, shownOnThePage } from './SignBox';
-import { LEARNING_TYPES, STAFF_KEY } from './staffRoles';
+import { LEARNING_TYPES, STAFF_KEY, today } from './staffRoles';
 
 // The same limits as the server (staff_agreement_service.py)
 const DELIVERABLES = { min: 2, max: 5 };
@@ -23,7 +23,6 @@ const noGoal: LearningGoal = { goal: '', type: null };
 
 const atLeast = <T,>(rows: T[], min: number, empty: T): T[] =>
   [...rows, ...Array<T>(Math.max(0, min - rows.length)).fill(empty)];
-const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD here
 
 /** The person writes and signs. Saved with the button, before signing, and when they leave the page. */
 export default function AgreementForm({ agreement: a, onChange }: { agreement: Agreement; onChange: (agreement: Agreement) => void }) {
@@ -89,7 +88,7 @@ export default function AgreementForm({ agreement: a, onChange }: { agreement: A
       </section>
 
       <Rows
-        title="Deliverables" hint={`${DELIVERABLES.min} to ${DELIVERABLES.max} results you will achieve. For ongoing work, choose the day you will review it with your lead.`}
+        title="Deliverables" hint={`${DELIVERABLES.min} to ${DELIVERABLES.max} results you will achieve. For ongoing work, choose the day you will review it with your lead. Once HR approves, your team can see them as tasks.`}
         one="deliverable" rows={deliverables} limits={DELIVERABLES} onAdd={() => setDeliverables([...deliverables, noDeliverable])}
         onRemove={i => setDeliverables(deliverables.filter((_, x) => x !== i))}
       >

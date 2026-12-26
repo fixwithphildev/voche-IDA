@@ -6,7 +6,7 @@ their own staff login: staff_login_service.py.
   superadmin  the IT department: adds people, sets their role, edits every body, makes codes
   hr          sees the people of every body, and makes codes for everyone who works for one body
   admin       edits their body and sees its people with their email and last visit
-  lead        looks at their body, and signs the agreements of the people who report to them
+  lead        looks at their body, and signs the agreements and confirms the tasks of the people who report to them
   editor      edits their body
   viewer      looks at their body
 
@@ -32,7 +32,7 @@ from app.services.audit_service import AuditService
 EDITS_BODY = ("admin", "editor")
 
 _BODY = """
-    SELECT o.org_id, o.org_name AS name, o.short_name, o.country, o.description, o.website, o.contact_email,
+    SELECT o.org_id, o.org_name AS name, o.short_name, o.country, o.description, o.website, o.contact_email, o.checkin_every,
            (SELECT COUNT(*) FROM staff_access s LEFT JOIN staff_profiles p ON p.staff_id = s.id
             LEFT JOIN staff_departments d ON d.id = p.department_id
             WHERE COALESCE(s.org_id, d.org_id) = o.org_id AND s.is_active) AS staff_count
