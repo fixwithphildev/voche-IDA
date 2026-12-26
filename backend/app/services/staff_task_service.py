@@ -12,7 +12,8 @@ Tasks and check-ins (migration 022): what someone in the staff area has to do, a
 The person, their lead, HR and management see a task. Management can leave a comment too, but not confirm it or
 change it, unless they are the person's lead. If it is shared, their team can read it too and leave a
 comment: the people of the same department, and those with the same lead. Deliverables always are.
-The lead is looked up each time, like for an agreement.
+The lead is looked up each time, like for an agreement. Of someone who has left, only what still has to be confirmed is
+in the list; the rest can be opened from their handover (staff_leaving_service.py).
 
 A check-in is going through all your open tasks: every two weeks or once a month, as HR chose for
 the body. Nobody is asked to while they have no open tasks.
@@ -37,7 +38,7 @@ _TASK = f"""
            giver.full_name AS assigned_by_name, confirmer.full_name AS confirmed_by_name,
            (SELECT COUNT(*) FROM staff_task_notes n WHERE n.task_id = t.id AND n.text IS NOT NULL) AS comments
     FROM staff_tasks t
-    JOIN staff_access s ON s.id = t.staff_id AND s.is_active
+    JOIN staff_access s ON s.id = t.staff_id
     {WORKPLACE}
     LEFT JOIN staff_access giver ON giver.id = t.assigned_by
     LEFT JOIN staff_access confirmer ON confirmer.id = t.confirmed_by
@@ -115,7 +116,7 @@ def _person(row, staff: Staff) -> Dict[str, Any]:
 
 async def overview(conn, staff: Staff) -> Dict[str, Any]:
     """The tasks I may see, and the people whose tasks are my business: me, those I lead, and everyone for HR and management."""
-    tasks = await conn.fetch(f"{_TASK} ORDER BY t.due_date, t.created_at, t.number, t.id", *await _reader(conn, staff))
+    tasks = await conn.fetch(f"{_TASK} AND (s.is_active OR (t.status = 'done' AND t.kind <> 'own')) ORDER BY t.due_date, t.created_at, t.number, t.id", *await _reader(conn, staff))
     people = await conn.fetch(f"{_PERSON} ORDER BY LOWER(s.full_name), s.id", staff.sees_records, own_address(staff), list(OPEN))
     return {"tasks": [_entry(row, staff) for row in tasks], "people": [_person(row, staff) for row in people]}
 

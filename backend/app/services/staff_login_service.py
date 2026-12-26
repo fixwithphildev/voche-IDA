@@ -99,14 +99,38 @@ async def _right(conn, login: Dict[str, Any]) -> None:
     await conn.execute("UPDATE staff_logins SET failed_tries = 0, locked_until = NULL WHERE id = $1", login["id"])
 
 
+async def end_access(conn) -> None:
+    """Switch off everyone whose last day is over, in every time zone. Asked before anything that depends on access,
+    so it doesn't need a clock of its own. What else has to happen when someone leaves: staff_leaving_service."""
+    ended = await conn.fetch(
+        """
+        WITH ended AS (
+            UPDATE staff_access s SET is_active = FALSE, updated_at = NOW() FROM staff_profiles p
+            WHERE p.staff_id = s.id AND s.is_active AND p.end_date < (NOW() AT TIME ZONE 'UTC' - INTERVAL '12 hours')::date
+            RETURNING s.id, s.role, s.org_id
+        ), kept AS (
+            INSERT INTO staff_leaving (staff_id, access_ended_at) SELECT id, NOW() FROM ended
+            ON CONFLICT (staff_id) DO UPDATE SET access_ended_at = NOW(), stopped_at = NULL
+        )
+        SELECT e.id, e.role, COALESCE(o.short_name, o.org_name) AS body_name FROM ended e LEFT JOIN organizations o ON o.org_id = e.org_id
+        """)
+    if ended:
+        from app.services.audit_service import AuditService
+        for row in ended:
+            await AuditService(conn).log_action(
+                user_id=None, action="staff.access_ended", target_type="staff_access", target_id=str(row["id"]),
+                metadata={"body": row["body_name"] or "All bodies", "role": row["role"]})
+
+
 async def _must_have_access(conn, email: str) -> None:
+    await end_access(conn)
     if not await conn.fetchval("SELECT EXISTS (SELECT 1 FROM staff_access WHERE email = $1 AND is_active)", email):
         raise access_off()
 
 
 def access_off() -> HTTPException:
     return HTTPException(status_code=403, detail={
-        "code": "access_off", "message": "Your access to the staff area is switched off. Ask the IT department if this is a mistake."})
+        "code": "access_off", "message": "Your access to the staff area has ended. Ask HR or the IT department if this is a mistake."})
 
 
 def _usable_code(login: Optional[Dict[str, Any]]) -> Optional[str]:

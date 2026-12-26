@@ -13,9 +13,9 @@ their own staff login: staff_login_service.py.
 
 VOCHE admins (users.platform_role) get in as superadmins with their own account, so there is
 always someone who can add the first people and make a code. Access is looked up on every
-request: switching it off works at once.
+request: switching it off works at once, and it ends by itself after someone's last day.
 
-Departments and what people do: staff_directory_service.py.
+Departments and what people do: staff_directory_service.py. Leaving: staff_leaving_service.py.
 """
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
@@ -106,6 +106,7 @@ async def staff_for_token(conn, token: Optional[str]) -> Staff:
         payload = decode_jwt(token)
     except HTTPException:
         raise _sign_in_first("Your session has ended. Sign in again.")
+    await logins.end_access(conn)
 
     if payload.get("area") != logins.AREA:
         user = await user_for_token(token, conn)
@@ -292,6 +293,9 @@ async def update_person(conn, staff: Staff, person_id: str, changes: Dict[str, A
         )
     if leads and not changes.get("is_active", before["is_active"]):
         raise HTTPException(status_code=400, detail="Switch their access on first: a lead has to be able to sign in.")
+    if changes.get("is_active") and await conn.fetchval(
+            "SELECT end_date < (NOW() AT TIME ZONE 'UTC' - INTERVAL '12 hours')::date FROM staff_profiles WHERE staff_id = $1", person_id):
+        raise HTTPException(status_code=409, detail="Their last day is over, so their access has ended. HR can change the last day under Leaving.")
     async with conn.transaction():
         if changes:
             columns = ", ".join(f"{name} = ${i}" for i, name in enumerate(changes, start=2))

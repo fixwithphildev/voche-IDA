@@ -1,13 +1,13 @@
 """
 The dashboard of the staff area: how everyone is doing at a glance, for HR and management.
 
-It adds nothing of its own. It counts what the directory, the agreements, the tasks and the
-onboarding checklists already say, with their rules, so a task is late here when it is late there.
+It adds nothing of its own. It counts what the directory, the agreements, the tasks and the checklists
+for joining and leaving already say, with their rules, so a task is late here when it is late there.
 
   tasks       deliverables, and tasks given by the lead or HR. Not what people wrote for themselves
   agreement   stuck: not approved, and nothing has happened for two weeks
   joining     starts in the next 30 days, or started in the last 30
-  leaving     the contract ends in the next 30 days, or has ended while their access is still on
+  leaving     the last day is in the next 30 days
 """
 import csv
 import io
@@ -19,6 +19,7 @@ from fastapi import HTTPException
 
 from app.services import staff_agreement_service as agreements
 from app.services import staff_directory_service as directory
+from app.services import staff_leaving_service as leaving
 from app.services import staff_onboarding_service as onboarding
 from app.services import staff_service as area
 from app.services import staff_task_service as tasks
@@ -29,7 +30,7 @@ MONTH = timedelta(days=30)
 STUCK_AFTER = timedelta(days=14)
 COUNTS = ("on_track", "blocked", "late", "to_confirm", "confirmed")
 
-# Whose access was switched off lately. The contract may have ended before that
+# Whose access ended lately. The contract may have ended before that
 _LEFT = f"""
     SELECT s.id AS staff_id, s.full_name, p.job_title, o.org_id, COALESCE(o.short_name, o.org_name) AS body_name,
            d.name AS department_name, LEAST(p.end_date, s.updated_at::date) AS left_on
@@ -64,21 +65,17 @@ def _agreement(theirs: List[Dict[str, Any]], role: str, here_since: date, today:
             "agreement_stuck": current["status"] != "approved" and since <= today - STUCK_AFTER}
 
 
-def _onboarding(checklist: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-    """How far they are, if they have a checklist."""
+def _checklist(name: str, checklist: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """How far they are with their onboarding or with leaving, if they have a checklist."""
     if not checklist:
-        return {"onboarding_status": None, "onboarding_done": 0, "onboarding_steps": 0, "onboarding_next": None}
+        return {f"{name}_status": None, f"{name}_done": 0, f"{name}_steps": 0, f"{name}_next": None}
     still_open = [step["title"] for step in checklist["steps"] if not step["done_at"]]  # they come in the order in which they are due
-    return {"onboarding_status": checklist["status"], "onboarding_done": len(checklist["steps"]) - len(still_open),
-            "onboarding_steps": len(checklist["steps"]), "onboarding_next": still_open[0] if still_open else None}
+    return {f"{name}_status": checklist["status"], f"{name}_done": len(checklist["steps"]) - len(still_open),
+            f"{name}_steps": len(checklist["steps"]), f"{name}_next": still_open[0] if still_open else None}
 
 
-def _dates(contract: Dict[str, Any], today: date) -> Dict[str, Optional[str]]:
-    start, end = contract["start_date"], contract["end_date"]
-    return {
-        "joining": None if not start or abs(start - today) > MONTH else "soon" if start > today else "new",
-        "leaving": None if not end or end > today + MONTH else "ended" if end < today else "soon",
-    }
+def _joining(start: Optional[date], today: date) -> Optional[str]:
+    return None if not start or abs(start - today) > MONTH else "soon" if start > today else "new"
 
 
 async def dashboard(conn, staff: Staff) -> Dict[str, Any]:
@@ -95,6 +92,7 @@ async def dashboard(conn, staff: Staff) -> Dict[str, Any]:
     for agreement in await agreements.overview(conn, staff):
         agreed[agreement["staff_id"]].append(agreement)
     begun = {checklist["staff_id"]: checklist for checklist in await onboarding.overview(conn, staff)}
+    ending = {checklist["staff_id"]: checklist for checklist in await leaving.overview(conn, staff)}
     listed = {row["id"]: row for row in await conn.fetch("SELECT id, role, created_at FROM staff_access WHERE is_active")}
 
     people = []
@@ -108,12 +106,13 @@ async def dashboard(conn, staff: Staff) -> Dict[str, Any]:
             **{name: entry[name] for name in ("full_name", "email", "job_title", "org_id", "body_name", "department_id",
                                               "department_name", "lead_name", "hr_name")},
             "staff_id": entry["id"], **_count(given[entry["id"]]), **_agreement(agreed[entry["id"]], row["role"], here_since, today),
-            **_onboarding(begun.get(entry["id"])),
-            **{name: contract[name] for name in ("contract_type", "start_date", "end_date")}, **_dates(contract, today),
+            **_checklist("onboarding", begun.get(entry["id"])), **_checklist("leaving", ending.get(entry["id"])),
+            **{name: contract[name] for name in ("contract_type", "start_date", "end_date")}, "joining": _joining(contract["start_date"], today),
             **{name: checkin[name] for name in ("last_checkin_at", "next_checkin_on", "checkin_due")},
         })
     people.sort(key=lambda person: (person["full_name"].casefold(), str(person["staff_id"])))
-    return {"people": people, "left": [dict(row) for row in await conn.fetch(_LEFT, today - MONTH)]}
+    left = [{**dict(row), **_checklist("leaving", ending.get(row["staff_id"]))} for row in await conn.fetch(_LEFT, today - MONTH)]
+    return {"people": people, "left": left}
 
 
 # ----------------------------------------------------------------------
@@ -125,12 +124,13 @@ _WORDS = {
     "waiting_for_hr": "Waiting for HR", "approved": "Approved", "deliverable": "Agreement", "assigned": "Lead or HR",
     "late": "Late", "finished": "Finished", "staff": "Staff", "contributor": "Contributor", "intern": "Intern", "volunteer": "Volunteer", "consultant": "Consultant",
 }
-_IN_WORDS = ("contract_type", "agreement_status", "onboarding_status", "kind", "status")
+_IN_WORDS = ("contract_type", "agreement_status", "onboarding_status", "leaving_status", "kind", "status")
 _PEOPLE = {
     "Name": "full_name", "Email": "email", "Job title": "job_title", "Body": "body_name", "Department": "department_name",
     "Lead": "lead_name", "HR contact": "hr_name", "Contract": "contract_type", "Start date": "start_date", "End date": "end_date",
     "Agreement": "agreement_status", "Agreement since": "agreement_since", "Agreement stuck": "agreement_stuck",
     "Onboarding": "onboarding_status", "Onboarding steps done": "onboarding_done", "Onboarding steps": "onboarding_steps",
+    "Leaving": "leaving_status", "Leaving steps done": "leaving_done", "Leaving steps": "leaving_steps",
     "Tasks on track": "on_track", "Tasks blocked": "blocked", "Tasks late": "late", "Tasks waiting to be confirmed": "to_confirm",
     "Tasks confirmed": "confirmed", "Last check-in": "last_checkin_at", "Next check-in": "next_checkin_on", "Check-in is late": "checkin_due",
 }

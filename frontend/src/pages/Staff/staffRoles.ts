@@ -1,5 +1,5 @@
 import type {
-  AgreementRow, AgreementStatus, CheckinEvery, ContractType, LearningType, LoginState, OnboardingStatus, StaffBody, StaffMe, StaffPerson, StaffRole, StaffTask,
+  AgreementRow, AgreementStatus, CheckinEvery, ContractType, LearningType, LeavingReason, LoginState, OnboardingStatus, StaffBody, StaffMe, StaffPerson, StaffRole, StaffTask,
   StepTickedBy, TaskStatus,
 } from '../../services/staffService';
 import { formatDate, type Tone } from '../Admin/adminUtils';
@@ -96,6 +96,13 @@ export const TICKED_BY: Record<StepTickedBy, string> = {
   details: 'VOCHE, once their location, working days and skills are filled in',
   agreement: 'VOCHE, once their agreement is approved',
 };
+
+export const LEAVING_REASONS: Record<LeavingReason, string> = {
+  contract_ended: 'My contract or project ends', new_job: 'A new job', studies: 'My studies', time: 'Not enough time',
+  work: 'The work or the team', personal: 'Personal reasons', other: 'Something else',
+};
+
+export const RATINGS = ['Bad', 'Not so good', 'Okay', 'Good', 'Very good'];
 
 export const CHECKIN_EVERY: Record<CheckinEvery, string> = { two_weeks: 'Every 2 weeks', month: 'Every month, on the 1st' };
 

@@ -1,5 +1,5 @@
-"""The staff area: the bodies, who may do what in them, the staff directory, the departments, the agreements, the tasks, the onboarding
-checklists and the dashboard."""
+"""The staff area: the bodies, who may do what in them, the staff directory, the departments, the agreements, the tasks, the checklists
+for joining and leaving, and the dashboard."""
 from datetime import date, datetime
 from decimal import Decimal
 from typing import List, Literal, Optional
@@ -44,6 +44,9 @@ class StaffMe(BaseModel):
     sees_onboarding: bool  # there is a checklist I may see, or I may change the steps
     onboarding_open: bool  # my own checklist isn't finished
     onboarding_waiting: int  # steps for me to tick
+    sees_leaving: bool  # someone leaves whom I may see
+    leaving_myself: bool
+    leaving_waiting: int  # steps for me
     bodies: List[StaffBody]
 
 
@@ -592,6 +595,126 @@ class StaffChecklists(BaseModel):
 
 
 # ----------------------------------------------------------------------
+# Leaving
+# ----------------------------------------------------------------------
+LeavingStep = Literal["handover", "files", "handover_checked", "successor", "survey", "certificate", "access", "slack", "drive"]
+LeavingReason = Literal["contract_ended", "new_job", "studies", "time", "work", "personal", "other"]
+
+
+class StaffLastDay(BaseModel):
+    last_day: Optional[date] = None  # none: they stay
+
+
+class StaffHandover(_Written):
+    text: str = Field(min_length=1, max_length=5000)
+
+
+class StaffSurvey(_Written):
+    reason: LeavingReason
+    rating: int = Field(ge=1, le=5)  # 5 is very good
+    went_well: Optional[str] = Field(None, max_length=2000)
+    could_be_better: Optional[str] = Field(None, max_length=2000)
+
+    @field_validator("went_well", "could_be_better")
+    @classmethod
+    def _empty_is_none(cls, value: Optional[str]) -> Optional[str]:
+        return value or None
+
+
+class StaffAlumniChoice(_Written):
+    show_as_alumni: bool
+    contact: Optional[str] = Field(None, max_length=255)  # an email address or a link
+
+    @field_validator("contact")
+    @classmethod
+    def _empty_is_none(cls, value: Optional[str]) -> Optional[str]:
+        return value or None
+
+
+class StaffCertificateValues(_Written):
+    job_title: str = Field(min_length=1, max_length=120)
+    start_date: date
+
+
+class StaffLeavingStep(BaseModel):
+    key: LeavingStep
+    by: Literal["person", "lead", "hr", "it", "voche"]
+    title: str
+    details: Optional[str] = None
+    due_date: date
+    overdue: bool
+    done_at: Optional[datetime] = None
+    done_by_name: Optional[str] = None  # only for a step that was ticked
+    can_tick: bool
+    can_untick: bool
+    my_turn: bool
+
+
+class StaffOpenTask(BaseModel):
+    id: UUID
+    kind: Literal["deliverable", "assigned", "own"]
+    title: str
+    due_date: date
+    status: TaskStatus
+
+
+class StaffLeavingPerson(BaseModel):
+    """Someone who leaves, or has left. The IT department only gets the first part, with its own steps."""
+    staff_id: UUID
+    full_name: str
+    email: Optional[str] = None
+    body_name: Optional[str] = None
+    department_name: Optional[str] = None
+    job_title: Optional[str] = None
+    last_day: date
+    has_left: bool
+    is_mine: bool
+    is_lead: bool
+    status: OnboardingStatus
+    steps: List[StaffLeavingStep]
+    can_set_last_day: bool
+    can_make_certificate: bool
+    lead_name: Optional[str] = None
+    contract_type: Optional[ContractType] = None
+    start_date: Optional[date] = None
+    handover: Optional[str] = None
+    handover_at: Optional[datetime] = None
+    open_tasks: List[StaffOpenTask]
+    delivered: List[str]  # confirmed deliverables, for the certificate
+    has_certificate: bool  # that I may open
+    certificate_at: Optional[datetime] = None
+    certificate_by_name: Optional[str] = None
+    # Only for the person and HR
+    survey: Optional[StaffSurvey] = None
+    show_as_alumni: Optional[bool] = None
+    contact: Optional[str] = None
+
+
+class StaffNotLeaving(BaseModel):
+    staff_id: UUID
+    full_name: str
+    body_name: Optional[str] = None
+    last_day: Optional[date] = None  # more than 30 days away
+    is_active: bool
+
+
+class StaffLeavingList(BaseModel):
+    people: List[StaffLeavingPerson]
+    others: List[StaffNotLeaving]  # only for HR
+
+
+class StaffAlumnus(BaseModel):
+    staff_id: UUID
+    full_name: str
+    job_title: Optional[str] = None
+    body_name: Optional[str] = None
+    department_name: Optional[str] = None
+    left_on: date
+    show_as_alumni: bool  # not: only HR and management see them here
+    contact: Optional[str] = None
+
+
+# ----------------------------------------------------------------------
 # The dashboard
 # ----------------------------------------------------------------------
 class StaffDashboardPerson(BaseModel):
@@ -619,18 +742,21 @@ class StaffDashboardPerson(BaseModel):
     onboarding_done: int = 0
     onboarding_steps: int = 0
     onboarding_next: Optional[str] = None  # the first step that is still open
+    leaving_status: Optional[OnboardingStatus] = None  # none: they don't leave in the next 30 days
+    leaving_done: int = 0
+    leaving_steps: int = 0
+    leaving_next: Optional[str] = None
     contract_type: Optional[ContractType] = None
     start_date: Optional[date] = None
     end_date: Optional[date] = None
     joining: Optional[Literal["soon", "new"]] = None  # in the next 30 days, in the last 30 days
-    leaving: Optional[Literal["soon", "ended"]] = None  # in the next 30 days, or passed while their access is still on
     last_checkin_at: Optional[datetime] = None
     next_checkin_on: Optional[date] = None
     checkin_due: bool = False
 
 
 class StaffLeaver(BaseModel):
-    """Someone whose access was switched off in the last 30 days."""
+    """Someone whose access ended in the last 30 days. The steps are there if they had a last day."""
     staff_id: UUID
     full_name: str
     job_title: Optional[str] = None
@@ -638,6 +764,10 @@ class StaffLeaver(BaseModel):
     body_name: Optional[str] = None
     department_name: Optional[str] = None
     left_on: date
+    leaving_status: Optional[OnboardingStatus] = None
+    leaving_done: int = 0
+    leaving_steps: int = 0
+    leaving_next: Optional[str] = None
 
 
 class StaffDashboard(BaseModel):

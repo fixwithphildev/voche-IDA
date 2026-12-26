@@ -15,8 +15,9 @@ import CheckIn from './CheckIn';
 import { CHECKIN_EVERY, dayText, isFinished, shortName, STAFF_KEY, taskFrom, taskState, waitsToBeConfirmed } from './staffRoles';
 import TaskDialog from './TaskDialog';
 import TaskPage from './TaskPage';
+import ViewSwitch, { type View } from './ViewSwitch';
 
-type View = 'mine' | 'led' | 'team' | 'checkins';
+type ViewId = 'mine' | 'led' | 'team' | 'checkins';
 
 const isOpen = (t: StaffTask) => !isFinished(t) && !waitsToBeConfirmed(t);
 
@@ -57,7 +58,7 @@ export default function StaffTasks({ me }: { me: StaffMe }) {
   const mayAssign = others.filter(p => p.is_lead || me.hr);
   const person = others.find(p => p.staff_id === personId);
   const late = others.filter(p => p.checkin_due).length;
-  const views: { id: View; label: string; waiting?: number }[] = [
+  const views: View<ViewId>[] = [
     { id: 'mine', label: 'My tasks', waiting: mine.filter(t => t.overdue).length + Number(myPlaces.some(p => p.checkin_due)) },
     ...(others.length ? [{ id: 'led' as const, label: me.sees_records ? 'Everyone' : 'People I lead', waiting: led.filter(t => t.my_turn).length }] : []),
     ...(others.length || me.sees_all_bodies ? [{ id: 'checkins' as const, label: 'Check-ins' }] : []),
@@ -77,17 +78,7 @@ export default function StaffTasks({ me }: { me: StaffMe }) {
   return (
     <section className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1 rounded-xl border border-[hsl(var(--border))] p-1" role="group" aria-label="Which tasks">
-          {views.map(v => (
-            <button
-              key={v.id} type="button" aria-pressed={view === v.id} onClick={() => setParams({ tab: 'tasks', ...(v.id !== 'mine' && { show: v.id }) }, { replace: true })}
-              className={`rounded-lg px-3 py-1.5 min-h-10 md:min-h-0 text-sm font-medium cursor-pointer transition-colors ${
-                view === v.id ? 'bg-primary-color/10 text-primary-color' : 'text-muted-foreground hover:text-foreground'}`}
-            >
-              {v.label}{!!v.waiting && <span aria-label={`, ${v.waiting} waiting for you`}> ({v.waiting})</span>}
-            </button>
-          ))}
-        </div>
+        <ViewSwitch views={views} view={view} label="Which tasks" onChange={show => setParams({ tab: 'tasks', ...(show !== 'mine' && { show }) }, { replace: true })} />
         <Button className="w-full sm:w-auto" onClick={() => setAdding(true)}><Plus /> Add a task</Button>
       </div>
 

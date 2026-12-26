@@ -48,6 +48,11 @@ export interface StaffMe {
   onboarding_open: boolean;
   /** Steps for me to tick */
   onboarding_waiting: number;
+  /** Someone leaves whom I may see */
+  sees_leaving: boolean;
+  /** I leave myself */
+  leaving_myself: boolean;
+  leaving_waiting: number;
   bodies: StaffBody[];
 }
 
@@ -326,6 +331,72 @@ export interface Checklists {
   without: Pick<Checklist, 'staff_id' | 'full_name' | 'body_name'>[];
 }
 
+export type LeavingReason = 'contract_ended' | 'new_job' | 'studies' | 'time' | 'work' | 'personal' | 'other';
+
+export interface LeavingStep extends Pick<ChecklistStep, 'title' | 'details' | 'due_date' | 'overdue' | 'done_at' | 'done_by_name' | 'can_tick' | 'can_untick' | 'my_turn'> {
+  key: 'handover' | 'files' | 'handover_checked' | 'successor' | 'survey' | 'certificate' | 'access' | 'slack' | 'drive';
+  /** voche: by itself */
+  by: 'person' | 'lead' | 'hr' | 'it' | 'voche';
+}
+
+export interface LeavingSurvey {
+  reason: LeavingReason;
+  /** 1 to 5, and 5 is very good */
+  rating: number;
+  went_well?: string | null;
+  could_be_better?: string | null;
+}
+
+export interface AlumniChoice {
+  show_as_alumni: boolean;
+  /** An email address or a link */
+  contact?: string | null;
+}
+
+/** Someone who leaves in the next 30 days, or has left. The IT department only gets those who have left, with its own steps. */
+export interface LeavingPerson extends Partial<AlumniChoice> {
+  staff_id: string;
+  full_name: string;
+  email?: string | null;
+  body_name?: string | null;
+  department_name?: string | null;
+  job_title?: string | null;
+  last_day: string;
+  /** Their access is off */
+  has_left: boolean;
+  is_mine: boolean;
+  is_lead: boolean;
+  status: OnboardingStatus;
+  steps: LeavingStep[];
+  can_set_last_day: boolean;
+  can_make_certificate: boolean;
+  lead_name?: string | null;
+  contract_type?: ContractType | null;
+  start_date?: string | null;
+  handover?: string | null;
+  handover_at?: string | null;
+  open_tasks: Pick<StaffTask, 'id' | 'kind' | 'title' | 'due_date' | 'status'>[];
+  /** Confirmed deliverables, for the certificate */
+  delivered: string[];
+  /** One that I may open */
+  has_certificate: boolean;
+  certificate_at?: string | null;
+  certificate_by_name?: string | null;
+  /** Only for the person and HR, like show_as_alumni and contact */
+  survey?: LeavingSurvey | null;
+}
+
+export interface LeavingList {
+  people: LeavingPerson[];
+  /** Only for HR, who can say that one of them leaves */
+  others: (Pick<LeavingPerson, 'staff_id' | 'full_name' | 'body_name'> & { last_day?: string | null; is_active: boolean })[];
+}
+
+/** Someone who has left. HR and management also see those who didn't agree to be found. */
+export interface Alumnus extends AlumniChoice, Pick<LeavingPerson, 'staff_id' | 'full_name' | 'job_title' | 'body_name' | 'department_name'> {
+  left_on: string;
+}
+
 /** Someone on the dashboard. Each task is counted once, and what people wrote for themselves isn't. */
 export interface DashboardPerson {
   staff_id: string;
@@ -355,20 +426,24 @@ export interface DashboardPerson {
   onboarding_steps: number;
   /** The first step that is still open */
   onboarding_next?: string | null;
+  /** None: they don't leave in the next 30 days */
+  leaving_status?: OnboardingStatus | null;
+  leaving_done: number;
+  leaving_steps: number;
+  leaving_next?: string | null;
   contract_type?: ContractType | null;
   start_date?: string | null;
   end_date?: string | null;
   /** soon: in the next 30 days. new: in the last 30 days */
   joining?: 'soon' | 'new' | null;
-  /** ended: while their access is still on */
-  leaving?: 'soon' | 'ended' | null;
   last_checkin_at?: string | null;
   next_checkin_on?: string | null;
   checkin_due: boolean;
 }
 
-/** Whose access was switched off in the last 30 days. */
-export type Leaver = Pick<DashboardPerson, 'staff_id' | 'full_name' | 'job_title' | 'org_id' | 'body_name' | 'department_name'> & { left_on: string };
+/** Who left in the last 30 days. */
+export type Leaver = Pick<DashboardPerson, 'staff_id' | 'full_name' | 'job_title' | 'org_id' | 'body_name' | 'department_name'
+  | 'leaving_status' | 'leaving_done' | 'leaving_steps' | 'leaving_next'> & { left_on: string };
 
 export interface Dashboard {
   people: DashboardPerson[];
@@ -446,6 +521,20 @@ export const staffService = {
   addStep: async (values: StepValues): Promise<OnboardingStep> => (await apiClient.post(STAFF.STEPS, values)).data,
   editStep: async (id: string, values: StepValues): Promise<OnboardingStep> => (await apiClient.put(STAFF.STEP(id), values)).data,
   removeStep: async (id: string): Promise<void> => { await apiClient.delete(STAFF.STEP(id)); },
+  leaving: async (): Promise<LeavingList> => (await apiClient.get(STAFF.LEAVING)).data,
+  /** None: they stay */
+  setLastDay: async (staffId: string, lastDay: string | null): Promise<LeavingList> =>
+    (await apiClient.put(STAFF.LAST_DAY(staffId), { last_day: lastDay })).data,
+  tickLeavingStep: async (staffId: string, step: string, done: boolean): Promise<LeavingPerson> =>
+    (await apiClient.put(STAFF.LEAVING_STEP(staffId, step), { done })).data,
+  writeHandover: async (staffId: string, text: string): Promise<LeavingPerson> => (await apiClient.put(STAFF.HANDOVER(staffId), { text })).data,
+  answerSurvey: async (staffId: string, answers: LeavingSurvey): Promise<LeavingPerson> => (await apiClient.put(STAFF.SURVEY(staffId), answers)).data,
+  setAlumni: async (staffId: string, choice: AlumniChoice): Promise<LeavingPerson> => (await apiClient.put(STAFF.ALUMNI_CHOICE(staffId), choice)).data,
+  makeCertificate: async (staffId: string, values: { job_title: string; start_date: string }): Promise<LeavingPerson> =>
+    (await apiClient.post(STAFF.CERTIFICATE(staffId), values)).data,
+  saveCertificate: async (p: Pick<LeavingPerson, 'staff_id' | 'full_name'>): Promise<void> =>
+    saveFile((await apiClient.get(STAFF.CERTIFICATE(p.staff_id), { responseType: 'blob' })).data, `Certificate - ${p.full_name}.pdf`),
+  alumni: async (): Promise<Alumnus[]> => (await apiClient.get(STAFF.ALUMNI)).data,
   dashboard: async (): Promise<Dashboard> => (await apiClient.get(STAFF.DASHBOARD)).data,
   /** Of one body, or of all. */
   saveDashboard: async (what: 'people' | 'tasks', orgId?: string): Promise<void> =>

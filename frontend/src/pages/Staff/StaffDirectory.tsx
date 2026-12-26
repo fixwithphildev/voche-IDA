@@ -13,12 +13,31 @@ import { staffService, type StaffEntry, type StaffMe } from '../../services/staf
 import { EmptyState, LoadingCards, ToneBadge } from '../Admin/AdminParts';
 import { useDialogClasses } from '../Admin/adminUtils';
 import EditDetails from './EditDetails';
+import StaffAlumni from './StaffAlumni';
 import { CONTRACT_TYPES, dayText, STAFF_KEY } from './staffRoles';
+import ViewSwitch from './ViewSwitch';
 
 const canEdit = (p: StaffEntry) => p.can_edit_about || p.can_edit_place || p.can_edit_contract;
 
-/** Who works where: everyone for superadmins, HR and management, my own bodies' people for others. */
+/** Who works here, and who did. */
 export default function StaffDirectory({ me }: { me: StaffMe }) {
+  const [params, setParams] = useSearchParams();
+  const view = params.get('show') === 'alumni' ? 'alumni' : 'now';
+  return (
+    <div className="space-y-6">
+      <div className="flex">
+        <ViewSwitch
+          views={[{ id: 'now', label: 'Working here now' }, { id: 'alumni', label: 'Alumni' }]} view={view} label="Who"
+          onChange={show => setParams({ tab: 'directory', ...(show === 'alumni' && { show }) }, { replace: true })}
+        />
+      </div>
+      {view === 'alumni' ? <StaffAlumni me={me} /> : <People me={me} />}
+    </div>
+  );
+}
+
+/** Who works where: everyone for superadmins, HR and management, my own bodies' people for others. */
+function People({ me }: { me: StaffMe }) {
   const [params, setParams] = useSearchParams();
   const classes = useDialogClasses();
   const [search, setSearch] = useState('');

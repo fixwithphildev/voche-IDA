@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { AlertTriangle, CalendarCheck, CalendarX, Check, ClipboardCheck, Download, FileSignature, Mail } from 'lucide-react';
+import { AlertTriangle, CalendarCheck, CalendarX, Check, ClipboardCheck, DoorOpen, Download, FileSignature, Mail } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
@@ -18,6 +18,9 @@ type Section = 'tasks' | 'onboarding' | 'agreements' | 'dates' | 'checkins';
 const people_ = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
 const byDay = (day: 'start_date' | 'end_date' | 'next_checkin_on' | 'agreement_since') =>
   (a: DashboardPerson, b: DashboardPerson) => (a[day] ?? '').localeCompare(b[day] ?? '');
+
+const leavingSteps = (p: Pick<DashboardPerson, 'leaving_done' | 'leaving_steps' | 'leaving_next'>) =>
+  p.leaving_next ? `${p.leaving_done} of ${p.leaving_steps} steps done · next: ${p.leaving_next}` : 'everything is done';
 
 /** How everyone is doing, for HR and management. The server counts, this page filters by body and groups. */
 export default function StaffDashboard({ me }: { me: StaffMe }) {
@@ -55,8 +58,8 @@ export default function StaffDashboard({ me }: { me: StaffMe }) {
   const stuck = withAgreement.filter(p => p.agreement_stuck).sort(byDay('agreement_since'));
   const underway = withAgreement.filter(p => p.agreement_status !== 'approved' && !p.agreement_stuck).sort(byDay('agreement_since'));
   const joining = people.filter(p => p.joining).sort(byDay('start_date'));
-  const ended = people.filter(p => p.leaving === 'ended').sort(byDay('end_date'));
-  const ending = people.filter(p => p.leaving === 'soon').sort(byDay('end_date'));
+  const leaving = people.filter(p => p.leaving_status).sort(byDay('end_date'));
+  const leavingLate = [...leaving, ...left].filter(p => p.leaving_status === 'late').length;
   const noStart = people.filter(p => !p.start_date).length;
   const checkedIn = people.filter(p => p.next_checkin_on);
   const late = checkedIn.filter(p => p.checkin_due).sort(byDay('next_checkin_on'));
@@ -68,8 +71,8 @@ export default function StaffDashboard({ me }: { me: StaffMe }) {
       text: `${finished} of ${withChecklist.length} finished` },
     { id: 'agreements', label: 'Agreements stuck', value: stuck.length, icon: <FileSignature size={18} />,
       text: `${approved} of ${withAgreement.length} approved` },
-    { id: 'dates', label: 'Contracts ending', value: ending.length + ended.length, icon: <CalendarX size={18} />,
-      text: ended.length ? `${ended.length} already ended` : 'in the next 30 days' },
+    { id: 'dates', label: 'Leaving soon', value: leaving.length, icon: <CalendarX size={18} />,
+      text: leavingLate ? `${leavingLate} with a late step` : 'in the next 30 days' },
     { id: 'checkins', label: 'Check-ins late', value: late.length, icon: <CalendarCheck size={18} />,
       text: `of ${people_(checkedIn.length)} with open tasks` },
   ];
@@ -168,22 +171,24 @@ export default function StaffDashboard({ me }: { me: StaffMe }) {
             </Rows>
           </div>
           <div className="space-y-2">
-            <h3 className="text-sm font-semibold">Leaving ({ended.length + ending.length + left.length})</h3>
+            <h3 className="text-sm font-semibold">Leaving ({leaving.length + left.length})</h3>
             <Rows empty="Nobody leaves around now.">
               {[
-                ...ended.map(p => (
-                  <PersonRow key={p.staff_id} name={p.full_name} about={where(p)} email={p.email} narrow tone="red" badge="Contract has ended"
-                    text={`Ended on ${dayText(p.end_date)}, but their access is still on`} />
-                )),
-                ...ending.map(p => (
-                  <PersonRow key={p.staff_id} name={p.full_name} about={where(p)} email={p.email} narrow tone="amber" badge="Contract ends soon"
-                    text={`Ends on ${dayText(p.end_date)}`} />
+                ...leaving.map(p => (
+                  <PersonRow key={p.staff_id} name={p.full_name} about={where(p)} email={p.email} narrow
+                    tone={p.leaving_status === 'late' ? 'red' : 'amber'} badge={p.leaving_status === 'late' ? 'Leaves soon, late' : 'Leaves soon'}
+                    text={`Last day ${dayText(p.end_date)} · ${leavingSteps(p)}`} />
                 )),
                 ...left.map(p => (
-                  <PersonRow key={p.staff_id} name={p.full_name} about={where(p)} narrow tone="gray" badge="Left" text={`Left on ${dayText(p.left_on)}. Their access is off`} />
+                  <PersonRow key={p.staff_id} name={p.full_name} about={where(p)} narrow
+                    tone={p.leaving_status === 'late' ? 'red' : 'gray'} badge={p.leaving_status === 'late' ? 'Left, late' : 'Left'}
+                    text={[`Left on ${dayText(p.left_on)}`, p.leaving_status && leavingSteps(p)].filter(Boolean).join(' · ')} />
                 )),
               ]}
             </Rows>
+            <Button variant="outline" onClick={() => { setParams({ tab: 'leaving', show: 'people' }); window.scrollTo({ top: 0 }); }}>
+              <DoorOpen /> Everyone who leaves
+            </Button>
           </div>
         </div>)}
 

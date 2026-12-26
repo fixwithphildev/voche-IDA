@@ -185,21 +185,20 @@ async def test_where_people_are_with_their_agreement(client, team, policy, boss)
 async def test_who_joins_and_leaves(client, team, bodies, policy, boss):  # noqa: F811
     hr, row = team["hr"], team["rows"]["writer"]
     for start_on, end_on, joining, leaving in (
-        (day(31), None, None, None), (day(30), None, "soon", None), (day(0), day(30), "new", "soon"), (day(-30), day(31), "new", None),
-        (day(-31), day(0), None, "soon"), (day(-90), day(-1), None, "ended"), (None, None, None, None),
+        (day(31), None, None, None), (day(30), None, "soon", None), (day(0), day(30), "new", "in_progress"), (day(-30), day(31), "new", None),
+        (day(-31), day(20), None, "in_progress"), (None, None, None, None),
     ):
         await change(client, hr, row, start_date=start_on, end_date=end_on)
         entry = await shown(client, boss, row)
-        assert (entry["joining"], entry["leaving"]) == (joining, leaving), (start_on, end_on)
+        assert (entry["joining"], entry["leaving_status"]) == (joining, leaving), (start_on, end_on)
 
     async def left():
         return [(p["staff_id"], p["left_on"]) for p in (await call(client, boss, "GET", "/dashboard"))["left"]]
 
     assert await left() == []
-    await change(client, hr, row, start_date=day(-90), end_date=day(-10))
-    for who in (row, team["rows"]["reader"]):
-        await call(client, team["it"], "PATCH", f"/people/{who}", {"is_active": False})
-    assert await left() == [(team["rows"]["reader"], day(0)), (row, day(-10))]  # not writer's later switch, their contract had ended
+    await change(client, hr, row, start_date=day(-90), end_date=day(-10))  # their access ends by itself
+    await call(client, team["it"], "PATCH", f"/people/{team['rows']['reader']}", {"is_active": False})
+    assert await left() == [(team["rows"]["reader"], day(0)), (row, day(-10))]
     assert row not in {p["staff_id"] for p in (await call(client, boss, "GET", "/dashboard"))["people"]}
     await sql("UPDATE staff_access SET updated_at = NOW() - INTERVAL '31 days' WHERE id = $1", team["rows"]["reader"])
     assert await left() == [(row, day(-10))]

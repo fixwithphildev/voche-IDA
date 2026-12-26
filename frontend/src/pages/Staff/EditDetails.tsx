@@ -14,7 +14,7 @@ import { staffService, type ContractType, type StaffDepartment, type StaffDetail
 import { useDialogClasses } from '../Admin/adminUtils';
 import PersonDialog from './PersonDialog';
 import PickOne from './PickOne';
-import { CONTRACT_TYPES, leadChoices, ROLES, STAFF_KEY } from './staffRoles';
+import { CONTRACT_TYPES, leadChoices, ROLES, STAFF_KEY, today } from './staffRoles';
 
 /**
  * Three groups, each shown only to those who may change it: about (the person and HR), place (HR and
@@ -161,7 +161,12 @@ export default function EditDetails({ person: p, me, departments, onClose }: {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="details-end_date">End date</Label>
-                  <Input {...text('end_date')} type="date" min={form.start_date || undefined} />
+                  <Input {...text('end_date')} type="date" min={form.start_date || undefined} aria-describedby="details-end_date-hint" />
+                  <p id="details-end_date-hint" className={`text-sm ${classes.muted}`}>
+                    {form.end_date && form.end_date < today()
+                      ? 'This day is over, so they can\'t sign in any more once you save.'
+                      : 'Their last day. Their access to the staff area ends by itself after it.'}
+                  </p>
                 </div>
               </div>
             </div>

@@ -5,6 +5,7 @@ The directory and the departments: services/staff_directory_service.py.
 Goals and learning agreements: services/staff_agreement_service.py.
 Tasks and check-ins: services/staff_task_service.py.
 Onboarding checklists: services/staff_onboarding_service.py.
+Leaving, and the alumni: services/staff_leaving_service.py.
 The dashboard: services/staff_dashboard_service.py.
 """
 from datetime import datetime, timezone
@@ -18,14 +19,15 @@ from app.api.dependencies.connections import get_connection
 from app.api.middleware.auth_middleware import security_optional
 from app.schemas.staff import (
     StaffAgreement, StaffAgreementDecision, StaffAgreementRow, StaffAgreementSign, StaffAgreementStart, StaffAgreementText,
-    StaffBody, StaffBodyUpdate, StaffCheckin, StaffCheckinSetting, StaffChecklist, StaffChecklists, StaffChoosePassword, StaffCode,
+    StaffAlumniChoice, StaffAlumnus, StaffBody, StaffBodyUpdate, StaffCertificateValues, StaffCheckin, StaffCheckinSetting, StaffChecklist, StaffChecklists, StaffChoosePassword, StaffCode,
     StaffDashboard, StaffDepartment, StaffDepartmentCreate, StaffDepartmentUpdate,
-    StaffEntry, StaffEntryUpdate, StaffMe, StaffPerson, StaffPersonCreate, StaffPersonUpdate, StaffPersonWithCode, StaffSession,
-    StaffSignIn, StaffStep, StaffStepValues, StaffTaskComment, StaffTaskCreate, StaffTaskDecision, StaffTaskEdit, StaffTasks, StaffTaskUpdate, StaffTaskWithNotes, StaffTick,
+    StaffEntry, StaffEntryUpdate, StaffHandover, StaffLastDay, StaffLeavingList, StaffLeavingPerson, StaffMe, StaffPerson, StaffPersonCreate, StaffPersonUpdate, StaffPersonWithCode, StaffSession,
+    StaffSignIn, StaffStep, StaffStepValues, StaffSurvey, StaffTaskComment, StaffTaskCreate, StaffTaskDecision, StaffTaskEdit, StaffTasks, StaffTaskUpdate, StaffTaskWithNotes, StaffTick,
 )
 from app.services import staff_agreement_service as agreements
 from app.services import staff_dashboard_service as dashboards
 from app.services import staff_directory_service as directory
+from app.services import staff_leaving_service as leaving
 from app.services import staff_login_service as logins
 from app.services import staff_onboarding_service as onboarding
 from app.services import staff_service as service
@@ -78,6 +80,7 @@ async def my_access(staff: service.Staff = Depends(require_staff), conn=Depends(
         "agreements_waiting": await agreements.waiting_for_me(conn, staff),
         "tasks_waiting": await tasks.waiting_for_me(conn, staff),
         **await onboarding.for_me(conn, staff),
+        **await leaving.for_me(conn, staff),
         "bodies": await service.bodies(conn, staff),
     }
 
@@ -312,6 +315,62 @@ async def tick_step(staff_id: UUID, step_id: UUID, data: StaffTick, staff: servi
                     conn=Depends(get_connection)):
     """This step is done, or not after all."""
     return await onboarding.tick(conn, staff, str(staff_id), str(step_id), data.done)
+
+
+@router.get("/leaving", response_model=StaffLeavingList)
+async def list_leaving(staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Myself, the people I lead, and everyone who leaves for HR and management. The IT department: who has left."""
+    return await leaving.leaving(conn, staff)
+
+
+@router.get("/alumni", response_model=List[StaffAlumnus])
+async def list_alumni(staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Those who agreed to it; everyone who has left for HR and management."""
+    return await leaving.alumni(conn, staff)
+
+
+@router.put("/leaving/{staff_id}/last-day", response_model=StaffLeavingList)
+async def set_last_day(staff_id: UUID, data: StaffLastDay, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """HR only: someone leaves, leaves later, or stays after all."""
+    return await leaving.set_last_day(conn, staff, str(staff_id), data.last_day)
+
+
+@router.put("/leaving/{staff_id}/steps/{step}", response_model=StaffLeavingPerson)
+async def tick_leaving_step(staff_id: UUID, step: str, data: StaffTick, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    return await leaving.tick(conn, staff, str(staff_id), step, data.done)
+
+
+@router.put("/leaving/{staff_id}/handover", response_model=StaffLeavingPerson)
+async def write_handover(staff_id: UUID, data: StaffHandover, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """The person who leaves. Their lead, HR and management read it."""
+    return await leaving.write_handover(conn, staff, str(staff_id), data.text)
+
+
+@router.put("/leaving/{staff_id}/survey", response_model=StaffLeavingPerson)
+async def answer_survey(staff_id: UUID, data: StaffSurvey, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """The person who leaves. Only HR reads it."""
+    return await leaving.answer_survey(conn, staff, str(staff_id), data.model_dump())
+
+
+@router.put("/leaving/{staff_id}/alumni", response_model=StaffLeavingPerson)
+async def set_alumni(staff_id: UUID, data: StaffAlumniChoice, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """The person, or HR for them: may former colleagues find them in the alumni list, and how to reach them."""
+    return await leaving.set_alumni(conn, staff, str(staff_id), **data.model_dump())
+
+
+@router.post("/leaving/{staff_id}/certificate", response_model=StaffLeavingPerson, status_code=status.HTTP_201_CREATED)
+async def make_certificate(staff_id: UUID, data: StaffCertificateValues, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """HR only. It replaces the one that was made before."""
+    return await leaving.make_certificate(conn, staff, str(staff_id), **data.model_dump())
+
+
+@router.get("/leaving/{staff_id}/certificate")
+async def read_certificate(staff_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """The PDF, for the person, HR and management."""
+    file_name, document = await leaving.certificate(conn, staff, str(staff_id))
+    return Response(document, media_type="application/pdf", headers={
+        "Content-Disposition": content_disposition(file_name, download=True), "Cache-Control": "private, no-store",
+    })
 
 
 @router.get("/dashboard", response_model=StaffDashboard)

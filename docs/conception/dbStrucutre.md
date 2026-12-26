@@ -597,6 +597,34 @@
 
 ---
 
+### `staff_leaving`
+*Someone who leaves. It starts by itself 30 days before the end date in `staff_profiles`, which is their last day.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `staff_id`        | `UUID`            | `PRIMARY KEY, FOREIGN KEY`| References `staff_access(id)`     |
+| 📅 `started_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | When it started                           |
+| 📅 `stopped_at`      | `TIMESTAMP`       | `NULL`            | They stay after all, or for longer. The row is removed 30 days later |
+| 📅 `access_ended_at` | `TIMESTAMP`       | `NULL`            | When VOCHE switched their access off      |
+| 📝 `handover`, `handover_at` | `VARCHAR(5000)`, `TIMESTAMP` | `NULL` | What their lead needs to know, and when it was written |
+| 📝 `survey`, `survey_at` | `JSONB`, `TIMESTAMP` | `NULL`     | The exit survey. Only HR reads it         |
+| 👥 `show_as_alumni`  | `BOOLEAN`         | `DEFAULT FALSE`   | They agree to be in the alumni list       |
+| 🔗 `contact`         | `VARCHAR(255)`    | `NULL`            | How to reach them afterwards              |
+| 📄 `certificate`, `certificate_at`, `certificate_by` | `BYTEA`, `TIMESTAMP`, `UUID` | `NULL` | The PDF, when it was made and by whom |
+
+---
+
+### `staff_leaving_ticks`
+*The leaving steps that someone ticked. The others VOCHE sees by itself; all of them are in `staff_leaving_service.py`.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `staff_id`, `step` | `UUID`, `VARCHAR(20)` | `PRIMARY KEY` | References `staff_leaving(staff_id)`; `handover`, `files`, `survey`, `handover_checked`, `certificate`, `slack` or `drive` |
+| 👤 `done_by`         | `UUID`            | `FOREIGN KEY, NULL`| References `staff_access(id)`; empty for a VOCHE admin with their own account |
+| 📅 `done_at`         | `TIMESTAMP`       | `DEFAULT NOW()`   | When                                      |
+
+---
+
 ### `working_groups`
 *Collaborative research and advocacy groups.*
 
