@@ -14,7 +14,7 @@ import { staffService, type StaffDepartment, type StaffMe } from '../../services
 import { DecisionDialog, EmptyState, LoadingCards } from '../Admin/AdminParts';
 import { useDialogClasses } from '../Admin/adminUtils';
 import PickOne from './PickOne';
-import { STAFF_KEY } from './staffRoles';
+import { leadChoices, STAFF_KEY } from './staffRoles';
 
 /** The departments of each body. HR and superadmins change them. */
 export default function StaffDepartments({ me, onShowPeople }: { me: StaffMe; onShowPeople: (department: StaffDepartment) => void }) {
@@ -161,7 +161,7 @@ function DepartmentDialog({ department, me, onClose }: { department: StaffDepart
           </div>
           <PickOne
             id="department-lead" label="Lead" none="Nobody yet" value={leadId} onChange={setLeadId}
-            options={leads.map(p => ({ id: p.id, name: p.full_name }))}
+            options={leadChoices(leads)}
             hint={!orgId ? 'Choose the body first to see its people.' : undefined}
           />
           <PickOne

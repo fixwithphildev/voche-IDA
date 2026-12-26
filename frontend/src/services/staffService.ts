@@ -3,7 +3,7 @@ import { STAFF } from '../lib/api';
 import { saveFile } from '../lib/saveFile';
 import { staffSession } from '../lib/staffSession';
 
-export type StaffRole = 'superadmin' | 'hr' | 'admin' | 'editor' | 'viewer';
+export type StaffRole = 'superadmin' | 'hr' | 'admin' | 'lead' | 'editor' | 'viewer';
 
 /** One of the main bodies that run VOCHE together. */
 export interface StaffBody {
@@ -70,6 +70,8 @@ export interface NewStaffPerson {
   email: string;
   role: StaffRole;
   org_id?: string;
+  /** The departments they lead */
+  leads?: string[];
 }
 
 export type ContractType = 'staff' | 'contributor' | 'intern' | 'volunteer' | 'consultant';
@@ -208,7 +210,7 @@ export const staffService = {
   people: async (): Promise<StaffPerson[]> => (await apiClient.get(STAFF.PEOPLE)).data,
   newCode: async (id: string): Promise<StaffPersonWithCode> => (await apiClient.post(STAFF.NEW_CODE(id))).data,
   addPerson: async (person: NewStaffPerson): Promise<StaffPersonWithCode> => (await apiClient.post(STAFF.PEOPLE, person)).data,
-  updatePerson: async (id: string, changes: Partial<Pick<StaffPerson, 'full_name' | 'role' | 'is_active'>>): Promise<StaffPerson> =>
+  updatePerson: async (id: string, changes: Partial<Pick<StaffPerson, 'full_name' | 'role' | 'is_active'> & Pick<NewStaffPerson, 'leads'>>): Promise<StaffPerson> =>
     (await apiClient.patch(STAFF.PERSON(id), changes)).data,
   updateBody: async (orgId: string, changes: Partial<BodyDetails>): Promise<StaffBody> =>
     (await apiClient.patch(STAFF.BODY(orgId), changes)).data,

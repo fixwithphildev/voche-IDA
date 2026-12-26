@@ -230,3 +230,62 @@ async def test_guests_see_nothing_of_it(client, team, policy):  # noqa: F811
                              ("POST", "/departments"), ("PATCH", f"/departments/{policy['id']}"), ("DELETE", f"/departments/{policy['id']}")):
             res = await client.request(method, STAFF + path, json=None if method in ("GET", "DELETE") else {"name": "x"}, headers=headers)
             assert res.status_code == 401 and "Policy" not in res.text, (method, path, res.text)
+
+
+# ── The Lead role ────────────────────────────────────────────────────────────
+
+async def led_by(client, team):  # noqa: F811
+    return {d["name"]: d["lead_id"] for d in await call(client, team["hr"], "GET", "/departments")}
+
+
+async def test_someone_is_promoted_to_lead(client, team, bodies, policy):  # noqa: F811
+    rows, reader = team["rows"], f"/people/{team['rows']['reader']}"
+    finance = await call(client, team["hr"], "POST", "/departments", {"org_id": bodies["ghfc"], "name": "Finance"}, 201)
+    # The role alone: a lead of a project, chosen under "Reports to". They look at their body like a viewer
+    assert (await call(client, team["it"], "PATCH", reader, {"role": "lead"}))["role"] == "lead"
+    me = await call(client, team["reader"], "GET", "/me")
+    assert me["bodies"][0]["my_role"] == "lead" and not me["bodies"][0]["can_edit"] and not me["can_manage_people"]
+    assert await led_by(client, team) == {"Policy": rows["head"], "Finance": None}
+
+    # With departments, also one that someone else led until now: its people get a new lead
+    await call(client, team["it"], "PATCH", reader, {"leads": [policy["id"], finance["id"]]})
+    assert await led_by(client, team) == {"Policy": rows["reader"], "Finance": rows["reader"]}
+    writer = (await entries(client, team["reader"]))[rows["writer"]]
+    assert writer["lead_id"] == rows["reader"] and writer["contract"] == CONTRACT
+    assert (await entries(client, team["head"]))[rows["writer"]]["contract"] is None
+
+    # Another role doesn't take the departments away; leaving them out of the list does
+    await call(client, team["it"], "PATCH", reader, {"role": "editor"})
+    assert await led_by(client, team) == {"Policy": rows["reader"], "Finance": rows["reader"]}
+    await call(client, team["it"], "PATCH", reader, {"leads": [finance["id"]]})
+    assert await led_by(client, team) == {"Policy": None, "Finance": rows["reader"]}
+
+    logged = await sql("SELECT action, metadata::text AS details FROM audit_logs WHERE metadata::text LIKE '%lead%'", fetch="fetch")
+    assert sorted(r["action"] for r in logged) == ["staff.department_changed"] * 3 + ["staff.role_changed"] * 2
+
+
+async def test_a_new_person_starts_as_lead(client, team, bodies, policy):  # noqa: F811
+    new = {"full_name": "Ada Obi", "email": "ada.ida@example.com", "role": "lead", "org_id": bodies["ghfc"], "leads": [policy["id"]]}
+    ada = await call(client, team["it"], "POST", "/people", new, 201)
+    assert ada["role"] == "lead" and ada["code"]
+    assert await led_by(client, team) == {"Policy": ada["id"]}
+    # HR can give them a new code, like for everyone who works for one body
+    assert (await call(client, team["hr"], "POST", f"/people/{ada['id']}/code"))["code"]
+    await call(client, team["it"], "POST", "/people", {**new, "email": "eve.ida@example.com", "org_id": None}, 422)
+
+
+async def test_who_can_be_made_lead_of_what(client, team, bodies, policy):  # noqa: F811
+    rows = team["rows"]
+    reader, before = f"/people/{rows['reader']}", {"Policy": rows["head"], "Care": None}
+    care = await call(client, team["hr"], "POST", "/departments", {"org_id": bodies["phcc"], "name": "Care"}, 201)
+    for name in ("hr", "head", "writer", "reader"):
+        await call(client, team[name], "PATCH", reader, {"role": "lead", "leads": [policy["id"]]}, 403)
+    for leads in ([care["id"]], [policy["id"], care["id"]], ["00000000-0000-0000-0000-000000000000"]):
+        await call(client, team["it"], "PATCH", reader, {"role": "lead", "leads": leads}, 400)  # another body's, or removed
+    await call(client, team["it"], "PATCH", reader, {"is_active": False, "leads": [policy["id"]]}, 400)
+    new = {"full_name": "Ada Obi", "email": "ada.ida@example.com", "role": "lead", "org_id": bodies["ghfc"], "leads": [care["id"]]}
+    await call(client, team["it"], "POST", "/people", new, 400)
+    # Refused means that nothing changed at all, not even the role
+    people = await call(client, team["it"], "GET", "/people")
+    assert {p["id"]: p["role"] for p in people}[rows["reader"]] == "viewer" and len(people) == 5
+    assert await led_by(client, team) == before

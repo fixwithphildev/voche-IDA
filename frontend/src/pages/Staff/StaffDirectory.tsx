@@ -133,7 +133,7 @@ export default function StaffDirectory({ me }: { me: StaffMe }) {
       )}
 
       {open && <Details person={open} onEdit={() => { setOpenId(null); setEditing(open); }} onClose={() => setOpenId(null)} />}
-      {editing && <EditDetails key={editing.id} person={editing} departments={departments.data ?? []} onClose={() => setEditing(null)} />}
+      {editing && <EditDetails key={editing.id} person={editing} me={me} departments={departments.data ?? []} onClose={() => setEditing(null)} />}
     </section>
   );
 }

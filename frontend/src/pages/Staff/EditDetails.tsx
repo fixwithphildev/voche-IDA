@@ -10,17 +10,18 @@ import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { Textarea } from '../../components/ui/textarea';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
-import { staffService, type ContractType, type StaffDepartment, type StaffDetails, type StaffEntry } from '../../services/staffService';
+import { staffService, type ContractType, type StaffDepartment, type StaffDetails, type StaffEntry, type StaffMe } from '../../services/staffService';
 import { useDialogClasses } from '../Admin/adminUtils';
+import PersonDialog from './PersonDialog';
 import PickOne from './PickOne';
-import { CONTRACT_TYPES, STAFF_KEY } from './staffRoles';
+import { CONTRACT_TYPES, leadChoices, ROLES, STAFF_KEY } from './staffRoles';
 
 /**
  * Three groups, each shown only to those who may change it: about (the person and HR), place (HR and
  * superadmins) and contract (HR). Only the shown groups are sent, or the server refuses all of it.
  */
-export default function EditDetails({ person: p, departments, onClose }: {
-  person: StaffEntry; departments: StaffDepartment[]; onClose: () => void;
+export default function EditDetails({ person: p, me, departments, onClose }: {
+  person: StaffEntry; me: StaffMe; departments: StaffDepartment[]; onClose: () => void;
 }) {
   const classes = useDialogClasses();
   const queryClient = useQueryClient();
@@ -33,6 +34,8 @@ export default function EditDetails({ person: p, departments, onClose }: {
     contract_type: p.contract?.contract_type ?? '', weekly_hours: p.contract?.weekly_hours?.toString() ?? '',
     start_date: p.contract?.start_date ?? '', end_date: p.contract?.end_date ?? '',
   });
+  const [changingRole, setChangingRole] = useState(false);
+  const access = people.data?.find(x => x.id === p.id);
   type Name = keyof typeof form;
   const set = (name: Name) => (value: string) => setForm(f => ({ ...f, [name]: value }));
   const text = (name: Name) => ({ id: `details-${name}`, value: form[name], onChange: (e: { target: { value: string } }) => set(name)(e.target.value) });
@@ -69,6 +72,7 @@ export default function EditDetails({ person: p, departments, onClose }: {
   const group = 'space-y-4 border-t border-[hsl(var(--border))] pt-4';
 
   return (
+    <>
     <Dialog open onOpenChange={open => { if (!open && !save.isPending) onClose(); }}>
       <DialogContent className={`sm:max-w-[560px] max-h-[90vh] overflow-y-auto border shadow-xl ${classes.content}`}>
         <form onSubmit={submit} className="space-y-5">
@@ -83,6 +87,12 @@ export default function EditDetails({ person: p, departments, onClose }: {
 
           {p.can_edit_place && (
             <div className={group}>
+              {access && me.can_manage_people && !p.is_me && (
+                <div className="flex items-center justify-between gap-4 rounded-lg border border-[hsl(var(--border))] p-3">
+                  <p className="text-sm min-w-0"><span className={classes.muted}>Role in the staff area:</span> {ROLES[access.role].label}</p>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setChangingRole(true)}>Change role</Button>
+                </div>
+              )}
               <div className="space-y-2">
                 <Label htmlFor="details-job_title">Job title</Label>
                 <Input {...text('job_title')} maxLength={120} placeholder="Policy Officer" />
@@ -94,7 +104,7 @@ export default function EditDetails({ person: p, departments, onClose }: {
               />
               <PickOne
                 id="details-lead" label="Reports to" none="The department's lead" value={form.reports_to} onChange={set('reports_to')}
-                options={leads.map(x => ({ id: x.id, name: x.full_name }))}
+                options={leadChoices(leads)}
                 hint="Only choose someone if it is not the department's lead."
               />
             </div>
@@ -165,5 +175,7 @@ export default function EditDetails({ person: p, departments, onClose }: {
         </form>
       </DialogContent>
     </Dialog>
+    {changingRole && access && <PersonDialog person={access} me={me} onClose={() => setChangingRole(false)} />}
+    </>
   );
 }

@@ -4,8 +4,9 @@ public sign-up: guests have a VOCHE account, but they are not on that list. Staf
 their own staff login: staff_login_service.py.
 
   superadmin  the IT department: adds people, sets their role, edits every body, makes codes
-  hr          sees the people of every body, and makes codes for admins, editors and viewers
+  hr          sees the people of every body, and makes codes for everyone who works for one body
   admin       edits their body and sees its people with their email and last visit
+  lead        looks at their body, and signs the agreements of the people who report to them
   editor      edits their body
   viewer      looks at their body
 
@@ -54,7 +55,7 @@ _PERSON = f"""
 # Superadmins and HR first, then by body and role
 _PERSON_ORDER = """
     ORDER BY s.org_id IS NOT NULL, o.org_name,
-             ARRAY_POSITION(ARRAY['superadmin', 'hr', 'admin', 'editor', 'viewer'], s.role::text), LOWER(s.full_name)
+             ARRAY_POSITION(ARRAY['superadmin', 'hr', 'admin', 'lead', 'editor', 'viewer'], s.role::text), LOWER(s.full_name)
 """
 
 
@@ -198,8 +199,24 @@ async def _get_person(conn, staff: Staff, person_id: str) -> Dict[str, Any]:
     return _person(row, staff)
 
 
+async def _set_leads(conn, staff: Staff, person_id: str, org_id: Any, department_ids: List[Any]) -> None:
+    """Makes them the lead of these departments, and of no others."""
+    wanted = list(set(department_ids))
+    found = await conn.fetchval(
+        "SELECT COUNT(*) FROM staff_departments WHERE id = ANY($1::uuid[]) AND ($2::uuid IS NULL OR org_id = $2)", wanted, org_id)
+    if found != len(wanted):
+        raise HTTPException(status_code=400, detail="One of these departments belongs to another body, or was just removed.")
+    changed = await conn.fetch(
+        "UPDATE staff_departments d SET lead_id = CASE WHEN d.id = ANY($2::uuid[]) THEN $1::uuid END, updated_at = NOW() "
+        "FROM organizations o WHERE o.org_id = d.org_id AND (d.lead_id IS NOT DISTINCT FROM $1::uuid) <> (d.id = ANY($2::uuid[])) "
+        "RETURNING d.id, d.name, COALESCE(o.short_name, o.org_name) AS body_name", person_id, wanted)
+    for row in changed:
+        await log(conn, staff, "staff.department_changed", {"body": row["body_name"], "department": row["name"], "fields": ["lead_id"]},
+                  target_type="staff_department", target_id=str(row["id"]))
+
+
 async def add_person(conn, staff: Staff, *, full_name: str, email: str, role: str,
-                     org_id: Optional[str] = None) -> Dict[str, Any]:
+                     org_id: Optional[str] = None, leads: Optional[List[Any]] = None) -> Dict[str, Any]:
     _superadmins_only(staff)
     body_name = None
     if org_id:
@@ -216,6 +233,8 @@ async def add_person(conn, staff: Staff, *, full_name: str, email: str, role: st
             # a new code: whoever knew the old password must not get the bigger rights with it
             if role in ALL_BODIES_ROLES or not await logins.has_password(conn, email):
                 code = await logins.new_code(conn, email)
+            if leads:
+                await _set_leads(conn, staff, person_id, org_id, leads)
     except asyncpg.UniqueViolationError:
         raise HTTPException(
             status_code=409,
@@ -245,8 +264,9 @@ async def make_code(conn, staff: Staff, person_id: str) -> Dict[str, Any]:
 async def update_person(conn, staff: Staff, person_id: str, changes: Dict[str, Any]) -> Dict[str, Any]:
     _superadmins_only(staff)
     before = await _get_person(conn, staff, person_id)
+    leads = changes.pop("leads", None)
     changes = {k: v for k, v in changes.items() if v is not None and v != before[k]}
-    if not changes:
+    if not changes and leads is None:
         return before
     if before["is_me"] and ("role" in changes or "is_active" in changes):
         raise HTTPException(status_code=400, detail="You can't change your own access. Ask another superadmin.")
@@ -256,8 +276,14 @@ async def update_person(conn, staff: Staff, person_id: str, changes: Dict[str, A
             detail="Roles for all bodies and roles in one body are separate. Add the person again with the other role, "
                    "then switch this one off.",
         )
-    columns = ", ".join(f"{name} = ${i}" for i, name in enumerate(changes, start=2))
-    await conn.execute(f"UPDATE staff_access SET {columns}, updated_at = NOW() WHERE id = $1", person_id, *changes.values())
+    if leads and not changes.get("is_active", before["is_active"]):
+        raise HTTPException(status_code=400, detail="Switch their access on first: a lead has to be able to sign in.")
+    async with conn.transaction():
+        if changes:
+            columns = ", ".join(f"{name} = ${i}" for i, name in enumerate(changes, start=2))
+            await conn.execute(f"UPDATE staff_access SET {columns}, updated_at = NOW() WHERE id = $1", person_id, *changes.values())
+        if leads is not None:
+            await _set_leads(conn, staff, person_id, before["org_id"], leads)
 
     about = {"target_type": "staff_access", "target_id": person_id}
     where = before["body_name"] or "All bodies"

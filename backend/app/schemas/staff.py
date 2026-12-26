@@ -6,7 +6,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
-StaffRole = Literal["superadmin", "hr", "admin", "editor", "viewer"]
+StaffRole = Literal["superadmin", "hr", "admin", "lead", "editor", "viewer"]
 ALL_BODIES_ROLES = ("superadmin", "hr")
 
 
@@ -103,6 +103,7 @@ class StaffPersonCreate(_Address):
     full_name: str = Field(max_length=255)
     role: StaffRole
     org_id: Optional[UUID] = None
+    leads: Optional[List[UUID]] = Field(None, max_length=50)  # the departments they lead
 
     _name = field_validator("full_name")(_clean_name)
 
@@ -119,6 +120,7 @@ class StaffPersonUpdate(BaseModel):
     full_name: Optional[str] = Field(None, max_length=255)
     role: Optional[StaffRole] = None
     is_active: Optional[bool] = None
+    leads: Optional[List[UUID]] = Field(None, max_length=50)  # the departments they lead, and no others
 
     _name = field_validator("full_name")(_clean_name)
 

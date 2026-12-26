@@ -90,7 +90,7 @@ async def add_person(data: StaffPersonCreate, staff: service.Staff = Depends(req
     """Superadmins only. The answer has the one-time code to give to the person."""
     return await service.add_person(
         conn, staff, full_name=data.full_name, email=data.email, role=data.role,
-        org_id=str(data.org_id) if data.org_id else None,
+        org_id=str(data.org_id) if data.org_id else None, leads=data.leads,
     )
 
 
@@ -103,7 +103,7 @@ async def make_code(person_id: UUID, staff: service.Staff = Depends(require_staf
 @router.patch("/people/{person_id}", response_model=StaffPerson)
 async def update_person(person_id: UUID, data: StaffPersonUpdate, staff: service.Staff = Depends(require_staff),
                         conn=Depends(get_connection)):
-    """Superadmins only: change a name or role, or switch access off and on."""
+    """Superadmins only: change a name, a role or which departments they lead, or switch access off and on."""
     return await service.update_person(conn, staff, str(person_id), data.model_dump(exclude_unset=True))
 
 

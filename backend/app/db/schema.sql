@@ -811,7 +811,7 @@ CREATE TABLE IF NOT EXISTS staff_access (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT check_staff_email CHECK (email = LOWER(email)),
-    CONSTRAINT check_staff_role CHECK (role IN ('superadmin', 'hr', 'admin', 'editor', 'viewer')),
+    CONSTRAINT check_staff_role CHECK (role IN ('superadmin', 'hr', 'admin', 'lead', 'editor', 'viewer')),
     CONSTRAINT check_staff_scope CHECK ((role IN ('superadmin', 'hr')) = (org_id IS NULL))
 );
 

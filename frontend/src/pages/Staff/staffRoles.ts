@@ -1,18 +1,24 @@
-import type { AgreementRow, AgreementStatus, ContractType, LearningType, LoginState, StaffBody, StaffMe, StaffRole } from '../../services/staffService';
+import type { AgreementRow, AgreementStatus, ContractType, LearningType, LoginState, StaffBody, StaffMe, StaffPerson, StaffRole } from '../../services/staffService';
 import { formatDate, type Tone } from '../Admin/adminUtils';
 
 export const STAFF_KEY = ['staff'];
 
 export const ROLES: Record<StaffRole, { label: string; does: string; tone: Tone }> = {
   superadmin: { label: 'Superadmin', does: 'The IT department. Adds people, sets their role, makes codes, and edits every body and its departments.', tone: 'red' },
-  hr: { label: 'HR', does: 'Sees the people of every body with their contract, approves their agreements, runs the departments, and makes new codes for admins, editors and viewers.', tone: 'amber' },
+  hr: { label: 'HR', does: 'Sees the people of every body with their contract, approves their agreements, runs the departments, and makes new codes for admins, leads, editors and viewers.', tone: 'amber' },
   admin: { label: 'Admin', does: 'Edits their body, and sees its people with their email address and last visit.', tone: 'blue' },
+  lead: { label: 'Lead', does: 'Leads a department or a project, and signs the agreements of the people who report to them. Looks at their body without changing it.', tone: 'blue' },
   editor: { label: 'Editor', does: "Edits their body's details.", tone: 'green' },
   viewer: { label: 'Viewer', does: 'Looks at their body, without changing anything.', tone: 'gray' },
 };
 
 export const ALL_BODIES_ROLES: StaffRole[] = ['superadmin', 'hr'];
-export const BODY_ROLES: StaffRole[] = ['admin', 'editor', 'viewer'];
+export const BODY_ROLES: StaffRole[] = ['admin', 'lead', 'editor', 'viewer'];
+
+/** The choices for a lead: those with the Lead role first, and marked. Someone with another role can lead too. */
+export const leadChoices = (people: StaffPerson[]) =>
+  [...people].sort((a, b) => Number(b.role === 'lead') - Number(a.role === 'lead'))
+    .map(p => ({ id: p.id, name: p.role === 'lead' ? `${p.full_name} (Lead)` : p.full_name }));
 
 /** Instead of the last visit, while someone can't sign in with a password of their own. */
 export const LOGIN_STATES: Record<Exclude<LoginState, 'ready'>, string> = {

@@ -413,7 +413,7 @@
 | 📧 `email`           | `VARCHAR(255)`    | `NOT NULL`        | Lower case                                |
 | 👤 `full_name`       | `VARCHAR(255)`    | `NOT NULL`        | Name shown in the staff area              |
 | 🏢 `org_id`          | `UUID`            | `FOREIGN KEY, NULL`| References `organizations(org_id)`; empty for `superadmin` and `hr` |
-| 🎭 `role`            | `VARCHAR(20)`     | `NOT NULL`        | `superadmin`, `hr`, `admin`, `editor`, `viewer` |
+| 🎭 `role`            | `VARCHAR(20)`     | `NOT NULL`        | `superadmin`, `hr`, `admin`, `lead`, `editor`, `viewer` |
 | ✅ `is_active`       | `BOOLEAN`         | `DEFAULT TRUE`    | Switched off when somebody leaves         |
 | 👮 `added_by`        | `UUID`            | `FOREIGN KEY, NULL`| References `users(id)`                   |
 | 👀 `last_seen_at`    | `TIMESTAMP`       | `NULL`            | Last visit to the staff area              |
