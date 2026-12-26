@@ -7,7 +7,7 @@ after a week. Those who prefer it get it on Mondays, or never, and choose what i
 
   tasks     their check-in, tasks that are late or due soon, and tasks to confirm. Leads and HR
             also hear which tasks of their people are late. And the deadlines of the calls for proposals
-            they look after, two weeks and three days before
+            they look after and of the projects they lead, two weeks and three days before
   lists     agreements to sign, and the steps of the onboarding and leaving checklists
   calendar  meetings, deadlines, events and days off until the next email
   news      new posts, by title
@@ -36,6 +36,7 @@ from app.services import staff_leaving_service as leaving
 from app.services import staff_login_service as logins
 from app.services import staff_news_service as news
 from app.services import staff_onboarding_service as onboarding
+from app.services import staff_project_service as projects
 from app.services import staff_service as area
 from app.services import staff_task_service as tasks
 from app.services.email import EmailError, EmailService, page, text_block
@@ -48,7 +49,7 @@ TOPICS = ("tasks", "lists", "calendar", "news")
 MORNING = 6  # UTC: between 7 and 9 in Switzerland, depending on the summer time
 AGAIN = timedelta(days=7)  # what still waits after this is worth another email
 SOON = timedelta(days=3)  # so a Friday covers the Monday
-IN_GOOD_TIME = timedelta(days=14)  # a proposal takes longer than a task
+IN_GOOD_TIME = timedelta(days=14)  # a proposal and a project take longer than a task
 RECENTLY = timedelta(days=14)
 MOST_LINES = 8  # of each part
 MOST_FAILURES = 3  # in a row: then something is wrong with the sending, not with an address
@@ -111,6 +112,23 @@ async def _funding(conn, staff: Staff, today: date, until: date) -> List[Line]:
             # The same call counts as new again when it gets close
             near = "near" if day <= max(today + SOON, until) else "ahead"
             lines.append(Line(COMING, f"{key}:{day}:{near}", f"The {which}deadline of “{call['title']}” ({call['funder']}) is {_day(day, today)}."))
+    return lines
+
+
+async def _projects(conn, staff: Staff, today: date, until: date) -> List[Line]:
+    lines = []
+    for project in await projects.mine(conn, staff):
+        day, title, key = project["deadline"], f"“{project['title']}”", f"project:{project['id']}"
+        if not project["is_lead"]:
+            continue
+        if day and day < today:
+            lines.append(Line(WAITING, f"{key}:{day}:passed", f"The deadline of the project {title} was {_day(day, today)}. Say that it is finished, or choose a new one."))
+        elif project["quiet"]:
+            last = project["updated_at"].date()
+            lines.append(Line(WAITING, f"{key}:{last}:quiet", f"The last update of the project {title} was {_day(last, today)}. Say how it is going now."))
+        if day and today <= day <= today + IN_GOOD_TIME:
+            near = "near" if day <= max(today + SOON, until) else "ahead"
+            lines.append(Line(COMING, f"{key}:{day}:{near}", f"The deadline of the project {title} is {_day(day, today)}."))
     return lines
 
 
@@ -180,6 +198,7 @@ async def _all(conn, staff: Staff, left_out: List[str], now: datetime, until: da
     if "tasks" not in left_out:
         lines += await _tasks(conn, staff, now.date(), until)
         lines += await _funding(conn, staff, now.date(), until)
+        lines += await _projects(conn, staff, now.date(), until)
     if "lists" not in left_out:
         lines += await _lists(conn, staff, now.date())
     if "calendar" not in left_out:

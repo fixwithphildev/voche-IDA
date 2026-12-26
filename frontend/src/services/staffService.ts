@@ -56,6 +56,8 @@ export interface StaffMe {
   news_unread: number;
   /** Calls I look after whose deadline has passed, and nobody has said how it went */
   funding_waiting: number;
+  /** Projects I lead whose deadline has passed, or without news for a month */
+  projects_waiting: number;
   bodies: StaffBody[];
 }
 
@@ -230,8 +232,8 @@ export interface StaffTask {
   department_name?: string | null;
   lead_name?: string | null;
   hr_name?: string | null;
-  /** deliverable: from their agreement. assigned: by their lead or HR. own: by themselves. meeting: an action item */
-  kind: 'deliverable' | 'assigned' | 'own' | 'meeting';
+  /** deliverable: from their agreement. assigned: by their lead or HR. own: by themselves. meeting: an action item. project: of a project */
+  kind: 'deliverable' | 'assigned' | 'own' | 'meeting' | 'project';
   title: string;
   /** For a deliverable: how you know it is done */
   details?: string | null;
@@ -244,6 +246,9 @@ export interface StaffTask {
   meeting_id?: string | null;
   meeting_title?: string | null;
   meeting_on?: string | null;
+  /** None once the project is removed */
+  project_id?: string | null;
+  project_title?: string | null;
   done_at?: string | null;
   confirmed_at?: string | null;
   confirmed_by_name?: string | null;
@@ -464,8 +469,8 @@ export interface CalendarValues {
 /** Of what repeats there is one for each time, all with the same id. */
 export interface CalendarEntry extends NewsAudience {
   id: string;
-  /** A task comes from the tasks: mine, or of someone I lead. Funding: the deadline of a call I look after */
-  kind: CalendarKind | 'task' | 'funding';
+  /** A task comes from the tasks: mine, or of someone I lead. Funding: the deadline of a call I look after. Project: of one I work on */
+  kind: CalendarKind | 'task' | 'funding' | 'project';
   /** A meeting: where it was planned. Where I am it can be another day */
   day: string;
   last_day: string;
@@ -557,8 +562,8 @@ export interface FundingList {
   can_import: string[];
 }
 
-/** What someone has to do after a meeting. The id is the one of the task */
-export interface ActionItem {
+/** What someone has to do for a project, or after a meeting. The id is the one of the task */
+export interface WorkItem {
   id: string;
   staff_id: string;
   full_name: string;
@@ -571,6 +576,9 @@ export interface ActionItem {
   is_mine: boolean;
   /** The task, with what was written about it */
   can_open: boolean;
+}
+export type WorkItemValues = Pick<WorkItem, 'title' | 'due_date'>;
+export interface ActionItem extends WorkItem {
   meeting_id: string;
   meeting_title: string;
   meeting_on: string;
@@ -619,6 +627,70 @@ export interface Meetings {
   /** For whom I can write notes */
   places: NewsAudience[];
 }
+
+export type ProjectStage = 'planned' | 'running' | 'on_hold' | 'finished' | 'stopped';
+export type ProjectHealth = 'green' | 'amber' | 'red';
+export interface ProjectPerson { staff_id: string; full_name: string; leads: boolean; is_me: boolean }
+export interface ProjectUpdate {
+  id: string;
+  author_name?: string | null;
+  /** Without these two, something else changed, such as the deadline */
+  stage?: ProjectStage | null;
+  health?: ProjectHealth | null;
+  text?: string | null;
+  created_at: string;
+}
+export interface ProjectRow extends NewsAudience {
+  id: string;
+  title: string;
+  details?: string | null;
+  deadline?: string | null;
+  link?: string | null;
+  stage: ProjectStage;
+  health: ProjectHealth;
+  /** The leads first */
+  people: ProjectPerson[];
+  tasks: number;
+  tasks_done: number;
+  /** What the last update said */
+  update_text?: string | null;
+  updated_by_name?: string | null;
+  /** Without updates: when it was started here */
+  updated_at: string;
+  author_name?: string | null;
+  created_at: string;
+  edited_at?: string | null;
+  /** The deadline, and it isn't finished */
+  passed: boolean;
+  /** It is running, and nobody has said how for a month */
+  quiet: boolean;
+  /** For me, because I lead it */
+  waiting: boolean;
+  /** I work on it */
+  is_mine: boolean;
+  is_lead: boolean;
+  /** Also give tasks, and say how it is going */
+  can_edit: boolean;
+  can_remove: boolean;
+}
+export interface Project extends ProjectRow {
+  /** The newest first */
+  updates: ProjectUpdate[];
+  items: WorkItem[];
+}
+export interface ProjectList {
+  /** By deadline */
+  projects: ProjectRow[];
+  /** For whom I can start one */
+  places: Pick<NewsAudience, 'org_id' | 'body_name'>[];
+}
+export interface ProjectValues {
+  title: string; details: string; department_id: string | null; deadline: string | null; link: string;
+  leads: string[];
+  /** The others who work on it */
+  team: string[];
+}
+export interface ProjectUpdateValues { stage: ProjectStage; health: ProjectHealth; text: string }
 
 export interface Alumnus extends AlumniChoice, Pick<LeavingPerson, 'staff_id' | 'full_name' | 'job_title' | 'body_name' | 'department_name'> {
   left_on: string;
@@ -765,9 +837,21 @@ export const staffService = {
     (await apiClient.post(STAFF.MEETINGS, values)).data,
   editMeeting: async (id: string, values: MeetingValues & { version: number }): Promise<Meeting> => (await apiClient.put(STAFF.MEETING(id), values)).data,
   removeMeeting: async (id: string): Promise<void> => { await apiClient.delete(STAFF.MEETING(id)); },
-  addActionItem: async (id: string, item: Pick<ActionItem, 'staff_id' | 'title' | 'due_date'>): Promise<Meeting> => (await apiClient.post(STAFF.MEETING_ITEMS(id), item)).data,
-  editActionItem: async (id: string, taskId: string, item: Pick<ActionItem, 'title' | 'due_date'>): Promise<Meeting> => (await apiClient.put(STAFF.MEETING_ITEM(id, taskId), item)).data,
+  addActionItem: async (id: string, item: WorkItemValues & { staff_id: string }): Promise<Meeting> => (await apiClient.post(STAFF.MEETING_ITEMS(id), item)).data,
+  editActionItem: async (id: string, taskId: string, item: WorkItemValues): Promise<Meeting> => (await apiClient.put(STAFF.MEETING_ITEM(id, taskId), item)).data,
   removeActionItem: async (id: string, taskId: string): Promise<Meeting> => (await apiClient.delete(STAFF.MEETING_ITEM(id, taskId))).data,
+  projects: async (): Promise<ProjectList> => (await apiClient.get(STAFF.PROJECTS)).data,
+  project: async (id: string): Promise<Project> => (await apiClient.get(STAFF.PROJECT(id))).data,
+  /** Who can work on a new project of this body, or of all of them, or on this one */
+  projectPeople: async (of: { org_id?: string | null; project_id?: string }): Promise<MeetingReader[]> =>
+    (await apiClient.get(STAFF.PROJECT_PEOPLE, { params: of })).data,
+  addProject: async (values: ProjectValues & { org_id: string | null; stage: ProjectStage }): Promise<Project> => (await apiClient.post(STAFF.PROJECTS, values)).data,
+  editProject: async (id: string, values: ProjectValues): Promise<Project> => (await apiClient.put(STAFF.PROJECT(id), values)).data,
+  removeProject: async (id: string): Promise<void> => { await apiClient.delete(STAFF.PROJECT(id)); },
+  updateProject: async (id: string, values: ProjectUpdateValues): Promise<Project> => (await apiClient.post(STAFF.PROJECT_UPDATES(id), values)).data,
+  addProjectTask: async (id: string, item: WorkItemValues & { staff_id: string }): Promise<Project> => (await apiClient.post(STAFF.PROJECT_TASKS(id), item)).data,
+  editProjectTask: async (id: string, taskId: string, item: WorkItemValues): Promise<Project> => (await apiClient.put(STAFF.PROJECT_TASK(id, taskId), item)).data,
+  removeProjectTask: async (id: string, taskId: string): Promise<Project> => (await apiClient.delete(STAFF.PROJECT_TASK(id, taskId))).data,
   fundraising: async (): Promise<FundingList> => (await apiClient.get(STAFF.FUNDING)).data,
   addFundingCall: async (values: FundingValues & Pick<FundingCall, 'org_id' | 'stage'>): Promise<FundingCall> => (await apiClient.post(STAFF.FUNDING, values)).data,
   editFundingCall: async (id: string, values: FundingValues): Promise<FundingCall> => (await apiClient.put(STAFF.FUNDING_CALL(id), values)).data,
@@ -850,7 +934,7 @@ export const staffService = {
   sendTestEmail: async (): Promise<void> => { await apiClient.post(STAFF.TEST_EMAIL); },
   dashboard: async (): Promise<Dashboard> => (await apiClient.get(STAFF.DASHBOARD)).data,
   /** Of one body, or of all. */
-  saveDashboard: async (what: 'people' | 'tasks', orgId?: string): Promise<void> =>
+  saveDashboard: async (what: 'people' | 'tasks' | 'projects', orgId?: string): Promise<void> =>
     saveFile((await apiClient.get(STAFF.DASHBOARD_EXPORT, { params: { what, org_id: orgId }, responseType: 'blob' })).data,
       `voche-staff-${what}-${new Date().toLocaleDateString('en-CA')}.csv`),
   setCheckins: async (orgId: string, every: CheckinEvery): Promise<StaffBody> => (await apiClient.put(STAFF.CHECKINS(orgId), { every })).data,

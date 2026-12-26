@@ -10,7 +10,7 @@ Who does which step:
 
   person  writes the handover, moves their files and answers the exit survey
   lead    checks the handover
-  hr      makes the certificate, and finds someone for the departments and people they leave behind.
+  hr      makes the certificate, and finds someone for the departments, projects and people they leave behind.
           HR can also tick everyone's steps, also when one isn't needed
   it      removes them from Slack and Google Drive. VOCHE can't do that by itself
   voche   ends their access
@@ -68,6 +68,10 @@ _LEAVING = f"""
            CASE WHEN NOT s.is_active THEN COALESCE(l.access_ended_at, s.updated_at) END AS access_at,
            EXISTS (SELECT 1 FROM staff_access x WHERE x.email = s.email AND x.is_active AND x.id <> s.id) AS works_elsewhere,
            ARRAY(SELECT x.name FROM staff_departments x WHERE s.id IN (x.lead_id, x.hr_id) ORDER BY LOWER(x.name)) AS departments,
+           ARRAY(SELECT x.title FROM staff_projects x JOIN staff_project_people w ON w.project_id = x.id AND w.staff_id = s.id AND w.leads
+                 WHERE x.stage NOT IN ('finished', 'stopped') AND NOT EXISTS (
+                       SELECT 1 FROM staff_project_people other JOIN staff_access a ON a.id = other.staff_id AND a.is_active
+                       WHERE other.project_id = x.id AND other.leads AND a.id <> s.id) ORDER BY LOWER(x.title)) AS projects,
            (SELECT COUNT(*) FROM staff_profiles r JOIN staff_access a ON a.id = r.staff_id AND a.is_active WHERE r.reports_to = s.id) AS reports
     FROM staff_leaving l
     JOIN staff_access s ON s.id = l.staff_id
@@ -98,11 +102,11 @@ async def catch_up(conn) -> None:
 # Reading
 # ----------------------------------------------------------------------
 def _left_behind(row) -> Optional[str]:
-    """The departments and people that need someone else."""
-    parts = [f"the department{'s' if len(row['departments']) > 1 else ''} {', '.join(row['departments'])}"] if row["departments"] else []
+    """The departments, projects and people that need someone else."""
+    parts = [f"the {what}{'s' if len(row[f'{what}s']) > 1 else ''} {', '.join(row[f'{what}s'])}" for what in ("department", "project") if row[f"{what}s"]]
     if row["reports"]:
         parts.append(f"{'1 person who reports' if row['reports'] == 1 else str(row['reports']) + ' people who report'} to {row['full_name']}")
-    return f"Someone else is needed for {' and '.join(parts)}." if parts else None
+    return f"Someone else is needed for {', '.join(parts[:-1])}{' and ' if parts[1:] else ''}{parts[-1]}." if parts else None
 
 
 def _due(row, days: int) -> date:

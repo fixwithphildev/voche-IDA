@@ -55,6 +55,8 @@ async def _build_schema(conn):
                 END LOOP;
             END $$;
         """)
+        # The same clock as the live database and the tests, also between midnight here and midnight UTC
+        await conn.execute("DO $$ BEGIN EXECUTE format('ALTER DATABASE %I SET timezone TO %L', current_database(), 'UTC'); END $$")
         await conn.execute((DB_DIR / "schema.sql").read_text(encoding="utf-8"))
         await conn.execute((DB_DIR / "indexes.sql").read_text(encoding="utf-8"))
         await run_migrations(conn)
@@ -104,6 +106,7 @@ async def setup_test_db():
         async with pool.acquire() as conn:
             if not _schema_built:
                 await _build_schema(conn)
+                await pool.expire_connections()  # new ones have the right clock
                 _schema_built = True
             await _empty_all_tables(conn)
     except Exception as e:

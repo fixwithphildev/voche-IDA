@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { AlertTriangle, CalendarCheck, CalendarX, Check, ClipboardCheck, DoorOpen, Download, FileSignature, Mail } from 'lucide-react';
+import { AlertTriangle, CalendarCheck, CalendarX, Check, ClipboardCheck, DoorOpen, Download, FileSignature, FolderKanban, LifeBuoy, Mail } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
@@ -10,10 +10,12 @@ import { useErrorHandler } from '../../hooks/useErrorHandler';
 import { staffService, type DashboardPerson, type StaffMe } from '../../services/staffService';
 import { EmptyState, LoadingCards, ToneBadge } from '../Admin/AdminParts';
 import { formatDate, useDialogClasses, type Tone } from '../Admin/adminUtils';
+import ProjectRows from './ProjectRows';
+import { isOver, leadsOf } from './projectStates';
 import { AGREEMENT_STATES, agreementNews, dayText, ONBOARDING_STATES, STAFF_KEY } from './staffRoles';
 import TaskHealth, { addUp } from './TaskHealth';
 
-type Section = 'tasks' | 'onboarding' | 'agreements' | 'dates' | 'checkins';
+type Section = 'projects' | 'tasks' | 'onboarding' | 'agreements' | 'dates' | 'checkins';
 
 const people_ = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`;
 const byDay = (day: 'start_date' | 'end_date' | 'next_checkin_on' | 'agreement_since') =>
@@ -29,15 +31,16 @@ export default function StaffDashboard({ me }: { me: StaffMe }) {
   const { handleError } = useErrorHandler();
   const sections = useRef<Partial<Record<Section, HTMLElement | null>>>({});
   const board = useQuery({ queryKey: [...STAFF_KEY, 'dashboard'], queryFn: staffService.dashboard, staleTime: 0 });
+  const projects = useQuery({ queryKey: [...STAFF_KEY, 'projects'], queryFn: staffService.projects, staleTime: 0 });
   const bodyId = me.bodies.find(b => b.org_id === params.get('body'))?.org_id;
   const download = useMutation({
-    mutationFn: (what: 'people' | 'tasks') => staffService.saveDashboard(what, bodyId),
+    mutationFn: (what: 'people' | 'tasks' | 'projects') => staffService.saveDashboard(what, bodyId),
     onSuccess: () => toast.success('The file is in your downloads. Keep it private: it has personal details'),
     onError: (err) => handleError(err, 'The file could not be made.'),
   });
 
-  if (board.isLoading) return <LoadingCards />;
-  if (!board.data) {
+  if (board.isLoading || projects.isLoading) return <LoadingCards />;
+  if (!board.data || !projects.data) {
     return <EmptyState icon={<AlertTriangle size={22} />} title="Could not load the dashboard" text="Check your connection and try again." />;
   }
   const inBody = <T extends { org_id?: string | null }>(list: T[]) => list.filter(p => !bodyId || p.org_id === bodyId);
@@ -47,6 +50,11 @@ export default function StaffDashboard({ me }: { me: StaffMe }) {
   const where = (p: Pick<DashboardPerson, 'job_title' | 'department_name' | 'body_name'>) =>
     [p.job_title, p.department_name ?? 'No department', severalBodies && (p.body_name ?? 'All bodies')].filter(Boolean).join(' · ');
 
+  const now = inBody(projects.data.projects).filter(p => !isOver(p.stage));
+  const [red, amber] = [now.filter(p => p.health === 'red'), now.filter(p => p.health === 'amber')];
+  // On track, but someone should still look at them
+  const unclear = now.filter(p => p.health === 'green' && (p.passed || p.quiet || leadsOf(p).length === 0));
+  const lookAt = [...red, ...amber, ...unclear];
   const tasks = addUp(people);
   const open = tasks.on_track + tasks.blocked + tasks.late;
   const withChecklist = people.filter(p => p.onboarding_status);
@@ -65,6 +73,8 @@ export default function StaffDashboard({ me }: { me: StaffMe }) {
   const late = checkedIn.filter(p => p.checkin_due).sort(byDay('next_checkin_on'));
 
   const tiles: { id: Section; label: string; value: number; text: string; icon: ReactNode }[] = [
+    { id: 'projects', label: 'Projects in need of help', value: red.length, icon: <LifeBuoy size={18} />,
+      text: `of ${now.length}${amber.length ? `, and ${amber.length} ${amber.length === 1 ? 'needs' : 'need'} attention` : ''}` },
     { id: 'tasks', label: 'Late tasks', value: tasks.late, icon: <AlertTriangle size={18} />,
       text: `of ${open} open${tasks.blocked ? `, and ${tasks.blocked} blocked` : ''}` },
     { id: 'onboarding', label: 'Onboarding late', value: behind.length, icon: <ClipboardCheck size={18} />,
@@ -105,17 +115,17 @@ export default function StaffDashboard({ me }: { me: StaffMe }) {
             </Select>
           )}
           <div className="grid grid-cols-2 sm:flex gap-2 w-full sm:w-auto sm:ml-auto">
-            {(['people', 'tasks'] as const).map(what => (
-              <Button key={what} variant="outline" onClick={() => download.mutate(what)} disabled={download.isPending}
+            {(['people', 'tasks', 'projects'] as const).map(what => (
+              <Button key={what} variant="outline" className="last:col-span-2" onClick={() => download.mutate(what)} disabled={download.isPending}
                 aria-label={`Download the ${what} as a spreadsheet file`}>
-                <Download /> {what === 'people' ? 'People' : 'Tasks'} (CSV)
+                <Download /> {what[0].toUpperCase() + what.slice(1)} (CSV)
               </Button>
             ))}
           </div>
         </div>
-        <ul className="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
+        <ul className="grid grid-cols-2 md:grid-cols-3 gap-3 sm:gap-4">
           {tiles.map(t => (
-            <li key={t.id} className="last:col-span-2 lg:last:col-span-1">
+            <li key={t.id}>
               <button
                 type="button" onClick={() => sections.current[t.id]?.scrollIntoView({ behavior: 'smooth' })}
                 className="h-full w-full flex flex-col items-start text-left rounded-xl border border-[hsl(var(--border))] bg-card p-4 sm:p-5 cursor-pointer transition-colors hover:border-primary-color/50"
@@ -131,8 +141,18 @@ export default function StaffDashboard({ me }: { me: StaffMe }) {
         </ul>
       </div>
 
+      {section('projects', 'Projects',
+        'Those that need help or attention, and those with a deadline that has passed, no news for a month, or nobody who leads them.',
+        <>
+          {lookAt.length > 0
+            ? <ProjectRows projects={lookAt.slice(0, FIRST)} severalBodies={severalBodies} onOpen={project => { setParams({ tab: 'projects', project }); window.scrollTo({ top: 0 }); }} />
+            : <Card className="p-5"><p className="text-sm text-muted-foreground">{now.length ? 'All projects are on track.' : 'No project is planned or running now.'}</p></Card>}
+          <Button variant="outline" onClick={() => { setParams({ tab: 'projects' }); window.scrollTo({ top: 0 }); }}><FolderKanban /> All projects</Button>
+          {lookAt.length > FIRST && <span className="ml-3 text-sm text-muted-foreground">{lookAt.length - FIRST} more like these are in the list.</span>}
+        </>)}
+
       {section('tasks', 'Deliverables and tasks',
-        "Deliverables, and tasks given by a lead or HR. What people add for themselves doesn't count. A blocked task that is late counts as late.",
+        "Deliverables, tasks given by a lead or HR, and those from projects and meetings. What people add for themselves doesn't count. A blocked task that is late counts as late.",
         <TaskHealth
           key={bodyId} people={people} severalBodies={severalBodies}
           onOpenPerson={id => { setParams({ tab: 'tasks', show: 'led', person: id }); window.scrollTo({ top: 0 }); }}

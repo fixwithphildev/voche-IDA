@@ -85,7 +85,7 @@ export default function StaffTasks({ me }: { me: StaffMe }) {
       {view === 'mine' && (
         <>
           {mine.some(isOpen) && <CheckInCard places={myPlaces} open={mine.filter(isOpen).length} onStart={() => go({ checkin: '1' })} />}
-          <TaskList tasks={mine} onOpen={open} empty="The deliverables of your agreement come here once HR has approved it, and what you have to do after a meeting. You can add your own tasks too." />
+          <TaskList tasks={mine} onOpen={open} empty="The deliverables of your agreement come here once HR has approved it, and what you have to do for a project or after a meeting. You can add your own tasks too." />
         </>
       )}
       {view === 'led' && (

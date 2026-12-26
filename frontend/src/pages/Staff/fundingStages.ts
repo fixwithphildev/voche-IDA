@@ -1,6 +1,6 @@
 import type { FundingCall, FundingStage } from '../../services/staffService';
 import type { Tone } from '../Admin/adminUtils';
-import { today } from './staffRoles';
+import { daysLeft } from './staffRoles';
 
 /** In the order a call goes through them. */
 export const STAGES: Record<FundingStage, { label: string; tone: Tone; hint: string }> = {
@@ -29,15 +29,8 @@ export const GROUPS: { id: string; title: string; text?: string; closed?: boolea
 /** In the order of the page. */
 export const SHOWN_GROUPS = ['passed', 'next', 'none', 'submitted', 'finished'].map(id => GROUPS.find(g => g.id === id)!);
 
-const daysUntil = (day: string) => Math.round((Date.parse(day) - Date.parse(today())) / 86_400_000);
-
-/** "in 12 days". Only while it still counts. */
-export function deadlineNews(c: FundingCall): { text: string; tone: Tone } | null {
-  if (!c.next_deadline || c.stage === 'submitted' || FINISHED.includes(c.stage)) return null;
-  const days = daysUntil(c.next_deadline);
-  if (days < 0) return { text: days === -1 ? 'Yesterday' : `${-days} days ago`, tone: 'red' };
-  const text = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
-  return { text, tone: days <= 3 ? 'red' : days <= 14 ? 'amber' : 'gray' };
-}
+/** "In 12 days". Only while it still counts. */
+export const deadlineNews = (c: FundingCall) =>
+  !c.next_deadline || c.stage === 'submitted' || FINISHED.includes(c.stage) ? null : daysLeft(c.next_deadline);
 /** Of two deadlines: which one is next. */
 export const whichDeadline = (c: FundingCall) => !c.second_deadline ? '' : c.next_deadline === c.deadline ? 'First stage' : 'Second stage';

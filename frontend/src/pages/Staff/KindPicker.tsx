@@ -1,12 +1,12 @@
 import type { LucideIcon } from 'lucide-react';
 
 /** What it is: one choice, with all of them on the screen. */
-export default function KindPicker<Kind extends string>({ name, kinds, about, kind, onChange }: {
-  name: string; kinds: Kind[]; about: Record<Kind, { label: string; icon: LucideIcon }>; kind: Kind; onChange: (kind: Kind) => void;
+export default function KindPicker<Kind extends string>({ name, legend = 'What', kinds, about, kind, onChange }: {
+  name: string; legend?: string; kinds: Kind[]; about: Record<Kind, { label: string; icon: LucideIcon }>; kind: Kind; onChange: (kind: Kind) => void;
 }) {
   return (
     <fieldset>
-      <legend className="text-sm font-medium mb-2">What</legend>
+      <legend className="text-sm font-medium mb-2">{legend}</legend>
       <div className="flex flex-wrap gap-2">
         {kinds.map(k => {
           const { icon: Icon, label } = about[k];

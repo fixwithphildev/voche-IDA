@@ -22,9 +22,9 @@ from fastapi import HTTPException
 from app.services import staff_calendar_service as calendars
 from app.services import staff_service as area
 from app.services import staff_task_service as tasks
-from app.services.staff_audience_service import AUTHOR, FOR_ME, JOINS, audiences, own_place, own_places, reader
+from app.services.staff_audience_service import AUTHOR, FOR_ME, JOINS, audiences, own_place, own_places, reader, readers
 from app.services.staff_directory_service import own_address
-from app.services.staff_service import EDITS_BODY, Staff
+from app.services.staff_service import Staff
 
 MOST = 100  # in the list; a search finds the older ones
 
@@ -47,19 +47,6 @@ _ITEM = f"""
     {JOINS}
     WHERE {FOR_ME}
 """
-# Those who can read the notes of a meeting of $1 and $2: a body and a department, or neither for everyone.
-# Someone who works for several bodies is there once
-_READERS = """
-    SELECT DISTINCT ON (s.email) s.id AS staff_id, s.full_name, s.email,
-           $1::uuid IS NULL OR (s.org_id IS NOT DISTINCT FROM $1 AND ($2::uuid IS NULL OR p.department_id IS NOT DISTINCT FROM $2)) AS works_there
-    FROM staff_access s
-    LEFT JOIN staff_profiles p ON p.staff_id = s.id
-    WHERE s.is_active AND ($1::uuid IS NULL OR s.org_id IS NULL OR (s.org_id = $1 AND (
-          $2::uuid IS NULL OR p.department_id = $2 OR s.role = ANY($3::text[])
-          OR EXISTS (SELECT 1 FROM staff_departments team JOIN staff_access lead ON lead.id = team.lead_id
-                     WHERE team.id = $2 AND lead.is_active AND lead.email = s.email))))
-    ORDER BY s.email, s.org_id IS NOT DISTINCT FROM $1 DESC, s.org_id NULLS FIRST, s.id
-"""
 
 
 def _refuse(status_code: int, message: str) -> HTTPException:
@@ -70,10 +57,7 @@ def _refuse(status_code: int, message: str) -> HTTPException:
 # Reading
 # ----------------------------------------------------------------------
 async def _items(conn, staff: Staff, extra: str, *args) -> List[Dict[str, Any]]:
-    rows = await conn.fetch(f"{_ITEM} {extra}", *reader(staff), *args)
-    mine, open_to_me = own_address(staff), await tasks.can_open(conn, staff, [row["id"] for row in rows])
-    return [{**row, "is_mine": mine is not None and row["email"] == mine, "overdue": tasks.is_late(row), "can_open": row["id"] in open_to_me}
-            for row in rows]
+    return await tasks.as_items(conn, staff, await conn.fetch(f"{_ITEM} {extra}", *reader(staff), *args))
 
 
 async def overview(conn, staff: Staff, search: Optional[str] = None) -> Dict[str, Any]:
@@ -127,12 +111,6 @@ async def meeting(conn, staff: Staff, meeting_id: Any) -> Dict[str, Any]:
     }
 
 
-async def _readers(conn, org_id: Any, department_id: Any) -> List[Any]:
-    """Those who work there first."""
-    rows = await conn.fetch(_READERS, org_id, department_id, list(EDITS_BODY))
-    return sorted(rows, key=lambda row: (not row["works_there"], row["full_name"].casefold(), str(row["staff_id"])))
-
-
 async def _check_place(conn, staff: Staff, org_id: Any, department_id: Any) -> None:
     if not any((a["org_id"], a["department_id"]) == (org_id, department_id) for a in await own_places(conn, staff)):
         raise _refuse(403, "You can write notes for the body and the department you work in. For everyone, HR, management and the IT department do it.")
@@ -141,7 +119,7 @@ async def _check_place(conn, staff: Staff, org_id: Any, department_id: Any) -> N
 async def people(conn, staff: Staff, org_id: Any, department_id: Any) -> List[Dict[str, Any]]:
     """Who can be there and get action items, for a meeting whose notes I can write."""
     await _check_place(conn, staff, org_id, department_id)
-    return [{**row, "is_me": row["email"] == own_address(staff)} for row in await _readers(conn, org_id, department_id)]
+    return [{**row, "is_me": row["email"] == own_address(staff)} for row in await readers(conn, org_id, department_id)]
 
 
 # ----------------------------------------------------------------------
@@ -156,7 +134,7 @@ async def _log(conn, staff: Staff, action: str, notes: Dict[str, Any]) -> None:
 async def _set_people(conn, notes: Dict[str, Any], wanted: List[Any]) -> None:
     """Someone who was there stays, also when they have left or work somewhere else now."""
     chosen, known = {str(staff_id) for staff_id in wanted}, {str(person["staff_id"]) for person in notes["people"]}
-    if chosen - known - {str(row["staff_id"]) for row in await _readers(conn, notes["org_id"], notes["department_id"])}:
+    if chosen - known - {str(row["staff_id"]) for row in await readers(conn, notes["org_id"], notes["department_id"])}:
         raise _refuse(400, "Choose people who can read these notes. Write the names of others under guests.")
     await conn.execute("DELETE FROM staff_meeting_people WHERE meeting_id = $1", notes["id"])
     await conn.execute("INSERT INTO staff_meeting_people (meeting_id, staff_id) SELECT $1, UNNEST($2::uuid[])", notes["id"], list(chosen))
@@ -218,21 +196,21 @@ async def remove(conn, staff: Staff, meeting_id: str) -> None:
 async def add_item(conn, staff: Staff, meeting_id: str, *, staff_id: Any, title: str, due_date: date) -> Dict[str, Any]:
     async with conn.transaction():
         notes = await _one(conn, staff, meeting_id, to_change=True)
-        if str(staff_id) not in {str(row["staff_id"]) for row in await _readers(conn, notes["org_id"], notes["department_id"])}:
+        if str(staff_id) not in {str(row["staff_id"]) for row in await readers(conn, notes["org_id"], notes["department_id"])}:
             raise _refuse(400, "Choose someone who can read these notes.")
-        await tasks.add_item(conn, staff, meeting_id, staff_id=staff_id, title=title, due_date=due_date)
+        await tasks.add_item(conn, staff, "meeting", meeting_id, staff_id=staff_id, title=title, due_date=due_date)
     return await meeting(conn, staff, meeting_id)
 
 
 async def edit_item(conn, staff: Staff, meeting_id: str, task_id: str, *, title: str, due_date: date) -> Dict[str, Any]:
     async with conn.transaction():
         await _one(conn, staff, meeting_id, to_change=True)
-        await tasks.edit_item(conn, staff, meeting_id, task_id, title=title, due_date=due_date)
+        await tasks.edit_item(conn, staff, "meeting", meeting_id, task_id, title=title, due_date=due_date)
     return await meeting(conn, staff, meeting_id)
 
 
 async def remove_item(conn, staff: Staff, meeting_id: str, task_id: str) -> Dict[str, Any]:
     async with conn.transaction():
         await _one(conn, staff, meeting_id, to_change=True)
-        await tasks.remove_item(conn, staff, meeting_id, task_id)
+        await tasks.remove_item(conn, staff, "meeting", meeting_id, task_id)
     return await meeting(conn, staff, meeting_id)

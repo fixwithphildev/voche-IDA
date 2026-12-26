@@ -5,14 +5,16 @@ Tasks and check-ins (migration 022): what someone in the staff area has to do, a
   assigned     given to them by their lead or HR
   own          written by the person, for themselves
   meeting      an action item, given to them in the notes of a meeting (staff_meeting_service.py)
+  project      their part of a project (staff_project_service.py)
 
   not_started, in_progress, blocked  the person says how it is going
-  done         the person says it is finished. For their own tasks and for action items that is the end of it
+  done         the person says it is finished. Of the last three kinds that is the end of it
   confirmed    their lead or HR agrees. Until then they can also send it back
 
 The person, their lead, HR and management see a task. Management can leave a comment too, but not confirm it or
 change it, unless they are the person's lead. If it is shared, their team can read it too and leave a
-comment: the people of the same department, and those with the same lead. Deliverables always are.
+comment: the people of the same department, and those with the same lead. Deliverables always are. A task of a
+project can be opened from there by everyone who works on it, and they can comment too.
 The lead is looked up each time, like for an agreement. Of someone who has left, only what still has to be confirmed is
 in the list; the rest can be opened from their handover (staff_leaving_service.py).
 
@@ -29,16 +31,16 @@ from app.services.staff_directory_service import WORKPLACE, own_address
 from app.services.staff_service import Staff
 
 OPEN = ("not_started", "in_progress", "blocked")
-ENDS_WHEN_DONE = ("own", "meeting")  # nobody confirms these
+WRITTEN_DOWN = {"meeting": "meeting_id", "project": "project_id"}  # these come from somewhere else, and from where
+ENDS_WHEN_DONE = ("own", *WRITTEN_DOWN)  # nobody confirms these
 
-# $1 sees everyone's, $2 my address, $3 my departments, $4 my leads
-_TASK = f"""
+_FIELDS = f"""
     SELECT t.id, t.staff_id, t.kind, t.title, t.details, t.due_date, t.status, t.shared, t.done_at, t.confirmed_at,
            s.full_name, s.email, COALESCE(o.short_name, o.org_name) AS body_name, d.name AS department_name,
            COALESCE(boss.full_name, lead.full_name) AS lead_name, COALESCE(boss.email, lead.email) AS lead_email,
            hr.full_name AS hr_name, hr.email AS hr_email,
            giver.full_name AS assigned_by_name, confirmer.full_name AS confirmed_by_name,
-           t.meeting_id, meeting.title AS meeting_title, meeting.held_on AS meeting_on,
+           t.meeting_id, meeting.title AS meeting_title, meeting.held_on AS meeting_on, t.project_id, project.title AS project_title,
            (SELECT COUNT(*) FROM staff_task_notes n WHERE n.task_id = t.id AND n.text IS NOT NULL) AS comments
     FROM staff_tasks t
     JOIN staff_access s ON s.id = t.staff_id
@@ -46,8 +48,18 @@ _TASK = f"""
     LEFT JOIN staff_access giver ON giver.id = t.assigned_by
     LEFT JOIN staff_access confirmer ON confirmer.id = t.confirmed_by
     LEFT JOIN staff_meetings meeting ON meeting.id = t.meeting_id
-    WHERE ($1 OR s.email = $2 OR COALESCE(boss.email, lead.email) = $2
-           OR (t.shared AND (d.id = ANY($3::uuid[]) OR COALESCE(boss.id, lead.id) = ANY($4::uuid[]))))
+    LEFT JOIN staff_projects project ON project.id = t.project_id
+"""
+# $1 sees everyone's, $2 my address, $3 my departments, $4 my leads
+_SEEN = """
+    $1 OR s.email = $2 OR COALESCE(boss.email, lead.email) = $2
+    OR (t.shared AND (d.id = ANY($3::uuid[]) OR COALESCE(boss.id, lead.id) = ANY($4::uuid[])))
+"""
+_TASK = f"{_FIELDS} WHERE ({_SEEN})"
+# Not in my list, but I can open them: the tasks of the others in my projects
+_ANY_TASK = f"""
+    {_FIELDS} WHERE ({_SEEN} OR EXISTS (SELECT 1 FROM staff_project_people w JOIN staff_access x ON x.id = w.staff_id
+                                        WHERE w.project_id = t.project_id AND x.is_active AND x.email = $2))
 """
 _PERSON = f"""
     SELECT s.id AS staff_id, s.full_name, s.email, COALESCE(o.short_name, o.org_name) AS body_name,
@@ -141,7 +153,7 @@ async def due(conn, staff: Staff, first: date, last: date) -> List[Dict[str, Any
 
 async def can_open(conn, staff: Staff, task_ids: List[Any]) -> set:
     """Which of these I may see."""
-    return {row["id"] for row in await conn.fetch(f"{_TASK} AND t.id = ANY($5::uuid[])", *await _reader(conn, staff), task_ids)}
+    return {row["id"] for row in await conn.fetch(f"{_ANY_TASK} AND t.id = ANY($5::uuid[])", *await _reader(conn, staff), task_ids)}
 
 
 async def waiting_for_me(conn, staff: Staff) -> int:
@@ -152,7 +164,7 @@ async def waiting_for_me(conn, staff: Staff) -> int:
 
 
 async def _task(conn, staff: Staff, task_id: str, *, lock: bool = False) -> Dict[str, Any]:
-    row = await conn.fetchrow(f"{_TASK} AND t.id = $5 {'FOR UPDATE OF t' if lock else ''}", *await _reader(conn, staff), task_id)
+    row = await conn.fetchrow(f"{_ANY_TASK} AND t.id = $5 {'FOR UPDATE OF t' if lock else ''}", *await _reader(conn, staff), task_id)
     if not row:
         raise _refuse(404, "This task was not found. It may have been removed, or it is not yours to see.")
     return _entry(row, staff)
@@ -261,32 +273,40 @@ async def remove(conn, staff: Staff, task_id: str) -> None:
 
 
 # ----------------------------------------------------------------------
-# The action items of a meeting. Who writes them, and for whom: staff_meeting_service.py
+# The action items of a meeting, and the tasks of a project. Who writes them, and for whom: staff_meeting_service.py
+# and staff_project_service.py
 # ----------------------------------------------------------------------
-async def add_item(conn, staff: Staff, meeting_id: str, *, staff_id: Any, title: str, due_date: date) -> None:
+async def as_items(conn, staff: Staff, rows: List[Any]) -> List[Dict[str, Any]]:
+    """For those who read the notes or see the project: also when they may not open the task itself."""
+    mine, open_to_me = own_address(staff), await can_open(conn, staff, [row["id"] for row in rows])
+    return [{**row, "is_mine": mine is not None and row["email"] == mine, "overdue": is_late(row), "can_open": row["id"] in open_to_me}
+            for row in rows]
+
+
+async def add_item(conn, staff: Staff, kind: str, source_id: str, *, staff_id: Any, title: str, due_date: date) -> None:
     _not_passed(due_date)
     person = await conn.fetchrow(f"SELECT s.email, COALESCE(o.short_name, o.org_name) AS body_name FROM staff_access s {WORKPLACE} WHERE s.id = $1", staff_id)
     task_id = await conn.fetchval(
-        "INSERT INTO staff_tasks (staff_id, kind, meeting_id, assigned_by, title, due_date) VALUES ($1, 'meeting', $2, "
-        "(SELECT id FROM staff_access WHERE email = $3 AND is_active ORDER BY created_at LIMIT 1), $4, $5) RETURNING id",
-        staff_id, meeting_id, own_address(staff), title, due_date)
+        f"INSERT INTO staff_tasks (staff_id, kind, {WRITTEN_DOWN[kind]}, assigned_by, title, due_date) VALUES ($1, $2, $3, "
+        "(SELECT id FROM staff_access WHERE email = $4 AND is_active ORDER BY created_at LIMIT 1), $5, $6) RETURNING id",
+        staff_id, kind, source_id, own_address(staff), title, due_date)
     if person["email"] != own_address(staff):
         await _log(conn, staff, "staff.task_assigned", person["body_name"], task_id)
 
 
-async def _item(conn, meeting_id: str, task_id: str) -> Any:
+async def _item(conn, kind: str, source_id: str, task_id: str) -> Any:
     found = await conn.fetchrow(
         f"SELECT t.id, t.kind, t.title, t.due_date, t.status, s.email, COALESCE(o.short_name, o.org_name) AS body_name "
-        f"FROM staff_tasks t JOIN staff_access s ON s.id = t.staff_id {WORKPLACE} WHERE t.id = $1 AND t.meeting_id = $2 FOR UPDATE OF t", task_id, meeting_id)
+        f"FROM staff_tasks t JOIN staff_access s ON s.id = t.staff_id {WORKPLACE} WHERE t.id = $1 AND t.{WRITTEN_DOWN[kind]} = $2 FOR UPDATE OF t", task_id, source_id)
     if not found:
-        raise _refuse(404, "This action item is not there any more.")
+        raise _refuse(404, f"This {'action item' if kind == 'meeting' else 'task'} is not there any more.")
     if found["status"] == "done":
         raise _refuse(409, "This is done, so it can't change any more.")
     return found
 
 
-async def edit_item(conn, staff: Staff, meeting_id: str, task_id: str, *, title: str, due_date: date) -> None:
-    before = await _item(conn, meeting_id, task_id)
+async def edit_item(conn, staff: Staff, kind: str, source_id: str, task_id: str, *, title: str, due_date: date) -> None:
+    before = await _item(conn, kind, source_id, task_id)
     if due_date != before["due_date"]:
         _not_passed(due_date)
     await conn.execute("UPDATE staff_tasks SET title = $2, due_date = $3, updated_at = NOW() WHERE id = $1", task_id, title, due_date)
@@ -294,8 +314,8 @@ async def edit_item(conn, staff: Staff, meeting_id: str, task_id: str, *, title:
         await _note_new_date(conn, staff, before, due_date)
 
 
-async def remove_item(conn, staff: Staff, meeting_id: str, task_id: str) -> None:
-    found = await _item(conn, meeting_id, task_id)
+async def remove_item(conn, staff: Staff, kind: str, source_id: str, task_id: str) -> None:
+    found = await _item(conn, kind, source_id, task_id)
     await conn.execute("DELETE FROM staff_tasks WHERE id = $1", task_id)
     if found["email"] != own_address(staff):
         await _log(conn, staff, "staff.task_removed", found["body_name"], task_id, kind=found["kind"])

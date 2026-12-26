@@ -1,5 +1,5 @@
-import { useRef, useState, type FormEvent } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useMutation } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ListChecks, Loader2, Pencil, Plus, Trash2 } from 'lucide-react';
@@ -11,31 +11,29 @@ import {
 import { Input } from '../../components/ui/input';
 import { Label } from '../../components/ui/label';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
-import { staffService, type ActionItem, type Meeting } from '../../services/staffService';
+import type { WorkItem, WorkItemValues } from '../../services/staffService';
 import { DecisionDialog, ToneBadge } from '../Admin/AdminParts';
 import { formatDate, useDialogClasses } from '../Admin/adminUtils';
 import PickOne from './PickOne';
-import { dayText, STAFF_KEY, TASK_STATES, today } from './staffRoles';
+import { dayText, TASK_STATES, today } from './staffRoles';
 
-/** After a change of the notes: they are up to date, and the lists that show them load again. */
-function useSavedNotes() {
-  const queryClient = useQueryClient();
-  return (saved: Meeting) => {
-    queryClient.setQueryData([...STAFF_KEY, 'meeting', saved.id], saved);
-    for (const list of ['meetings', 'tasks', 'calendar', 'me']) queryClient.invalidateQueries({ queryKey: [...STAFF_KEY, list] });
-  };
+/** How the page saves them: the notes of a meeting, or a project. */
+export interface ItemActions {
+  what: 'action item' | 'task';
+  add: (item: WorkItemValues & { staff_id: string }) => Promise<unknown>;
+  edit: (id: string, item: WorkItemValues) => Promise<unknown>;
+  remove: (id: string) => Promise<unknown>;
 }
 
-/** What has to be done, by whom and by when. With `notes` they can be changed, for those who can change the notes. */
-export function ItemList({ items, notes, withMeeting }: { items: ActionItem[]; notes?: Meeting; withMeeting?: boolean }) {
+/** What has to be done, by whom and by when. With `actions` it can be changed. */
+export function ItemList<Item extends WorkItem>({ items, actions, about }: { items: Item[]; actions?: ItemActions; about?: (item: Item) => ReactNode }) {
   const { handleError } = useErrorHandler();
-  const saved = useSavedNotes();
-  const [editing, setEditing] = useState<ActionItem | null>(null);
-  const [removing, setRemoving] = useState<ActionItem | null>(null);
+  const [editing, setEditing] = useState<Item | null>(null);
+  const [removing, setRemoving] = useState<Item | null>(null);
   const remove = useMutation({
-    mutationFn: (item: ActionItem) => staffService.removeActionItem(item.meeting_id, item.id),
-    onSuccess: result => { saved(result); toast.success('The action item is removed'); },
-    onError: (err) => handleError(err, 'The action item could not be removed.'),
+    mutationFn: (item: Item) => actions!.remove(item.id),
+    onSuccess: () => toast.success(`The ${actions!.what} is removed`),
+    onError: (err) => handleError(err, `The ${actions!.what} could not be removed.`),
     onSettled: () => setRemoving(null),
   });
   return (
@@ -44,7 +42,7 @@ export function ItemList({ items, notes, withMeeting }: { items: ActionItem[]; n
         <ul className="divide-y divide-[hsl(var(--border))]">
           {items.map(item => {
             const done = item.status === 'done';
-            const mayChange = notes?.can_edit && !done;
+            const mayChange = !!actions && !done;
             return (
               <li key={item.id} className="p-4 flex flex-wrap items-center gap-x-4 gap-y-2.5">
                 <div className="flex-1 min-w-[220px] space-y-0.5">
@@ -52,11 +50,7 @@ export function ItemList({ items, notes, withMeeting }: { items: ActionItem[]; n
                   <p className="text-sm text-muted-foreground break-words">
                     {item.is_mine ? 'You' : item.full_name}{item.has_left && ' (has left)'} · {done ? `finished ${formatDate(item.done_at, false)}` : `due ${dayText(item.due_date)}`}
                   </p>
-                  {withMeeting && (
-                    <p className="text-sm break-words">
-                      <Link to={`/staff?tab=meetings&meeting=${item.meeting_id}`} className="text-primary hover:underline">{item.meeting_title}, {dayText(item.meeting_on)}</Link>
-                    </p>
-                  )}
+                  {about?.(item)}
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   <ToneBadge tone={TASK_STATES[item.status].tone}>{TASK_STATES[item.status].label}</ToneBadge>
@@ -76,10 +70,10 @@ export function ItemList({ items, notes, withMeeting }: { items: ActionItem[]; n
           })}
         </ul>
       </Card>
-      {editing && <EditDialog item={editing} onClose={() => setEditing(null)} />}
+      {actions && editing && <EditDialog item={editing} actions={actions} onClose={() => setEditing(null)} />}
       <DecisionDialog
-        config={removing ? {
-          title: 'Remove this action item?', description: `It goes from ${removing.is_mine ? 'your tasks' : `the tasks of ${removing.full_name}`} too, with everything that was written about it, and can't be brought back.`,
+        config={actions && removing ? {
+          title: `Remove this ${actions.what}?`, description: `It goes from ${removing.is_mine ? 'your tasks' : `the tasks of ${removing.full_name}`} too, with everything that was written about it, and can't be brought back.`,
           confirmLabel: 'Remove', destructive: true, reason: 'none',
         } : null}
         pending={remove.isPending} onCancel={() => setRemoving(null)} onConfirm={() => remove.mutate(removing!)}
@@ -88,16 +82,15 @@ export function ItemList({ items, notes, withMeeting }: { items: ActionItem[]; n
   );
 }
 
-function EditDialog({ item, onClose }: { item: ActionItem; onClose: () => void }) {
+function EditDialog({ item, actions, onClose }: { item: WorkItem; actions: ItemActions; onClose: () => void }) {
   const classes = useDialogClasses();
   const { handleError } = useErrorHandler();
-  const saved = useSavedNotes();
   const [title, setTitle] = useState(item.title);
   const [dueDate, setDueDate] = useState(item.due_date);
   const save = useMutation({
-    mutationFn: () => staffService.editActionItem(item.meeting_id, item.id, { title, due_date: dueDate }),
-    onSuccess: result => { saved(result); toast.success('The action item is up to date'); onClose(); },
-    onError: (err) => handleError(err, 'The action item could not be saved.'),
+    mutationFn: () => actions.edit(item.id, { title, due_date: dueDate }),
+    onSuccess: () => { toast.success(`The ${actions.what} is up to date`); onClose(); },
+    onError: (err) => handleError(err, `The ${actions.what} could not be saved.`),
   });
   const missing = !title.trim() || !dueDate;
   const submit = (e: FormEvent) => { e.preventDefault(); if (!missing && !save.isPending) save.mutate(); };
@@ -106,7 +99,7 @@ function EditDialog({ item, onClose }: { item: ActionItem; onClose: () => void }
       <DialogContent className={`sm:max-w-[480px] border shadow-xl ${classes.content}`}>
         <form onSubmit={submit} className="space-y-4">
           <DialogHeader>
-            <DialogTitle>Change the action item</DialogTitle>
+            <DialogTitle>Change the {actions.what}</DialogTitle>
             <DialogDescription className={classes.muted}>To give it to someone else, remove it and add it again.</DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
@@ -128,33 +121,29 @@ function EditDialog({ item, onClose }: { item: ActionItem; onClose: () => void }
 }
 
 /** One after the other: the form is empty again after each, and only keeps the date. */
-export function AddItem({ notes }: { notes: Meeting }) {
+export function AddItem({ actions, people }: {
+  actions: ItemActions;
+  /** Who can do it. None while they load */
+  people?: { staff_id: string; full_name: string; is_me: boolean }[];
+}) {
   const { handleError } = useErrorHandler();
-  const saved = useSavedNotes();
   const first = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState('');
   const [staffId, setStaffId] = useState('');
   const [dueDate, setDueDate] = useState('');
-  const people = useQuery({
-    queryKey: [...STAFF_KEY, 'meeting-people', notes.org_id ?? '', notes.department_id ?? ''], queryFn: () => staffService.meetingPeople(notes),
-  });
   const add = useMutation({
-    mutationFn: () => staffService.addActionItem(notes.id, { staff_id: staffId, title, due_date: dueDate }),
-    onSuccess: result => {
-      saved(result);
-      const person = people.data?.find(p => p.staff_id === staffId);
+    mutationFn: () => actions.add({ staff_id: staffId, title, due_date: dueDate }),
+    onSuccess: () => {
+      const person = people?.find(p => p.staff_id === staffId);
       toast.success(person?.is_me ? 'It is on your list of tasks' : `${person?.full_name ?? 'They'} has a new task`);
       setTitle('');
       setStaffId('');
       first.current?.focus();
     },
-    onError: (err) => handleError(err, 'The action item could not be added.'),
+    onError: (err) => handleError(err, `The ${actions.what} could not be added.`),
   });
   const missing = !title.trim() || !staffId || !dueDate;
   const submit = (e: FormEvent) => { e.preventDefault(); if (!missing && !add.isPending) add.mutate(); };
-  const there = new Set(notes.people.map(p => p.staff_id));
-  // Those who were there first
-  const choices = [...(people.data ?? [])].sort((a, b) => Number(there.has(b.staff_id)) - Number(there.has(a.staff_id)));
   return (
     <Card className="p-5">
       <form onSubmit={submit} className="space-y-4">
@@ -164,8 +153,8 @@ export function AddItem({ notes }: { notes: Meeting }) {
         </div>
         <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_12rem]">
           <PickOne
-            id="item-person" label="Who does it" none={people.isLoading ? 'Loading…' : 'Choose a person'} value={staffId} onChange={setStaffId}
-            options={choices.map(p => ({ id: p.staff_id, name: p.is_me ? `${p.full_name} (me)` : p.full_name }))}
+            id="item-person" label="Who does it" none={people ? 'Choose a person' : 'Loading…'} value={staffId} onChange={setStaffId}
+            options={(people ?? []).map(p => ({ id: p.staff_id, name: p.is_me ? `${p.full_name} (me)` : p.full_name }))}
           />
           <div className="space-y-2">
             <Label htmlFor="item-date">By when</Label>

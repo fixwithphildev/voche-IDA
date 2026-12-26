@@ -69,6 +69,14 @@ export const dayText = (day?: string | null) =>
 /** Today where I am, as YYYY-MM-DD. */
 export const today = () => new Date().toLocaleDateString('en-CA');
 
+/** Until a deadline: "In 12 days". */
+export function daysLeft(day: string): { text: string; tone: Tone } {
+  const days = Math.round((Date.parse(day) - Date.parse(today())) / 86_400_000);
+  if (days < 0) return { text: days === -1 ? 'Yesterday' : `${-days} days ago`, tone: 'red' };
+  const text = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `In ${days} days`;
+  return { text, tone: days <= 3 ? 'red' : days <= 14 ? 'amber' : 'gray' };
+}
+
 export const TASK_STATES: Record<TaskStatus, { label: string; tone: Tone }> = {
   not_started: { label: 'Not started', tone: 'gray' },
   in_progress: { label: 'In progress', tone: 'blue' },
@@ -77,13 +85,16 @@ export const TASK_STATES: Record<TaskStatus, { label: string; tone: Tone }> = {
   confirmed: { label: 'Confirmed', tone: 'green' },
 };
 
-/** Nobody confirms an action item, or a task that someone wrote for themselves. */
+/** Nobody confirms an action item, a task of a project, or one that someone wrote for themselves. */
 export const isConfirmed = (t: StaffTask) => t.kind === 'deliverable' || t.kind === 'assigned';
 export const waitsToBeConfirmed = (t: StaffTask) => t.status === 'done' && !t.finished;
 export const isFinished = (t: StaffTask) => t.finished;
 export const taskState = (t: StaffTask) => waitsToBeConfirmed(t) ? { label: 'Done, not confirmed yet', tone: 'amber' as Tone } : TASK_STATES[t.status];
 export const taskFrom = (t: StaffTask) =>
-  t.kind === 'deliverable' ? 'From the agreement' : t.kind === 'meeting' ? `From ${t.meeting_title ? `the meeting “${t.meeting_title}”` : 'a meeting'}` : t.kind === 'own' ? (t.is_mine ? 'Added by you' : 'Own task') : `Given by ${t.assigned_by_name ?? 'someone who left'}`;
+  t.kind === 'deliverable' ? 'From the agreement'
+  : t.kind === 'meeting' ? `From ${t.meeting_title ? `the meeting “${t.meeting_title}”` : 'a meeting'}`
+  : t.kind === 'project' ? `From ${t.project_title ? `the project “${t.project_title}”` : 'a project'}`
+  : t.kind === 'own' ? (t.is_mine ? 'Added by you' : 'Own task') : `Given by ${t.assigned_by_name ?? 'someone who left'}`;
 
 export const ONBOARDING_STATES: Record<OnboardingStatus, { label: string; tone: Tone }> = {
   in_progress: { label: 'In progress', tone: 'blue' },

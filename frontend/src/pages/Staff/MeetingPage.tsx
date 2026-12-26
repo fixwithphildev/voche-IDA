@@ -5,11 +5,12 @@ import { AlertTriangle, ArrowLeft, ExternalLink, Pencil, Trash2 } from 'lucide-r
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
-import { staffService } from '../../services/staffService';
+import { staffService, type Meeting } from '../../services/staffService';
 import { DecisionDialog, EmptyState, LoadingCards } from '../Admin/AdminParts';
 import { formatDate } from '../Admin/adminUtils';
-import { AddItem, ItemList } from './ActionItems';
+import { AddItem, ItemList, type ItemActions } from './ActionItems';
 import MeetingForm from './MeetingForm';
+import MeetingLink from './MeetingLink';
 import { fullDay, points, whoReads } from './meetingText';
 import { newsFor, STAFF_KEY, today } from './staffRoles';
 
@@ -68,7 +69,7 @@ export default function MeetingPage({ id, email, editing, onEdit, onRead, onBack
       </header>
 
       {n.earlier_items.length > 0 && (
-        <Part title="Still open from the meetings before"><ItemList items={n.earlier_items} withMeeting /></Part>
+        <Part title="Still open from the meetings before"><ItemList items={n.earlier_items} about={MeetingLink} /></Part>
       )}
 
       <Card className="p-5 flex flex-col gap-5">
@@ -82,10 +83,7 @@ export default function MeetingPage({ id, email, editing, onEdit, onRead, onBack
       </Card>
 
       {(n.items.length > 0 || n.can_edit) && (
-        <Part title="Action items">
-          {n.items.length > 0 && <ItemList items={n.items} notes={n} />}
-          {n.can_edit && <AddItem notes={n} />}
-        </Part>
+        <Part title="Action items"><ActionItems notes={n} /></Part>
       )}
 
       <p className="text-sm text-muted-foreground break-words">
@@ -102,6 +100,32 @@ export default function MeetingPage({ id, email, editing, onEdit, onRead, onBack
         pending={remove.isPending} onCancel={() => setRemoving(false)} onConfirm={() => remove.mutate()}
       />
     </section>
+  );
+}
+
+function ActionItems({ notes: n }: { notes: Meeting }) {
+  const queryClient = useQueryClient();
+  const people = useQuery({
+    queryKey: [...STAFF_KEY, 'meeting-people', n.org_id ?? '', n.department_id ?? ''], queryFn: () => staffService.meetingPeople(n), enabled: n.can_edit,
+  });
+  /** The notes are up to date, and the lists that show them load again. */
+  const saved = (result: Meeting) => {
+    queryClient.setQueryData([...STAFF_KEY, 'meeting', n.id], result);
+    for (const list of ['meetings', 'tasks', 'calendar', 'me']) queryClient.invalidateQueries({ queryKey: [...STAFF_KEY, list] });
+  };
+  const actions: ItemActions = {
+    what: 'action item',
+    add: item => staffService.addActionItem(n.id, item).then(saved),
+    edit: (id, item) => staffService.editActionItem(n.id, id, item).then(saved),
+    remove: id => staffService.removeActionItem(n.id, id).then(saved),
+  };
+  const there = new Set(n.people.map(p => p.staff_id));
+  return (
+    <>
+      {n.items.length > 0 && <ItemList items={n.items} actions={n.can_edit ? actions : undefined} />}
+      {/* Those who were there first */}
+      {n.can_edit && <AddItem actions={actions} people={people.data && [...people.data].sort((a, b) => Number(there.has(b.staff_id)) - Number(there.has(a.staff_id)))} />}
+    </>
   );
 }
 

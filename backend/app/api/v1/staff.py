@@ -8,7 +8,7 @@ Onboarding checklists: services/staff_onboarding_service.py.
 Leaving, and the alumni: services/staff_leaving_service.py.
 News: services/staff_news_service.py. The calendar: services/staff_calendar_service.py.
 The handbook and the links: services/staff_link_service.py. The emails: services/staff_email_service.py.
-Meeting notes: services/staff_meeting_service.py.
+Meeting notes: services/staff_meeting_service.py. Projects: services/staff_project_service.py.
 The fundraising list: services/staff_funding_service.py. The lists from before VOCHE: services/staff_import_service.py.
 The dashboard: services/staff_dashboard_service.py.
 """
@@ -27,9 +27,10 @@ from app.schemas.staff import (
     StaffAlumniChoice, StaffAlumnus, StaffBody, StaffBodyUpdate, StaffCalendar, StaffCalendarCreate, StaffCalendarEntry, StaffCalendarValues,
     StaffCertificateValues, StaffCheckin, StaffCheckinSetting, StaffChecklist, StaffChecklists, StaffChoosePassword, StaffCode,
     StaffDashboard, StaffDepartment, StaffDepartmentCreate, StaffDepartmentUpdate, StaffEmailChoice, StaffEmails,
-    StaffEntry, StaffEntryUpdate, StaffFunding, StaffFundingCall, StaffFundingCreate, StaffFundingStage, StaffFundingValues, StaffHandover, StaffImport, StaffImportList, StaffImportOutcome, StaffImportSave, StaffLastDay, StaffLeavingList, StaffLeavingPerson, StaffLink, StaffLinkCreate, StaffLinks, StaffLinkValues, StaffMe,
-    StaffMeeting, StaffMeetingCreate, StaffMeetingEdit, StaffMeetingItemCreate, StaffMeetingItemValues, StaffMeetingReader, StaffMeetings,
-    StaffNews, StaffNewsCreate, StaffNewsEdit, StaffNewsPost, StaffNewsSeen, StaffPerson, StaffPersonCreate, StaffPersonUpdate, StaffPersonWithCode, StaffSession,
+    StaffEntry, StaffEntryUpdate, StaffFunding, StaffFundingCall, StaffFundingCreate, StaffFundingStage, StaffFundingValues, StaffHandover, StaffImport, StaffImportList, StaffImportOutcome, StaffImportSave, StaffItemCreate, StaffItemValues, StaffLastDay, StaffLeavingList, StaffLeavingPerson, StaffLink, StaffLinkCreate, StaffLinks, StaffLinkValues, StaffMe,
+    StaffMeeting, StaffMeetingCreate, StaffMeetingEdit, StaffMeetingReader, StaffMeetings,
+    StaffNews, StaffNewsCreate, StaffNewsEdit, StaffNewsPost, StaffNewsSeen, StaffPerson, StaffPersonCreate, StaffPersonUpdate, StaffPersonWithCode,
+    StaffProject, StaffProjectChoice, StaffProjectCreate, StaffProjects, StaffProjectUpdateCreate, StaffProjectValues, StaffSession,
     StaffSignIn, StaffStep, StaffStepValues, StaffSurvey, StaffTaskComment, StaffTaskCreate, StaffTaskDecision, StaffTaskEdit, StaffTasks, StaffTaskUpdate, StaffTaskWithNotes, StaffTick,
 )
 from app.services import staff_agreement_service as agreements
@@ -45,6 +46,7 @@ from app.services import staff_login_service as logins
 from app.services import staff_meeting_service as meetings
 from app.services import staff_news_service as news
 from app.services import staff_onboarding_service as onboarding
+from app.services import staff_project_service as projects
 from app.services import staff_service as service
 from app.services import staff_task_service as tasks
 from app.services.storage_service import content_disposition
@@ -98,6 +100,7 @@ async def my_access(staff: service.Staff = Depends(require_staff), conn=Depends(
         **await leaving.for_me(conn, staff),
         "news_unread": await news.unread(conn, staff),
         "funding_waiting": await funding.waiting_for_me(conn, staff),
+        "projects_waiting": await projects.waiting_for_me(conn, staff),
         "bodies": await service.bodies(conn, staff),
     }
 
@@ -482,13 +485,13 @@ async def remove_meeting(meeting_id: UUID, staff: service.Staff = Depends(requir
 
 
 @router.post("/meetings/{meeting_id}/items", response_model=StaffMeeting, status_code=status.HTTP_201_CREATED)
-async def add_action_item(meeting_id: UUID, data: StaffMeetingItemCreate, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+async def add_action_item(meeting_id: UUID, data: StaffItemCreate, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
     """Whoever can change the notes, for someone who can read them. It becomes a task of that person."""
     return await meetings.add_item(conn, staff, str(meeting_id), **data.model_dump())
 
 
 @router.put("/meetings/{meeting_id}/items/{task_id}", response_model=StaffMeeting)
-async def edit_action_item(meeting_id: UUID, task_id: UUID, data: StaffMeetingItemValues, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+async def edit_action_item(meeting_id: UUID, task_id: UUID, data: StaffItemValues, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
     """Until it is done."""
     return await meetings.edit_item(conn, staff, str(meeting_id), str(task_id), **data.model_dump())
 
@@ -497,6 +500,66 @@ async def edit_action_item(meeting_id: UUID, task_id: UUID, data: StaffMeetingIt
 async def remove_action_item(meeting_id: UUID, task_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
     """Until it is done."""
     return await meetings.remove_item(conn, staff, str(meeting_id), str(task_id))
+
+
+@router.get("/projects", response_model=StaffProjects)
+async def list_projects(staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Those of my bodies and of all bodies together, by deadline. HR, management and superadmins: all of them."""
+    return await projects.overview(conn, staff)
+
+
+@router.get("/projects/people", response_model=List[StaffProjectChoice])
+async def who_can_work_on_it(org_id: Optional[UUID] = None, project_id: Optional[UUID] = None,
+                             staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """For a new project of this body, or of all of them, or for a project that I can change."""
+    return await projects.people(conn, staff, org_id, project_id)
+
+
+@router.post("/projects", response_model=StaffProject, status_code=status.HTTP_201_CREATED)
+async def add_project(data: StaffProjectCreate, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """For one of the places that come with the list."""
+    return await projects.add(conn, staff, **data.model_dump())
+
+
+@router.get("/projects/{project_id}", response_model=StaffProject)
+async def read_project(project_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    return await projects.project(conn, staff, project_id)
+
+
+@router.put("/projects/{project_id}", response_model=StaffProject)
+async def edit_project(project_id: UUID, data: StaffProjectValues, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Everything but how it is going. Its leads, whoever started it, and those who can start one for this body."""
+    return await projects.edit(conn, staff, str(project_id), **data.model_dump())
+
+
+@router.delete("/projects/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_project(project_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Not its leads. The tasks stay with the people who do them."""
+    await projects.remove(conn, staff, str(project_id))
+
+
+@router.post("/projects/{project_id}/updates", response_model=StaffProject, status_code=status.HTTP_201_CREATED)
+async def update_project(project_id: UUID, data: StaffProjectUpdateCreate, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """How it is going: whoever can change it. Needs a text when it isn't on track."""
+    return await projects.update(conn, staff, str(project_id), **data.model_dump())
+
+
+@router.post("/projects/{project_id}/tasks", response_model=StaffProject, status_code=status.HTTP_201_CREATED)
+async def add_project_task(project_id: UUID, data: StaffItemCreate, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Whoever can change the project, for someone who works on it. It becomes a task of that person."""
+    return await projects.add_task(conn, staff, str(project_id), **data.model_dump())
+
+
+@router.put("/projects/{project_id}/tasks/{task_id}", response_model=StaffProject)
+async def edit_project_task(project_id: UUID, task_id: UUID, data: StaffItemValues, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Until it is done."""
+    return await projects.edit_task(conn, staff, str(project_id), str(task_id), **data.model_dump())
+
+
+@router.delete("/projects/{project_id}/tasks/{task_id}", response_model=StaffProject)
+async def remove_project_task(project_id: UUID, task_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Until it is done."""
+    return await projects.remove_task(conn, staff, str(project_id), str(task_id))
 
 
 @router.get("/links", response_model=StaffLinks)
@@ -596,9 +659,9 @@ async def dashboard(staff: service.Staff = Depends(require_staff), conn=Depends(
 
 
 @router.get("/dashboard/export")
-async def export_dashboard(what: Literal["people", "tasks"], org_id: Optional[UUID] = Query(None, description="Only this body"),
+async def export_dashboard(what: Literal["people", "tasks", "projects"], org_id: Optional[UUID] = Query(None, description="Only this body"),
                            staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
-    """The same as a CSV file, one row for each person or task. It is recorded in the audit log."""
+    """The same as a CSV file, one row for each person, task or project. It is recorded in the audit log."""
     text = await dashboards.export(conn, staff, what, str(org_id) if org_id else None)
     file_name = f"voche-staff-{what}-{datetime.now(timezone.utc):%Y-%m-%d}.csv"
     return Response("\ufeff" + text, media_type="text/csv; charset=utf-8", headers={  # so that spreadsheets read accents correctly

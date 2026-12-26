@@ -17,7 +17,7 @@ A meeting is kept on the clock where it was planned, so a weekly one stays at th
 summer time begins. Meetings and deadlines can repeat; those days are worked out here each time.
 Each day of a meeting can have its own notes (staff_meeting_service.py).
 What is due from the tasks of the reader and of the people they lead is on the calendar as well, and
-the deadlines of the calls for proposals they look after.
+the deadlines of the calls for proposals they look after and of the projects they work on.
 """
 from calendar import monthrange
 from datetime import date, timedelta
@@ -26,6 +26,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import HTTPException
 
 from app.services import staff_funding_service as funding
+from app.services import staff_project_service as projects
 from app.services import staff_service as area
 from app.services import staff_task_service as tasks
 from app.services.staff_audience_service import AUTHOR, FOR_ME, JOINS, audiences, can_post, own_place, own_places, reader
@@ -131,10 +132,11 @@ def _task_entry(task: Dict[str, Any]) -> Dict[str, Any]:
             "person_name": task["full_name"], "is_mine": task["is_mine"], "org_ids": [], "can_edit": False}
 
 
-def _funding_entries(call: Dict[str, Any], first: date, last: date) -> List[Dict[str, Any]]:
-    return [{"id": call["id"], "kind": "funding", "title": call["title"], "day": day, "last_day": day, "starts_on": day,
+def _deadlines(kind: str, about: Dict[str, Any], first: date, last: date) -> List[Dict[str, Any]]:
+    """Of a call for proposals that I look after, or a project that I work on."""
+    return [{"id": about["id"], "kind": kind, "title": about["title"], "day": day, "last_day": day, "starts_on": day,
              "is_mine": True, "org_ids": [], "can_edit": False}
-            for day in (call["deadline"], call["second_deadline"]) if day and first <= day <= last]
+            for day in (about["deadline"], about.get("second_deadline")) if day and first <= day <= last]
 
 
 async def calendar(conn, staff: Staff, first: date, last: date) -> Dict[str, Any]:
@@ -148,7 +150,8 @@ async def calendar(conn, staff: Staff, first: date, last: date) -> Dict[str, Any
     entries = [_entry(row, day, staff) for row in rows for day in _days(row, early, late)]
     return {
         "entries": [*await _with_notes(conn, staff, await _with_times(conn, entries)), *(_task_entry(t) for t in await tasks.due(conn, staff, first, last)),
-                    *(entry for call in await funding.mine_to_submit(conn, staff) for entry in _funding_entries(call, first, last))],
+                    *(entry for call in await funding.mine_to_submit(conn, staff) for entry in _deadlines("funding", call, first, last)),
+                    *(entry for project in await projects.mine(conn, staff) for entry in _deadlines("project", project, first, last))],
         "audiences": await audiences(conn, staff),
         "can_be_away": await own_place(conn, staff) is not None,
     }

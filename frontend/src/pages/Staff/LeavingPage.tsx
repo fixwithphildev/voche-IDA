@@ -80,6 +80,7 @@ export default function LeavingPage({ person: p, me }: { person: LeavingPerson; 
       case 'successor': return me.hr && (
         <span className="flex flex-wrap gap-x-4 gap-y-1">
           <Link to="/staff?tab=departments" className={link}>Open the departments</Link>
+          <Link to="/staff?tab=projects" className={link}>Open the projects</Link>
           <Link to="/staff?tab=directory" className={link}>Open the staff directory</Link>
         </span>
       );

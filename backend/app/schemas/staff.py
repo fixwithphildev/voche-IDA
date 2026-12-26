@@ -10,7 +10,7 @@ from pydantic import AwareDatetime, BaseModel, EmailStr, Field, field_validator,
 StaffRole = Literal["superadmin", "hr", "management", "admin", "lead", "editor", "viewer"]
 ALL_BODIES_ROLES = ("superadmin", "hr", "management")
 CheckinEvery = Literal["two_weeks", "month"]  # month: from the 1st
-TaskKind = Literal["deliverable", "assigned", "own", "meeting"]
+TaskKind = Literal["deliverable", "assigned", "own", "meeting", "project"]
 
 
 class StaffBody(BaseModel):
@@ -50,6 +50,7 @@ class StaffMe(BaseModel):
     leaving_waiting: int  # steps for me
     news_unread: int
     funding_waiting: int  # calls I look after whose deadline has passed, and nobody has said how it went
+    projects_waiting: int  # projects I lead whose deadline has passed, or without news for a month
     bodies: List[StaffBody]
 
 
@@ -464,6 +465,8 @@ class StaffTask(BaseModel):
     meeting_id: Optional[UUID] = None  # these three: an action item. None once the notes are removed
     meeting_title: Optional[str] = None
     meeting_on: Optional[date] = None
+    project_id: Optional[UUID] = None  # these two: a task of a project. None once the project is removed
+    project_title: Optional[str] = None
     done_at: Optional[datetime] = None
     confirmed_at: Optional[datetime] = None
     confirmed_by_name: Optional[str] = None
@@ -819,7 +822,7 @@ class StaffCalendarCreate(StaffAudience, StaffCalendarValues):
 class StaffCalendarEntry(StaffAudienceChoice):
     """One day of the calendar, or several in a row. Of what repeats there is one for each time."""
     id: UUID
-    kind: Literal[CalendarKind, "task", "funding"]  # these two come from the tasks and the fundraising list
+    kind: Literal[CalendarKind, "task", "funding", "project"]  # these three come from the tasks, the fundraising list and the projects
     day: date  # a meeting: where it was planned
     last_day: date
     starts_at: Optional[datetime] = None
@@ -994,17 +997,17 @@ class StaffMeetingEdit(StaffMeetingValues):
     version: int  # of the notes that were changed: 409 if they are different by now
 
 
-class StaffMeetingItemValues(_Written):
+class StaffItemValues(_Written):
     title: str = Field(min_length=1, max_length=500)
     due_date: date
 
 
-class StaffMeetingItemCreate(StaffMeetingItemValues):
+class StaffItemCreate(StaffItemValues):
     staff_id: UUID
 
 
-class StaffMeetingItem(BaseModel):
-    """An action item. id is the task."""
+class StaffItem(BaseModel):
+    """What someone has to do for a project, or after a meeting. id is the task."""
     id: UUID
     staff_id: UUID
     full_name: str
@@ -1016,6 +1019,9 @@ class StaffMeetingItem(BaseModel):
     overdue: bool
     is_mine: bool
     can_open: bool  # the task, with what was written about it
+
+
+class StaffMeetingItem(StaffItem):
     meeting_id: UUID
     meeting_title: str
     meeting_on: date
@@ -1066,6 +1072,102 @@ class StaffMeeting(StaffAudienceChoice):
     edited_by_name: Optional[str] = None
     edited_at: Optional[datetime] = None
     can_edit: bool
+
+
+# ----------------------------------------------------------------------
+# Projects
+# ----------------------------------------------------------------------
+ProjectStage = Literal["planned", "running", "on_hold", "finished", "stopped"]
+ProjectHealth = Literal["green", "amber", "red"]  # on track, needs attention, needs help
+
+
+class StaffProjectValues(_News):
+    title: str = Field(min_length=1, max_length=200)
+    details: Optional[str] = Field(None, max_length=5000)
+    department_id: Optional[UUID] = None  # which one runs it. The whole body sees it
+    deadline: Optional[CalendarDay] = None
+    leads: List[UUID] = Field(min_length=1, max_length=10)
+    team: List[UUID] = Field(default_factory=list, max_length=300)  # the others who work on it
+
+
+class StaffProjectCreate(StaffProjectValues):
+    org_id: Optional[UUID] = None  # none: of all bodies together
+    stage: ProjectStage = "planned"
+
+
+class StaffProjectUpdateCreate(_Task):
+    stage: ProjectStage
+    health: ProjectHealth
+    text: Optional[str] = Field(None, max_length=2000)
+
+
+class StaffProjectUpdate(BaseModel):
+    """Without a stage and a health: something else changed, such as the deadline."""
+    id: UUID
+    author_name: Optional[str] = None  # none: the IT department, or someone who is gone
+    stage: Optional[ProjectStage] = None
+    health: Optional[ProjectHealth] = None
+    text: Optional[str] = None
+    created_at: datetime
+
+
+class StaffProjectPerson(BaseModel):
+    staff_id: UUID
+    full_name: str
+    leads: bool
+    is_me: bool
+
+
+class StaffProjectChoice(BaseModel):
+    staff_id: UUID
+    full_name: str
+    is_me: bool
+    works_there: bool  # not only sees it, like HR
+
+
+class StaffProjectRow(BaseModel):
+    id: UUID
+    org_id: Optional[UUID] = None
+    body_name: Optional[str] = None
+    department_id: Optional[UUID] = None
+    department_name: Optional[str] = None
+    title: str
+    details: Optional[str] = None
+    deadline: Optional[date] = None
+    link: Optional[str] = None
+    stage: ProjectStage
+    health: ProjectHealth
+    people: List[StaffProjectPerson]  # the leads first
+    tasks: int
+    tasks_done: int
+    update_text: Optional[str] = None  # what the last update said
+    updated_by_name: Optional[str] = None
+    updated_at: datetime  # without updates: when it was started here
+    author_name: Optional[str] = None
+    created_at: datetime
+    edited_at: Optional[datetime] = None
+    passed: bool  # the deadline, and it isn't finished
+    quiet: bool  # it is running, and nobody has said how for a month
+    waiting: bool  # for me, because I lead it
+    is_mine: bool  # I work on it
+    is_lead: bool
+    can_edit: bool  # also give tasks, and say how it is going
+    can_remove: bool
+
+
+class StaffProject(StaffProjectRow):
+    updates: List[StaffProjectUpdate]
+    items: List[StaffItem]  # its tasks
+
+
+class StaffProjectPlace(BaseModel):
+    org_id: Optional[UUID] = None  # none: all bodies together
+    body_name: Optional[str] = None
+
+
+class StaffProjects(BaseModel):
+    projects: List[StaffProjectRow]
+    places: List[StaffProjectPlace]  # for whom I can start one
 
 
 # ----------------------------------------------------------------------

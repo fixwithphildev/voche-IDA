@@ -18,7 +18,7 @@ const OFTEN: { id: EmailChoice['how_often']; label: string; hint: string }[] = [
   { id: 'never', label: 'Never', hint: 'You see it only when you open the staff area.' },
 ];
 const TOPICS: { id: EmailTopic; label: string; hint: string }[] = [
-  { id: 'tasks', label: 'Tasks and check-ins', hint: 'What is late or due soon, what you have to confirm, and the deadlines of the calls you look after.' },
+  { id: 'tasks', label: 'Tasks and check-ins', hint: 'What is late or due soon, what you have to confirm, and the deadlines of your calls and projects.' },
   { id: 'lists', label: 'Agreements, onboarding and leaving', hint: 'What waits for you to sign or tick.' },
   { id: 'calendar', label: 'Calendar', hint: 'Meetings, deadlines, events and days off.' },
   { id: 'news', label: 'News', hint: 'The titles of new posts.' },

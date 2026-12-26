@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, Check, Loader2, NotebookPen, Pencil, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Check, FolderKanban, Loader2, NotebookPen, Pencil, Trash2 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { Label } from '../../components/ui/label';
@@ -28,7 +28,8 @@ const removeConfig = (task: StaffTaskWithNotes): DecisionConfig => ({
   title: 'Remove this task?',
   description: task.kind === 'deliverable'
     ? 'It is removed with all its comments, and can\'t be brought back. It stays in the signed agreement.'
-    : task.meeting_id ? 'It is removed with all its comments, also from the notes of the meeting, and can\'t be brought back.'
+    : task.meeting_id || task.project_id
+      ? `It is removed with all its comments, also from the ${task.meeting_id ? 'notes of the meeting' : 'project'}, and can't be brought back.`
     : 'It is removed with all its comments, and can\'t be brought back.',
   confirmLabel: 'Remove', destructive: true, reason: 'none',
 });
@@ -80,7 +81,7 @@ export default function TaskPage({ id, onBack }: { id: string; onBack: () => voi
     ['Where from', `${taskFrom(t)}${t.meeting_on ? ` on ${dayText(t.meeting_on)}` : ''}`],
     ['Due date', dayText(t.due_date)],
     ['Confirmed', t.confirmed_at && `${formatDate(t.confirmed_at, false)}${t.confirmed_by_name ? ` by ${t.confirmed_by_name}` : ''}`],
-    ['Who sees it', `${t.is_mine ? 'You, your' : 'The person, their'} lead, HR and management${t.shared ? `, and ${t.is_mine ? 'your' : 'their'} team` : ''}${t.meeting_id ? '. In the meeting notes, others see only what it is and how far' : ''}`],
+    ['Who sees it', `${t.is_mine ? 'You, your' : 'The person, their'} lead, HR and management${t.shared ? `, and ${t.is_mine ? 'your' : 'their'} team` : ''}${t.project_id ? ', and those who work on the project' : ''}${t.meeting_id || t.project_id ? `. In the ${t.meeting_id ? 'meeting notes' : 'project'}, others see only what it is and how far` : ''}`],
   ];
 
   return (
@@ -110,6 +111,7 @@ export default function TaskPage({ id, onBack }: { id: string; onBack: () => voi
         </dl>
         <div className="flex flex-wrap gap-2 empty:hidden">
           {t.meeting_id && <Button asChild variant="outline" size="sm"><Link to={`/staff?tab=meetings&meeting=${t.meeting_id}`}><NotebookPen /> Open the meeting notes</Link></Button>}
+          {t.project_id && <Button asChild variant="outline" size="sm"><Link to={`/staff?tab=projects&project=${t.project_id}`}><FolderKanban /> Open the project</Link></Button>}
           {t.can_edit && (
             <>
               <Button variant="outline" size="sm" onClick={() => setOpen('edit')}><Pencil /> {t.kind === 'deliverable' ? 'Change the due date' : 'Edit'}</Button>
@@ -194,6 +196,7 @@ function Progress({ task, onChange }: { task: StaffTaskWithNotes; onChange: (tas
           {isConfirmed(task) && `When you say it is done, ${task.lead_name ?? 'HR'} confirms it. `}
           {task.shared ? 'Your lead, HR, management and your team can read your notes.' : 'Your lead, HR and management can read your notes.'}
           {task.meeting_id && ' Everyone who reads the meeting notes sees how far it is, but not what you write here.'}
+          {task.project_id && ' So can those who work on the project. The others who see the project only see how far it is.'}
         </p>
         <Button type="submit" disabled={!ready || save.isPending}>{save.isPending && <Loader2 className="animate-spin" />} Save</Button>
       </form>

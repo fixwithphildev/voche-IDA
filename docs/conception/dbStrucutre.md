@@ -516,9 +516,10 @@
 | :------------------- | :---------------- | :---------------- | :---------------------------------------- |
 | 🔑 `id`              | `UUID`            | `PRIMARY KEY`     | Task identifier                           |
 | 👤 `staff_id`        | `UUID`            | `FOREIGN KEY, NOT NULL`| References `staff_access(id)`; whose task it is |
-| 🏷️ `kind`            | `VARCHAR(20)`     | `NOT NULL`        | `deliverable`, `assigned` (by the lead or HR), `own`, `meeting` (an action item; like `own`, nobody confirms it) |
+| 🏷️ `kind`            | `VARCHAR(20)`     | `NOT NULL`        | `deliverable`, `assigned` (by the lead or HR), `own`, `meeting` (an action item), `project` (of a project). Like `own`, nobody confirms the last two |
 | 📄 `agreement_id`, `number` | `UUID`, `SMALLINT` | `FOREIGN KEY, NULL` | Only for a deliverable: which one of which agreement |
 | 🗒️ `meeting_id`      | `UUID`            | `FOREIGN KEY, NULL`| Only for an action item: references `staff_meetings(id)`. Empty once the notes are removed |
+| 📁 `project_id`      | `UUID`            | `FOREIGN KEY, NULL`| Only for a task of a project: references `staff_projects(id)`. Empty once it is removed |
 | 👤 `assigned_by`     | `UUID`            | `FOREIGN KEY, NULL`| References `staff_access(id)`            |
 | 📝 `title`           | `VARCHAR(500)`    | `NOT NULL`        | What has to be done                       |
 | 📝 `details`         | `VARCHAR(2000)`   | `NULL`            | For a deliverable: how you know it is done |
@@ -730,6 +731,47 @@
 | Field                | Type              | Constraints       | Notes                                     |
 | :------------------- | :---------------- | :---------------- | :---------------------------------------- |
 | 🔑 `meeting_id`, `staff_id` | `UUID`      | `PRIMARY KEY, FOREIGN KEY` | References `staff_meetings(id)` and `staff_access(id)` |
+
+---
+
+### `staff_projects`
+*The projects of the staff: how far each one is, and whether it goes well. Who sees and changes them: `staff_project_service.py`. Their tasks are in `staff_tasks`.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `id`               | `UUID`            | `PRIMARY KEY`     | Unique identifier                         |
+| 🏢 `org_id`           | `UUID`            | `FOREIGN KEY, NULL` | References `organizations(org_id)`: whose it is. Empty: of all bodies together |
+| 👥 `department_id`    | `UUID`            | `FOREIGN KEY, NULL` | References `staff_departments(id)`: which one runs it. The whole body sees it |
+| 📝 `title`, `details`, `link` | `VARCHAR` | Only `title` is `NOT NULL` | `details`: what it should achieve       |
+| 📅 `deadline`         | `DATE`            | `NULL`            |                                           |
+| 🚦 `stage`            | `VARCHAR(20)`     | `DEFAULT 'planned'` | `planned`, `running`, `on_hold`, `finished`, `stopped` |
+| 🟢 `health`           | `VARCHAR(10)`     | `DEFAULT 'green'` | `green` (on track), `amber` (needs attention), `red` (needs help) |
+| 👤 `author_id`        | `UUID`            | `FOREIGN KEY, NULL` | References `staff_access(id)`. Empty: the IT department, or someone who is gone |
+| 📅 `created_at`, `edited_at` | `TIMESTAMP` | `DEFAULT NOW()`, `NULL` | When it was started here, and last changed. An update doesn't count as a change |
+
+---
+
+### `staff_project_people`
+*Who works on a project, and who leads it.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `project_id`, `staff_id` | `UUID`      | `PRIMARY KEY, FOREIGN KEY` | References `staff_projects(id)` and `staff_access(id)` |
+| 👤 `leads`            | `BOOLEAN`         | `DEFAULT FALSE`   | At least one of them, when it is saved    |
+
+---
+
+### `staff_project_updates`
+*How a project was going, each time someone said so.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `id`               | `UUID`            | `PRIMARY KEY`     | Unique identifier                         |
+| 📁 `project_id`       | `UUID`            | `FOREIGN KEY, NOT NULL` | References `staff_projects(id)`     |
+| 👤 `author_id`        | `UUID`            | `FOREIGN KEY, NULL` | References `staff_access(id)`           |
+| 🚦 `stage`, `health`  | `VARCHAR`         | `NULL`            | As in `staff_projects`. Both empty: something else changed, such as the deadline, and `text` says what |
+| 📝 `text`             | `VARCHAR(2000)`   | `NULL`            | Needed when it isn't green                |
+| 📅 `created_at`       | `TIMESTAMP`       | `DEFAULT CLOCK_TIMESTAMP()` |                                 |
 
 ---
 

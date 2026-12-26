@@ -1,5 +1,5 @@
 """
-For whom the news, the calendar, the links and the meeting notes are, and who can post for them:
+For whom the news, the calendar, the links and the meeting notes are, and who can post for them. They start projects too:
 
   everyone      HR, management and the IT department
   a body        they, and the body's admins, editors and leads
@@ -29,6 +29,20 @@ FOR_ME = """
      n.department_id IS NULL OR n.org_id = ANY($4::uuid[]) OR lead.email = $3
      OR EXISTS (SELECT 1 FROM staff_access me JOIN staff_profiles mine ON mine.staff_id = me.id
                 WHERE me.email = $3 AND me.is_active AND mine.department_id = n.department_id))))
+"""
+
+# The other way round: who sees what is for $1 and $2, a body and a department, or neither for everyone.
+# Someone who works for several bodies is there once
+_READERS = """
+    SELECT DISTINCT ON (s.email) s.id AS staff_id, s.full_name, s.email,
+           $1::uuid IS NULL OR (s.org_id IS NOT DISTINCT FROM $1 AND ($2::uuid IS NULL OR p.department_id IS NOT DISTINCT FROM $2)) AS works_there
+    FROM staff_access s
+    LEFT JOIN staff_profiles p ON p.staff_id = s.id
+    WHERE s.is_active AND ($1::uuid IS NULL OR s.org_id IS NULL OR (s.org_id = $1 AND (
+          $2::uuid IS NULL OR p.department_id = $2 OR s.role = ANY($3::text[])
+          OR EXISTS (SELECT 1 FROM staff_departments team JOIN staff_access lead ON lead.id = team.lead_id
+                     WHERE team.id = $2 AND lead.is_active AND lead.email = s.email))))
+    ORDER BY s.email, s.org_id IS NOT DISTINCT FROM $1 DESC, s.org_id NULLS FIRST, s.id
 """
 
 
@@ -88,6 +102,12 @@ async def own_places(conn, staff: Staff) -> List[Dict[str, Any]]:
                     found.append(choice)
         found.sort(key=lambda a: (a["body_name"].lower(), (a["department_name"] or "").lower()))
     return found
+
+
+async def readers(conn, org_id: Any, department_id: Any = None) -> List[Any]:
+    """Those who see what is for this body or department, or for everyone. Those who work there first."""
+    rows = await conn.fetch(_READERS, org_id, department_id, list(EDITS_BODY))
+    return sorted(rows, key=lambda row: (not row["works_there"], row["full_name"].casefold(), str(row["staff_id"])))
 
 
 async def own_place(conn, staff: Staff, org_id: Any = None) -> Optional[Any]:

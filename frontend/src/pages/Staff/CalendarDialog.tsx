@@ -38,7 +38,7 @@ export default function CalendarDialog({ entry, day, audiences, canBeAway, onSav
   const queryClient = useQueryClient();
   const { handleError } = useErrorHandler();
   const kinds: CalendarKind[] = [...(audiences.length ? FOR_OTHERS : []), ...(canBeAway ? ['away' as const] : [])];
-  const [kind, setKind] = useState<CalendarKind>(entry && entry.kind !== 'task' && entry.kind !== 'funding' ? entry.kind : kinds[0]);
+  const [kind, setKind] = useState<CalendarKind>(entry && entry.kind !== 'task' && entry.kind !== 'funding' && entry.kind !== 'project' ? entry.kind : kinds[0]);
   const [seenBy, setSeenBy] = useState(audiences.length === 1 ? audienceKey(audiences[0]) : '');
   const [values, setValues] = useState<CalendarValues>({
     title: entry?.title ?? '', text: entry?.text ?? '', link: entry?.link ?? '',

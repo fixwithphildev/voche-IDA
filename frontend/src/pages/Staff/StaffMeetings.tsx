@@ -9,6 +9,7 @@ import { Input } from '../../components/ui/input';
 import { staffService, type MeetingRow, type NewsAudience, type StaffMe } from '../../services/staffService';
 import { EmptyState, LoadingCards, ToneBadge } from '../Admin/AdminParts';
 import { ItemList } from './ActionItems';
+import MeetingLink from './MeetingLink';
 import MeetingForm from './MeetingForm';
 import MeetingPage from './MeetingPage';
 import { drafts } from './meetingText';
@@ -121,7 +122,7 @@ function List({ me, view, go }: { me: StaffMe; view: 'meetings' | 'items'; go: (
               <Checkbox checked={onlyMine} onCheckedChange={on => setOnlyMine(on === true)} /> Only mine
             </label>
             {shownItems.length === 0 ? <EmptyState icon={<ListChecks size={22} />} title="Nothing is open for you" text="You have done everything from the meetings." />
-              : <ItemList items={shownItems} withMeeting />}
+              : <ItemList items={shownItems} about={MeetingLink} />}
           </>
         )
       ) : meetings.length === 0 && !asked ? (

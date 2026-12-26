@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { BookOpen, Building2, CalendarDays, ClipboardCheck, Contact, DoorOpen, FileSignature, HandCoins, KeyRound, LayoutDashboard, ListChecks, Loader2, Lock, LogOut, Mail, Network, Newspaper, NotebookPen } from 'lucide-react';
+import { BookOpen, Building2, CalendarDays, ClipboardCheck, Contact, DoorOpen, FileSignature, FolderKanban, HandCoins, KeyRound, LayoutDashboard, ListChecks, Loader2, Lock, LogOut, Mail, Network, Newspaper, NotebookPen } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -24,10 +24,11 @@ import StaffMeetings from './StaffMeetings';
 import StaffNews from './StaffNews';
 import StaffOnboarding from './StaffOnboarding';
 import StaffPeople from './StaffPeople';
+import StaffProjects from './StaffProjects';
 import StaffTasks from './StaffTasks';
 import { myRoleText, STAFF_KEY } from './staffRoles';
 
-type TabId = 'dashboard' | 'news' | 'calendar' | 'meetings' | 'links' | 'bodies' | 'directory' | 'departments' | 'agreements' | 'tasks' | 'fundraising' | 'onboarding' | 'leaving' | 'people';
+type TabId = 'dashboard' | 'news' | 'calendar' | 'meetings' | 'links' | 'bodies' | 'directory' | 'departments' | 'agreements' | 'tasks' | 'projects' | 'fundraising' | 'onboarding' | 'leaving' | 'people';
 
 /** Who can get in and with which role: for those who manage people, and the body's admins. */
 const seesAccess = (me: StaffMe) => me.sees_all_bodies || me.bodies.some(b => b.my_role === 'admin');
@@ -43,6 +44,7 @@ const TABS: { id: TabId; label: string; icon: ReactNode; shown?: (me: StaffMe) =
   { id: 'departments', label: 'Departments', icon: <Network size={16} /> },
   { id: 'agreements', label: 'Agreements', icon: <FileSignature size={16} /> },
   { id: 'tasks', label: 'Tasks', icon: <ListChecks size={16} /> },
+  { id: 'projects', label: 'Projects', icon: <FolderKanban size={16} /> },
   { id: 'fundraising', label: 'Fundraising', icon: <HandCoins size={16} /> },
   { id: 'onboarding', label: 'Onboarding', icon: <ClipboardCheck size={16} />, shown: me => me.sees_onboarding },
   { id: 'leaving', label: 'Leaving', icon: <DoorOpen size={16} />, shown: me => me.sees_leaving },
@@ -88,7 +90,7 @@ export default function StaffArea() {
   const isFirst = (id: TabId) => (staff.onboarding_open && id === 'onboarding') || (staff.leaving_myself && id === 'leaving');
   const tabs = TABS.filter(t => !t.shown || t.shown(staff)).sort((a, b) => Number(isFirst(b.id)) - Number(isFirst(a.id)));
   const waiting: Partial<Record<TabId, number>> = {
-    news: staff.news_unread, agreements: staff.agreements_waiting, tasks: staff.tasks_waiting, fundraising: staff.funding_waiting, onboarding: staff.onboarding_waiting, leaving: staff.leaving_waiting,
+    news: staff.news_unread, agreements: staff.agreements_waiting, tasks: staff.tasks_waiting, projects: staff.projects_waiting, fundraising: staff.funding_waiting, onboarding: staff.onboarding_waiting, leaving: staff.leaving_waiting,
   };
   const tab = tabs.find(t => t.id === params.get('tab'))?.id ?? tabs[0].id;
   const showEmails = (open: boolean) => setParams(now => {
@@ -152,6 +154,7 @@ export default function StaffArea() {
         {tab === 'calendar' && (
           <StaffCalendar
             me={staff} onOpenTask={task => setParams({ tab: 'tasks', task })} onOpenCall={call => setParams({ tab: 'fundraising', call })}
+            onOpenProject={project => setParams({ tab: 'projects', project })}
             onOpenNotes={e => setParams({ tab: 'meetings', ...(e.notes_id ? { meeting: e.notes_id } : { write: 'new', entry: e.id, day: e.day }) })}
           />
         )}
@@ -164,6 +167,7 @@ export default function StaffArea() {
         )}
         {tab === 'agreements' && <StaffAgreements me={staff} />}
         {tab === 'tasks' && <StaffTasks me={staff} />}
+        {tab === 'projects' && <StaffProjects me={staff} />}
         {tab === 'fundraising' && <StaffFunding me={staff} />}
         {tab === 'onboarding' && <StaffOnboarding me={staff} />}
         {tab === 'leaving' && <StaffLeaving me={staff} />}
