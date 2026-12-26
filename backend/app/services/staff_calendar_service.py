@@ -25,7 +25,7 @@ from fastapi import HTTPException
 
 from app.services import staff_service as area
 from app.services import staff_task_service as tasks
-from app.services.staff_audience_service import FOR_ME, JOINS, audiences, can_post, own_place, reader
+from app.services.staff_audience_service import AUTHOR, FOR_ME, JOINS, audiences, can_post, own_place, reader
 from app.services.staff_directory_service import own_address
 from app.services.staff_service import Staff
 
@@ -40,7 +40,7 @@ _ENTRY = f"""
            author.full_name AS author_name, author.email AS author_email, s.full_name AS person_name, s.email AS person_email,
            CASE WHEN n.staff_id IS NULL THEN ARRAY_REMOVE(ARRAY[n.org_id], NULL)
                 WHEN place.everywhere THEN '{{}}' ELSE place.org_ids END AS org_ids
-    FROM staff_calendar n {JOINS}
+    FROM staff_calendar n {JOINS} {AUTHOR}
     LEFT JOIN staff_access s ON s.id = n.staff_id
     LEFT JOIN LATERAL (SELECT BOOL_OR(x.org_id IS NULL) AS everywhere, ARRAY_AGG(x.org_id) AS org_ids
                        FROM staff_access x WHERE x.email = s.email AND x.is_active) place ON TRUE

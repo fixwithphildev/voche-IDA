@@ -1098,6 +1098,24 @@ CREATE TABLE IF NOT EXISTS staff_calendar (
 
 CREATE INDEX IF NOT EXISTS idx_staff_calendar_days ON staff_calendar (starts_on, ends_on);
 
+-- The handbook and the policies, templates, Drive folders and Slack channels. VOCHE only keeps the link
+CREATE TABLE IF NOT EXISTS staff_links (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    kind VARCHAR(20) NOT NULL,
+    org_id UUID REFERENCES organizations(org_id) ON DELETE CASCADE,         -- who sees it. NULL: everyone
+    department_id UUID REFERENCES staff_departments(id) ON DELETE CASCADE,  -- only this department of the body
+    title VARCHAR(200) NOT NULL,
+    text VARCHAR(500),
+    link VARCHAR(500) NOT NULL,
+    version VARCHAR(50),                      -- these two: only the handbook and the policies
+    dated DATE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    edited_at TIMESTAMPTZ,
+    CONSTRAINT check_staff_link_kind CHECK (kind IN ('policy', 'report', 'template', 'drive', 'slack', 'other')),
+    CONSTRAINT check_staff_link_department CHECK (department_id IS NULL OR org_id IS NOT NULL),
+    CONSTRAINT check_staff_link_dated CHECK ((kind = 'policy') = (dated IS NOT NULL) AND (kind = 'policy' OR version IS NULL))
+);
+
 
 -- -----------------------------------------------------------------------------
 -- working_group_members: User membership in working groups

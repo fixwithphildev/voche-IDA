@@ -719,7 +719,7 @@ class StaffAlumnus(BaseModel):
 # News
 # ----------------------------------------------------------------------
 class StaffAudience(BaseModel):
-    """Who a post or something on the calendar is for: everyone, one body, or one department of it."""
+    """Who a post, something on the calendar or a link is for: everyone, one body, or one department of it."""
     org_id: Optional[UUID] = None
     department_id: Optional[UUID] = None
 
@@ -837,6 +837,41 @@ class StaffCalendar(BaseModel):
     entries: List[StaffCalendarEntry]
     audiences: List[StaffAudienceChoice]  # for whom I can add something
     can_be_away: bool  # not an admin with their own account
+
+
+# ----------------------------------------------------------------------
+# The handbook and the links
+# ----------------------------------------------------------------------
+LinkKind = Literal["policy", "report", "template", "drive", "slack", "other"]
+
+
+class StaffLinkValues(_News):
+    title: str = Field(min_length=1, max_length=200)
+    text: Optional[str] = Field(None, max_length=500)
+    link: str = Field(min_length=1, max_length=500)
+    version: Optional[str] = Field(None, max_length=50)  # these two: only the handbook and the policies
+    dated: Optional[CalendarDay] = None
+
+
+class StaffLinkCreate(StaffAudience, StaffLinkValues):
+    kind: LinkKind
+
+
+class StaffLink(StaffAudienceChoice):
+    id: UUID
+    kind: LinkKind
+    title: str
+    text: Optional[str] = None
+    link: str
+    version: Optional[str] = None
+    dated: Optional[date] = None
+    can_edit: bool
+
+
+class StaffLinks(BaseModel):
+    links: List[StaffLink]
+    audiences: List[StaffAudienceChoice]  # for whom I can add a link
+    can_add_policies: bool
 
 
 # ----------------------------------------------------------------------

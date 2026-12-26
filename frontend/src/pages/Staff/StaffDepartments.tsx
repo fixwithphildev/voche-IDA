@@ -14,6 +14,7 @@ import { staffService, type StaffDepartment, type StaffMe } from '../../services
 import { DecisionDialog, EmptyState, LoadingCards } from '../Admin/AdminParts';
 import { useDialogClasses } from '../Admin/adminUtils';
 import PickOne from './PickOne';
+import { LINK_KINDS } from './linkKinds';
 import { leadChoices, STAFF_KEY } from './staffRoles';
 
 /** The departments of each body. HR and superadmins change them. */
@@ -23,6 +24,7 @@ export default function StaffDepartments({ me, onShowPeople }: { me: StaffMe; on
   const [open, setOpen] = useState<StaffDepartment | 'new' | null>(null);
   const [removing, setRemoving] = useState<StaffDepartment | null>(null);
   const departments = useQuery({ queryKey: [...STAFF_KEY, 'departments'], queryFn: staffService.departments });
+  const links = useQuery({ queryKey: [...STAFF_KEY, 'links'], queryFn: staffService.links });
   const remove = useMutation({
     mutationFn: (d: StaffDepartment) => staffService.removeDepartment(d.id),
     onSuccess: (_, d) => { queryClient.invalidateQueries({ queryKey: STAFF_KEY }); toast.success(`${d.name} is removed`); },
@@ -73,6 +75,18 @@ export default function StaffDepartments({ me, onShowPeople }: { me: StaffMe; on
                     {person('Lead', d.lead_name)}
                     {person('HR contact', d.hr_name)}
                   </dl>
+                  <ul className="space-y-1.5 empty:hidden" aria-label={`Drive and Slack of ${d.name}`}>
+                    {links.data?.links.filter(l => l.department_id === d.id && (l.kind === 'drive' || l.kind === 'slack')).map(l => {
+                      const Icon = LINK_KINDS[l.kind].icon;
+                      return (
+                        <li key={l.id}>
+                          <a href={l.link} target="_blank" rel="noopener noreferrer" className="text-sm text-primary hover:underline flex w-fit items-center gap-1.5 min-h-8 md:min-h-0 break-words">
+                            <Icon size={14} className="shrink-0" aria-hidden /> {l.title}
+                          </a>
+                        </li>
+                      );
+                    })}
+                  </ul>
                   <div className="flex flex-wrap gap-2 mt-auto pt-1">
                     <Button variant="outline" size="sm" onClick={() => onShowPeople(d)} aria-label={`People in ${d.name}: ${d.people_count}`}>
                       <Users /> {d.people_count} {d.people_count === 1 ? 'person' : 'people'}

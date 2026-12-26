@@ -13,6 +13,7 @@ import { useErrorHandler } from '../../hooks/useErrorHandler';
 import { staffService, type CalendarEntry, type CalendarKind, type CalendarRepeats, type CalendarValues, type NewsAudience } from '../../services/staffService';
 import { useDialogClasses } from '../Admin/adminUtils';
 import { KINDS, LASTS, myTimeZone, repeatText, REPEATS } from './calendarDays';
+import KindPicker from './KindPicker';
 import PickOne from './PickOne';
 import { alsoSees, audienceChoices, audienceKey, dayText, newsFor, STAFF_KEY } from './staffRoles';
 
@@ -88,26 +89,7 @@ export default function CalendarDialog({ entry, day, audiences, canBeAway, onSav
             </DialogDescription>
           </DialogHeader>
 
-          {!entry && kinds.length > 1 && (
-            <fieldset>
-              <legend className="text-sm font-medium mb-2">What</legend>
-              <div className="flex flex-wrap gap-2">
-                {kinds.map(k => {
-                  const Icon = KINDS[k].icon;
-                  return (
-                    <label
-                      key={k}
-                      className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 min-h-10 md:min-h-0 text-sm font-medium cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring ${
-                        kind === k ? 'bg-primary-color text-primary-foreground border-primary-color' : 'border-[hsl(var(--border))]'}`}
-                    >
-                      <input type="radio" name="calendar-kind" value={k} checked={kind === k} onChange={() => setKind(k)} className="sr-only" />
-                      <Icon size={14} aria-hidden /> {KINDS[k].label}
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
-          )}
+          {!entry && kinds.length > 1 && <KindPicker name="calendar-kind" kinds={kinds} about={KINDS} kind={kind} onChange={setKind} />}
           {!away && (
             <>
               {!entry && (

@@ -1,5 +1,5 @@
 """
-For whom the news and what is on the calendar are, and who can post for them:
+For whom the news, the calendar and the links are, and who can post for them:
 
   everyone      HR, management and the IT department
   a body        they, and the body's admins, editors and leads
@@ -15,13 +15,13 @@ from app.services.staff_service import EDITS_BODY, Staff
 
 POSTS_FOR_BODY = (*EDITS_BODY, "lead")
 
-# n is the table with org_id, department_id and author_id
+# n is the table with org_id and department_id
 JOINS = """
     LEFT JOIN organizations body ON body.org_id = n.org_id
     LEFT JOIN staff_departments team ON team.id = n.department_id
     LEFT JOIN staff_access lead ON lead.id = team.lead_id AND lead.is_active
-    LEFT JOIN staff_access author ON author.id = n.author_id
 """
+AUTHOR = "LEFT JOIN staff_access author ON author.id = n.author_id"
 # $1 to $4 are reader()
 FOR_ME = """
     ($1 OR n.org_id IS NULL OR (n.org_id = ANY($2::uuid[]) AND (

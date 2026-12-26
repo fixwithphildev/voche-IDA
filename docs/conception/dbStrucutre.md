@@ -663,6 +663,21 @@
 
 ---
 
+### `staff_links`
+*The handbook and the links of the staff. Who adds and sees what: `staff_link_service.py`. VOCHE only keeps the link: Google Drive and Slack decide who can open it.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `id`               | `UUID`            | `PRIMARY KEY`     | Unique identifier                         |
+| 🏷️ `kind`             | `VARCHAR(20)`     | `NOT NULL`        | `policy` (also the handbook), `report`, `template`, `drive`, `slack`, `other` |
+| 🏢 `org_id`           | `UUID`            | `FOREIGN KEY, NULL` | References `organizations(org_id)`: who sees it. Empty: everyone |
+| 👥 `department_id`    | `UUID`            | `FOREIGN KEY, NULL` | References `staff_departments(id)`: only this department of the body |
+| 📝 `title`, `text`, `link` | `VARCHAR(200)`, `VARCHAR(500)`, `VARCHAR(500)` | `NOT NULL`, `NULL`, `NOT NULL` | What it is, a few words about it, and where it is |
+| 🔢 `version`, `dated` | `VARCHAR(50)`, `DATE` | `NULL`        | Only the handbook and the policies, which always have a date |
+| 📅 `created_at`, `edited_at` | `TIMESTAMP`       | `DEFAULT NOW()`, `NULL` | When it was added, and last changed      |
+
+---
+
 ### `working_groups`
 *Collaborative research and advocacy groups.*
 

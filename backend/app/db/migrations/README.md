@@ -36,3 +36,4 @@ Each `.sql` file here runs **once** per database, in number order, when the back
 | 025 | Philip (Staff leaving) |
 | 026 | Philip (Staff news) |
 | 027 | Philip (Staff calendar) |
+| 028 | Philip (Staff handbook and links) |

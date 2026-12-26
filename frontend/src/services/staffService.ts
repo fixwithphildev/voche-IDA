@@ -483,6 +483,26 @@ export interface Calendar {
   can_be_away: boolean;
 }
 
+export type LinkKind = 'policy' | 'report' | 'template' | 'drive' | 'slack' | 'other';
+/** Only the handbook and the policies have a version and a date. */
+export type LinkValues = { title: string; text: string; link: string; version: string; dated: string | null };
+export interface StaffLink extends NewsAudience {
+  id: string;
+  kind: LinkKind;
+  title: string;
+  text?: string | null;
+  link: string;
+  version?: string | null;
+  dated?: string | null;
+  can_edit: boolean;
+}
+export interface StaffLinkList {
+  links: StaffLink[];
+  /** For whom I can add a link */
+  audiences: NewsAudience[];
+  can_add_policies: boolean;
+}
+
 export interface Alumnus extends AlumniChoice, Pick<LeavingPerson, 'staff_id' | 'full_name' | 'job_title' | 'body_name' | 'department_name'> {
   left_on: string;
 }
@@ -631,6 +651,11 @@ export const staffService = {
   removeNews: async (id: string): Promise<void> => { await apiClient.delete(STAFF.NEWS_POST(id)); },
   /** I have read the list as it was then. */
   newsSeen: async (asOf: string): Promise<void> => { await apiClient.put(STAFF.NEWS_SEEN, { as_of: asOf }); },
+  links: async (): Promise<StaffLinkList> => (await apiClient.get(STAFF.LINKS)).data,
+  addLink: async (values: LinkValues & { kind: LinkKind } & Pick<NewsAudience, 'org_id' | 'department_id'>): Promise<StaffLink> =>
+    (await apiClient.post(STAFF.LINKS, values)).data,
+  editLink: async (id: string, values: LinkValues): Promise<StaffLink> => (await apiClient.put(STAFF.LINK(id), values)).data,
+  removeLink: async (id: string): Promise<void> => { await apiClient.delete(STAFF.LINK(id)); },
   calendar: async (first: string, last: string): Promise<Calendar> => (await apiClient.get(STAFF.CALENDAR, { params: { first, last } })).data,
   addToCalendar: async (values: CalendarValues & { kind: CalendarKind } & Pick<NewsAudience, 'org_id' | 'department_id'>): Promise<CalendarEntry> =>
     (await apiClient.post(STAFF.CALENDAR, values)).data,

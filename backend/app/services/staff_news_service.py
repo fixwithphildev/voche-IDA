@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import HTTPException
 
 from app.services import staff_service as area
-from app.services.staff_audience_service import FOR_ME, JOINS, audiences, can_post, own_place, reader
+from app.services.staff_audience_service import AUTHOR, FOR_ME, JOINS, audiences, can_post, own_place, reader
 from app.services.staff_directory_service import WORKPLACE, own_address
 from app.services.staff_service import Staff
 
@@ -22,7 +22,7 @@ WELCOME_FOR = timedelta(days=14)  # someone who started longer ago isn't new any
 
 # The posts I may read. s is the new colleague of a welcome post
 _POSTS = f"""
-    FROM staff_news n {JOINS}
+    FROM staff_news n {JOINS} {AUTHOR}
     LEFT JOIN staff_profiles writes ON writes.staff_id = author.id
     LEFT JOIN staff_access s ON s.id = n.about_id
     LEFT JOIN staff_profiles p ON p.staff_id = s.id

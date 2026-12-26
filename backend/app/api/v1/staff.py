@@ -7,6 +7,7 @@ Tasks and check-ins: services/staff_task_service.py.
 Onboarding checklists: services/staff_onboarding_service.py.
 Leaving, and the alumni: services/staff_leaving_service.py.
 News: services/staff_news_service.py. The calendar: services/staff_calendar_service.py.
+The handbook and the links: services/staff_link_service.py.
 The dashboard: services/staff_dashboard_service.py.
 """
 from datetime import date, datetime, timezone
@@ -24,7 +25,7 @@ from app.schemas.staff import (
     StaffAlumniChoice, StaffAlumnus, StaffBody, StaffBodyUpdate, StaffCalendar, StaffCalendarCreate, StaffCalendarEntry, StaffCalendarValues,
     StaffCertificateValues, StaffCheckin, StaffCheckinSetting, StaffChecklist, StaffChecklists, StaffChoosePassword, StaffCode,
     StaffDashboard, StaffDepartment, StaffDepartmentCreate, StaffDepartmentUpdate,
-    StaffEntry, StaffEntryUpdate, StaffHandover, StaffLastDay, StaffLeavingList, StaffLeavingPerson, StaffMe,
+    StaffEntry, StaffEntryUpdate, StaffHandover, StaffLastDay, StaffLeavingList, StaffLeavingPerson, StaffLink, StaffLinkCreate, StaffLinks, StaffLinkValues, StaffMe,
     StaffNews, StaffNewsCreate, StaffNewsEdit, StaffNewsPost, StaffNewsSeen, StaffPerson, StaffPersonCreate, StaffPersonUpdate, StaffPersonWithCode, StaffSession,
     StaffSignIn, StaffStep, StaffStepValues, StaffSurvey, StaffTaskComment, StaffTaskCreate, StaffTaskDecision, StaffTaskEdit, StaffTasks, StaffTaskUpdate, StaffTaskWithNotes, StaffTick,
 )
@@ -33,6 +34,7 @@ from app.services import staff_calendar_service as calendars
 from app.services import staff_dashboard_service as dashboards
 from app.services import staff_directory_service as directory
 from app.services import staff_leaving_service as leaving
+from app.services import staff_link_service as links
 from app.services import staff_login_service as logins
 from app.services import staff_news_service as news
 from app.services import staff_onboarding_service as onboarding
@@ -433,6 +435,30 @@ async def remove_from_calendar(entry_id: UUID, day: Optional[date] = Query(None,
                                staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
     """Whoever can change it."""
     await calendars.remove(conn, staff, str(entry_id), day)
+
+
+@router.get("/links", response_model=StaffLinks)
+async def list_links(staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """The handbook, the policies and the links for everyone, my bodies and my department. HR, management and superadmins: all of them."""
+    return await links.links(conn, staff)
+
+
+@router.post("/links", response_model=StaffLink, status_code=status.HTTP_201_CREATED)
+async def add_link(data: StaffLinkCreate, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """For one of the audiences that come with the list. The handbook and the policies: HR and superadmins."""
+    return await links.add(conn, staff, **data.model_dump())
+
+
+@router.put("/links/{link_id}", response_model=StaffLink)
+async def edit_link(link_id: UUID, data: StaffLinkValues, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Whoever could add it."""
+    return await links.edit(conn, staff, str(link_id), data.model_dump())
+
+
+@router.delete("/links/{link_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_link(link_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Whoever could add it."""
+    await links.remove(conn, staff, str(link_id))
 
 
 @router.get("/dashboard", response_model=StaffDashboard)
