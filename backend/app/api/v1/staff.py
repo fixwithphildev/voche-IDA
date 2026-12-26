@@ -6,6 +6,7 @@ Goals and learning agreements: services/staff_agreement_service.py.
 Tasks and check-ins: services/staff_task_service.py.
 Onboarding checklists: services/staff_onboarding_service.py.
 Leaving, and the alumni: services/staff_leaving_service.py.
+News: services/staff_news_service.py.
 The dashboard: services/staff_dashboard_service.py.
 """
 from datetime import datetime, timezone
@@ -21,7 +22,8 @@ from app.schemas.staff import (
     StaffAgreement, StaffAgreementDecision, StaffAgreementRow, StaffAgreementSign, StaffAgreementStart, StaffAgreementText,
     StaffAlumniChoice, StaffAlumnus, StaffBody, StaffBodyUpdate, StaffCertificateValues, StaffCheckin, StaffCheckinSetting, StaffChecklist, StaffChecklists, StaffChoosePassword, StaffCode,
     StaffDashboard, StaffDepartment, StaffDepartmentCreate, StaffDepartmentUpdate,
-    StaffEntry, StaffEntryUpdate, StaffHandover, StaffLastDay, StaffLeavingList, StaffLeavingPerson, StaffMe, StaffPerson, StaffPersonCreate, StaffPersonUpdate, StaffPersonWithCode, StaffSession,
+    StaffEntry, StaffEntryUpdate, StaffHandover, StaffLastDay, StaffLeavingList, StaffLeavingPerson, StaffMe,
+    StaffNews, StaffNewsCreate, StaffNewsEdit, StaffNewsPost, StaffNewsSeen, StaffPerson, StaffPersonCreate, StaffPersonUpdate, StaffPersonWithCode, StaffSession,
     StaffSignIn, StaffStep, StaffStepValues, StaffSurvey, StaffTaskComment, StaffTaskCreate, StaffTaskDecision, StaffTaskEdit, StaffTasks, StaffTaskUpdate, StaffTaskWithNotes, StaffTick,
 )
 from app.services import staff_agreement_service as agreements
@@ -29,6 +31,7 @@ from app.services import staff_dashboard_service as dashboards
 from app.services import staff_directory_service as directory
 from app.services import staff_leaving_service as leaving
 from app.services import staff_login_service as logins
+from app.services import staff_news_service as news
 from app.services import staff_onboarding_service as onboarding
 from app.services import staff_service as service
 from app.services import staff_task_service as tasks
@@ -81,6 +84,7 @@ async def my_access(staff: service.Staff = Depends(require_staff), conn=Depends(
         "tasks_waiting": await tasks.waiting_for_me(conn, staff),
         **await onboarding.for_me(conn, staff),
         **await leaving.for_me(conn, staff),
+        "news_unread": await news.unread(conn, staff),
         "bodies": await service.bodies(conn, staff),
     }
 
@@ -371,6 +375,36 @@ async def read_certificate(staff_id: UUID, staff: service.Staff = Depends(requir
     return Response(document, media_type="application/pdf", headers={
         "Content-Disposition": content_disposition(file_name, download=True), "Cache-Control": "private, no-store",
     })
+
+
+@router.get("/news", response_model=StaffNews)
+async def list_news(staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """What is posted for everyone, my bodies and my department. HR, management and superadmins: everything."""
+    return await news.news(conn, staff)
+
+
+@router.post("/news", response_model=StaffNewsPost, status_code=status.HTTP_201_CREATED)
+async def post_news(data: StaffNewsCreate, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """For one of the audiences that come with the list."""
+    return await news.add(conn, staff, **data.model_dump())
+
+
+@router.put("/news/seen", status_code=status.HTTP_204_NO_CONTENT)
+async def news_seen(data: StaffNewsSeen, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """I have read the list as it was then."""
+    await news.seen(conn, staff, data.as_of)
+
+
+@router.patch("/news/{post_id}", response_model=StaffNewsPost)
+async def edit_news(post_id: UUID, data: StaffNewsEdit, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Whoever wrote it. A welcome post: the new colleague and HR. HR and superadmins can also pin and unpin."""
+    return await news.edit(conn, staff, str(post_id), data.model_dump(exclude_unset=True))
+
+
+@router.delete("/news/{post_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_news(post_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Whoever can edit it, HR and superadmins."""
+    await news.remove(conn, staff, str(post_id))
 
 
 @router.get("/dashboard", response_model=StaffDashboard)

@@ -625,6 +625,24 @@
 
 ---
 
+### `staff_news`
+*News for the staff. A welcome post appears by itself when someone new starts. Who posts and reads what: `staff_news_service.py`. What someone has read is in `staff_logins.news_seen_at`.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `id`               | `UUID`            | `PRIMARY KEY`     | Unique identifier                         |
+| 🏢 `org_id`           | `UUID`            | `FOREIGN KEY, NULL` | References `organizations(org_id)`: who reads it. Empty: everyone |
+| 👥 `department_id`    | `UUID`            | `FOREIGN KEY, NULL` | References `staff_departments(id)`: only this department of the body |
+| 👤 `about_id`         | `UUID`            | `UNIQUE, FOREIGN KEY, NULL` | References `staff_access(id)`: the new colleague of a welcome post |
+| 📝 `title`, `text`    | `VARCHAR(200)`, `VARCHAR(5000)` | `NULL`            | Always there, except on a welcome post    |
+| 🔗 `link`             | `VARCHAR(500)`    | `NULL`            | More to read                              |
+| 📌 `is_pinned`        | `BOOLEAN`         | `DEFAULT FALSE`   | Stays on top                              |
+| 👤 `author_id`        | `UUID`            | `FOREIGN KEY, NULL` | References `staff_access(id)`; empty for a VOCHE admin with their own account |
+| 📅 `created_at`, `edited_at` | `TIMESTAMP`       | `DEFAULT NOW()`, `NULL` | When it was posted, and last changed      |
+| 📅 `removed_at`       | `TIMESTAMP`       | `NULL`            | Only for a welcome post, so that it doesn't come back |
+
+---
+
 ### `working_groups`
 *Collaborative research and advocacy groups.*
 

@@ -212,6 +212,9 @@ export const STAFF = {
   ALUMNI_CHOICE: (staffId: string) => `${API_BASE}/staff/leaving/${staffId}/alumni`,
   CERTIFICATE: (staffId: string) => `${API_BASE}/staff/leaving/${staffId}/certificate`,
   ALUMNI: `${API_BASE}/staff/alumni`,
+  NEWS: `${API_BASE}/staff/news`,
+  NEWS_POST: (id: string) => `${API_BASE}/staff/news/${id}`,
+  NEWS_SEEN: `${API_BASE}/staff/news/seen`,
   DASHBOARD: `${API_BASE}/staff/dashboard`,
   DASHBOARD_EXPORT: `${API_BASE}/staff/dashboard/export`,
 };

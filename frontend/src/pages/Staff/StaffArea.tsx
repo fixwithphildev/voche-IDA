@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { Building2, ClipboardCheck, Contact, DoorOpen, FileSignature, KeyRound, LayoutDashboard, ListChecks, Loader2, Lock, LogOut, Network } from 'lucide-react';
+import { Building2, ClipboardCheck, Contact, DoorOpen, FileSignature, KeyRound, LayoutDashboard, ListChecks, Loader2, Lock, LogOut, Network, Newspaper } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -15,18 +15,20 @@ import StaffDashboard from './StaffDashboard';
 import StaffDepartments from './StaffDepartments';
 import StaffDirectory from './StaffDirectory';
 import StaffLeaving from './StaffLeaving';
+import StaffNews from './StaffNews';
 import StaffOnboarding from './StaffOnboarding';
 import StaffPeople from './StaffPeople';
 import StaffTasks from './StaffTasks';
 import { myRoleText, STAFF_KEY } from './staffRoles';
 
-type TabId = 'dashboard' | 'bodies' | 'directory' | 'departments' | 'agreements' | 'tasks' | 'onboarding' | 'leaving' | 'people';
+type TabId = 'dashboard' | 'news' | 'bodies' | 'directory' | 'departments' | 'agreements' | 'tasks' | 'onboarding' | 'leaving' | 'people';
 
 /** Who can get in and with which role: for those who manage people, and the body's admins. */
 const seesAccess = (me: StaffMe) => me.sees_all_bodies || me.bodies.some(b => b.my_role === 'admin');
 
 const TABS: { id: TabId; label: string; icon: ReactNode; shown?: (me: StaffMe) => boolean }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard size={16} />, shown: me => me.sees_records },
+  { id: 'news', label: 'News', icon: <Newspaper size={16} /> },
   { id: 'bodies', label: 'Bodies', icon: <Building2 size={16} /> },
   { id: 'directory', label: 'Staff directory', icon: <Contact size={16} /> },
   { id: 'departments', label: 'Departments', icon: <Network size={16} /> },
@@ -74,7 +76,7 @@ export default function StaffArea() {
   const isFirst = (id: TabId) => (staff.onboarding_open && id === 'onboarding') || (staff.leaving_myself && id === 'leaving');
   const tabs = TABS.filter(t => !t.shown || t.shown(staff)).sort((a, b) => Number(isFirst(b.id)) - Number(isFirst(a.id)));
   const waiting: Partial<Record<TabId, number>> = {
-    agreements: staff.agreements_waiting, tasks: staff.tasks_waiting, onboarding: staff.onboarding_waiting, leaving: staff.leaving_waiting,
+    news: staff.news_unread, agreements: staff.agreements_waiting, tasks: staff.tasks_waiting, onboarding: staff.onboarding_waiting, leaving: staff.leaving_waiting,
   };
   const tab = tabs.find(t => t.id === params.get('tab'))?.id ?? tabs[0].id;
 
@@ -116,7 +118,7 @@ export default function StaffArea() {
                 className={`min-w-5 h-5 px-1.5 rounded-full text-xs font-semibold flex items-center justify-center ${
                   tab === t.id ? 'bg-white text-zinc-900' : 'bg-primary-color text-primary-foreground'
                 }`}
-                aria-label={`, ${waiting[t.id]} waiting for you`}
+                aria-label={`, ${waiting[t.id]} ${t.id === 'news' ? 'new' : 'waiting for you'}`}
               >
                 {waiting[t.id]}
               </span>
@@ -127,6 +129,7 @@ export default function StaffArea() {
 
       <div className="mt-6" role="tabpanel">
         {tab === 'dashboard' && <StaffDashboard me={staff} />}
+        {tab === 'news' && <StaffNews me={staff} />}
         {tab === 'bodies' && <StaffBodies bodies={staff.bodies} onShowPeople={body => setParams({ tab: 'directory', body })} />}
         {tab === 'directory' && <StaffDirectory me={staff} />}
         {tab === 'departments' && (

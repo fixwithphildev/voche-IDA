@@ -1,5 +1,5 @@
 import type {
-  AgreementRow, AgreementStatus, CheckinEvery, ContractType, LearningType, LeavingReason, LoginState, OnboardingStatus, StaffBody, StaffMe, StaffPerson, StaffRole, StaffTask,
+  AgreementRow, AgreementStatus, CheckinEvery, ContractType, LearningType, LeavingReason, LoginState, NewsAudience, OnboardingStatus, StaffBody, StaffMe, StaffPerson, StaffRole, StaffTask,
   StepTickedBy, TaskStatus,
 } from '../../services/staffService';
 import { formatDate, type Tone } from '../Admin/adminUtils';
@@ -8,11 +8,11 @@ export const STAFF_KEY = ['staff'];
 
 export const ROLES: Record<StaffRole, { label: string; does: string; tone: Tone }> = {
   superadmin: { label: 'Superadmin', does: 'The IT department. Adds people, sets their role, makes codes, and edits every body and its departments.', tone: 'red' },
-  hr: { label: 'HR', does: 'Sees the people of every body with their contract, approves their agreements, confirms their tasks, opens the dashboard, runs the departments, and makes new codes for admins, leads, editors and viewers.', tone: 'amber' },
-  management: { label: 'Management', does: 'For the executive director. Sees everything HR sees, with the dashboard, and can comment on tasks. Changes nothing else.', tone: 'amber' },
-  admin: { label: 'Admin', does: 'Edits their body, and sees its people with their email address and last visit.', tone: 'blue' },
-  lead: { label: 'Lead', does: 'Leads a department or a project, and signs the agreements and confirms the tasks of the people who report to them. Looks at their body without changing it.', tone: 'blue' },
-  editor: { label: 'Editor', does: "Edits their body's details.", tone: 'green' },
+  hr: { label: 'HR', does: 'Sees the people of every body with their contract, approves their agreements, confirms their tasks, opens the dashboard, runs the departments, posts news for everyone, and makes new codes for admins, leads, editors and viewers.', tone: 'amber' },
+  management: { label: 'Management', does: 'For the executive director. Sees everything HR sees, with the dashboard, can comment on tasks and posts news for everyone. Changes nothing else.', tone: 'amber' },
+  admin: { label: 'Admin', does: 'Edits their body and posts its news, and sees its people with their email address and last visit.', tone: 'blue' },
+  lead: { label: 'Lead', does: 'Leads a department or a project, and signs the agreements and confirms the tasks of the people who report to them. Posts news for their body and department. Looks at their body without changing it.', tone: 'blue' },
+  editor: { label: 'Editor', does: "Edits their body's details, and posts its news.", tone: 'green' },
   viewer: { label: 'Viewer', does: 'Looks at their body, without changing anything.', tone: 'gray' },
 };
 
@@ -101,6 +101,10 @@ export const LEAVING_REASONS: Record<LeavingReason, string> = {
   contract_ended: 'My contract or project ends', new_job: 'A new job', studies: 'My studies', time: 'Not enough time',
   work: 'The work or the team', personal: 'Personal reasons', other: 'Something else',
 };
+
+/** "GHFC", "Policy", or "Policy at GHFC" for those who see several bodies. */
+export const newsFor = (p: NewsAudience, severalBodies: boolean) =>
+  !p.org_id ? 'everyone' : !p.department_id ? p.body_name : severalBodies ? `${p.department_name} at ${p.body_name}` : p.department_name;
 
 export const RATINGS = ['Bad', 'Not so good', 'Okay', 'Good', 'Very good'];
 

@@ -53,6 +53,7 @@ export interface StaffMe {
   /** I leave myself */
   leaving_myself: boolean;
   leaving_waiting: number;
+  news_unread: number;
   bodies: StaffBody[];
 }
 
@@ -393,6 +394,44 @@ export interface LeavingList {
 }
 
 /** Someone who has left. HR and management also see those who didn't agree to be found. */
+/** Who reads a post: everyone, one body, or one department of it. */
+export interface NewsAudience {
+  org_id?: string | null;
+  body_name?: string | null;
+  department_id?: string | null;
+  department_name?: string | null;
+}
+
+export interface NewsPost extends NewsAudience {
+  id: string;
+  /** For a new colleague, posted by VOCHE itself */
+  welcome: boolean;
+  title: string;
+  text: string;
+  link?: string | null;
+  pinned: boolean;
+  /** None: VOCHE itself, or the IT department */
+  author_name?: string | null;
+  author_title?: string | null;
+  created_at: string;
+  edited_at?: string | null;
+  /** Since I last opened the news */
+  is_new: boolean;
+  can_edit: boolean;
+  can_pin: boolean;
+  can_remove: boolean;
+}
+
+export interface News {
+  posts: NewsPost[];
+  /** For whom I can post */
+  audiences: NewsAudience[];
+  as_of: string;
+}
+
+/** An empty text on a welcome post: VOCHE writes it. */
+export type NewsValues = { title: string; text: string; link: string; pinned: boolean };
+
 export interface Alumnus extends AlumniChoice, Pick<LeavingPerson, 'staff_id' | 'full_name' | 'job_title' | 'body_name' | 'department_name'> {
   left_on: string;
 }
@@ -535,6 +574,12 @@ export const staffService = {
   saveCertificate: async (p: Pick<LeavingPerson, 'staff_id' | 'full_name'>): Promise<void> =>
     saveFile((await apiClient.get(STAFF.CERTIFICATE(p.staff_id), { responseType: 'blob' })).data, `Certificate - ${p.full_name}.pdf`),
   alumni: async (): Promise<Alumnus[]> => (await apiClient.get(STAFF.ALUMNI)).data,
+  news: async (): Promise<News> => (await apiClient.get(STAFF.NEWS)).data,
+  postNews: async (values: NewsValues & Pick<NewsAudience, 'org_id' | 'department_id'>): Promise<NewsPost> => (await apiClient.post(STAFF.NEWS, values)).data,
+  editNews: async (id: string, changes: Partial<NewsValues>): Promise<NewsPost> => (await apiClient.patch(STAFF.NEWS_POST(id), changes)).data,
+  removeNews: async (id: string): Promise<void> => { await apiClient.delete(STAFF.NEWS_POST(id)); },
+  /** I have read the list as it was then. */
+  newsSeen: async (asOf: string): Promise<void> => { await apiClient.put(STAFF.NEWS_SEEN, { as_of: asOf }); },
   dashboard: async (): Promise<Dashboard> => (await apiClient.get(STAFF.DASHBOARD)).data,
   /** Of one body, or of all. */
   saveDashboard: async (what: 'people' | 'tasks', orgId?: string): Promise<void> =>

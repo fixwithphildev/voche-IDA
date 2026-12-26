@@ -1,11 +1,11 @@
 """The staff area: the bodies, who may do what in them, the staff directory, the departments, the agreements, the tasks, the checklists
-for joining and leaving, and the dashboard."""
+for joining and leaving, the news, and the dashboard."""
 from datetime import date, datetime
 from decimal import Decimal
 from typing import List, Literal, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
+from pydantic import AwareDatetime, BaseModel, EmailStr, Field, field_validator, model_validator
 
 StaffRole = Literal["superadmin", "hr", "management", "admin", "lead", "editor", "viewer"]
 ALL_BODIES_ROLES = ("superadmin", "hr", "management")
@@ -47,6 +47,7 @@ class StaffMe(BaseModel):
     sees_leaving: bool  # someone leaves whom I may see
     leaving_myself: bool
     leaving_waiting: int  # steps for me
+    news_unread: int
     bodies: List[StaffBody]
 
 
@@ -712,6 +713,69 @@ class StaffAlumnus(BaseModel):
     left_on: date
     show_as_alumni: bool  # not: only HR and management see them here
     contact: Optional[str] = None
+
+
+# ----------------------------------------------------------------------
+# News
+# ----------------------------------------------------------------------
+class StaffAudience(BaseModel):
+    """Who reads a post: everyone, one body, or one department of it."""
+    org_id: Optional[UUID] = None
+    department_id: Optional[UUID] = None
+
+
+class StaffAudienceChoice(StaffAudience):
+    body_name: Optional[str] = None
+    department_name: Optional[str] = None
+
+
+class _News(_Task):
+    link: Optional[str] = Field(None, max_length=500)
+
+    @field_validator("link")
+    @classmethod
+    def _is_link(cls, value: Optional[str]) -> Optional[str]:
+        return _check_link(value or None, "The link")
+
+
+class StaffNewsCreate(StaffAudience, _News):
+    title: str = Field(min_length=1, max_length=200)
+    text: str = Field(min_length=1, max_length=5000)
+    pinned: bool = False
+
+
+class StaffNewsEdit(_News):
+    """Only the fields that are sent change. Without a text, a welcome post gets the one VOCHE writes."""
+    title: Optional[str] = Field(None, max_length=200)
+    text: Optional[str] = Field(None, max_length=5000)
+    pinned: bool = False
+
+
+class StaffNewsPost(StaffAudienceChoice):
+    id: UUID
+    welcome: bool  # for a new colleague, posted by VOCHE itself
+    title: str
+    text: str
+    link: Optional[str] = None
+    pinned: bool
+    author_name: Optional[str] = None  # none: VOCHE itself, or the IT department
+    author_title: Optional[str] = None
+    created_at: datetime
+    edited_at: Optional[datetime] = None
+    is_new: bool  # since I last opened the news
+    can_edit: bool
+    can_pin: bool
+    can_remove: bool
+
+
+class StaffNews(BaseModel):
+    posts: List[StaffNewsPost]
+    audiences: List[StaffAudienceChoice]  # for whom I can post
+    as_of: datetime  # send it back once the list is on the screen
+
+
+class StaffNewsSeen(BaseModel):
+    as_of: AwareDatetime
 
 
 # ----------------------------------------------------------------------

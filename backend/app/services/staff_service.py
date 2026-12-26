@@ -5,7 +5,7 @@ their own staff login: staff_login_service.py.
 
   superadmin  the IT department: adds people, sets their role, edits every body, makes codes
   hr          sees the people of every body, and makes codes for everyone who works for one body
-  management  sees everything HR sees, and the dashboard, without changing it: the executive director
+  management  sees everything HR sees, and the dashboard, without changing it, and posts news: the executive director
   admin       edits their body and sees its people with their email and last visit
   lead        looks at their body, and signs the agreements and confirms the tasks of the people who report to them
   editor      edits their body
@@ -16,6 +16,7 @@ always someone who can add the first people and make a code. Access is looked up
 request: switching it off works at once, and it ends by itself after someone's last day.
 
 Departments and what people do: staff_directory_service.py. Leaving: staff_leaving_service.py.
+Who posts news for whom: staff_news_service.py.
 """
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
