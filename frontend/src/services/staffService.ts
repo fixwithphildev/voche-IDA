@@ -1,5 +1,6 @@
 import { apiClient } from '../lib/apiClient';
 import { STAFF } from '../lib/api';
+import { saveFile } from '../lib/saveFile';
 import { staffSession } from '../lib/staffSession';
 
 export type StaffRole = 'superadmin' | 'hr' | 'admin' | 'editor' | 'viewer';
@@ -29,6 +30,8 @@ export interface StaffMe {
   can_make_codes: boolean;
   can_manage_departments: boolean;
   sees_all_bodies: boolean;
+  /** For me to sign, or to change */
+  agreements_waiting: number;
   bodies: StaffBody[];
 }
 
@@ -132,6 +135,58 @@ export interface StaffDepartment {
 
 export type DepartmentValues = Pick<StaffDepartment, 'name' | 'lead_id' | 'hr_id'>;
 
+export type AgreementStatus = 'not_started' | 'draft' | 'waiting_for_lead' | 'changes_requested' | 'waiting_for_hr' | 'approved';
+export type LearningType = 'on_the_job' | 'training';
+
+export interface AgreementText {
+  summary?: string | null;
+  deliverables: { what: string; done_when: string; /** YYYY-MM-DD */ target_date?: string | null }[];
+  learning_goals: { goal: string; type?: LearningType | null }[];
+}
+
+/** One for each agreement I may see, and one for everyone who has none yet. */
+export interface AgreementRow {
+  /** None: not started */
+  id?: string | null;
+  status: AgreementStatus;
+  staff_id: string;
+  full_name: string;
+  body_name?: string | null;
+  department_name?: string | null;
+  job_title?: string | null;
+  /** Who signs now. Who did sign is in lead_signature and hr_signature */
+  lead_name?: string | null;
+  hr_name?: string | null;
+  lead_signature?: string | null;
+  hr_signature?: string | null;
+  person_signed_at?: string | null;
+  hr_signed_at?: string | null;
+  is_mine: boolean;
+  is_lead: boolean;
+  /** It waits for me */
+  my_turn: boolean;
+  can_open: boolean;
+}
+
+export interface Agreement extends AgreementRow, AgreementText {
+  id: string;
+  contract_type?: ContractType | null;
+  start_date?: string | null;
+  /** Sent back when I sign, so that I never sign a newer text than the one I read */
+  round: number;
+  person_signature?: string | null;
+  lead_signed_at?: string | null;
+  changes_text?: string | null;
+  changes_by?: string | null;
+  changes_at?: string | null;
+  /** What I can do now: write it, or sign it as the lead or HR */
+  step?: 'person' | 'lead' | 'hr' | null;
+  /** The name I type to sign */
+  sign_as?: string | null;
+  /** What I still have to write before I can sign */
+  missing: string[];
+}
+
 export type BodyDetails = Pick<StaffBody, 'description' | 'website' | 'contact_email' | 'country'>;
 
 const start = ({ access_token, expires_in }: StaffSessionAnswer) => staffSession.save(access_token, expires_in);
@@ -166,4 +221,16 @@ export const staffService = {
   updateDepartment: async (id: string, values: DepartmentValues): Promise<StaffDepartment> =>
     (await apiClient.patch(STAFF.DEPARTMENT(id), values)).data,
   removeDepartment: async (id: string): Promise<void> => { await apiClient.delete(STAFF.DEPARTMENT(id)); },
+  agreements: async (): Promise<AgreementRow[]> => (await apiClient.get(STAFF.AGREEMENTS)).data,
+  agreement: async (id: string): Promise<Agreement> => (await apiClient.get(STAFF.AGREEMENT(id))).data,
+  /** My own, or the one I am already working on. */
+  startAgreement: async (staffId: string): Promise<Agreement> => (await apiClient.post(STAFF.AGREEMENTS, { staff_id: staffId })).data,
+  saveAgreement: async (id: string, text: AgreementText): Promise<Agreement> => (await apiClient.put(STAFF.AGREEMENT(id), text)).data,
+  signAgreement: async (id: string, signature: string): Promise<Agreement> =>
+    (await apiClient.post(STAFF.SIGN_AGREEMENT(id), { signature })).data,
+  /** The lead's or HR's answer: a signature, or what has to change. */
+  decideAgreement: async (a: Agreement, answer: { signature: string } | { comment: string }): Promise<Agreement> =>
+    (await apiClient.post(STAFF.DECIDE_AGREEMENT(a.id), { ...answer, approve: 'signature' in answer, round: a.round })).data,
+  saveAgreementPdf: async (a: Pick<Agreement, 'id' | 'full_name'>): Promise<void> =>
+    saveFile((await apiClient.get(STAFF.AGREEMENT_PDF(a.id), { responseType: 'blob' })).data, `Goals and Learning Agreement - ${a.full_name}.pdf`),
 };

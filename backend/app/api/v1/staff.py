@@ -2,23 +2,27 @@
 The staff area: the bodies that run VOCHE together and the people who work for them.
 Who may do what: services/staff_service.py. Signing in: services/staff_login_service.py.
 The directory and the departments: services/staff_directory_service.py.
+Goals and learning agreements: services/staff_agreement_service.py.
 """
 from typing import List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Security, status
+from fastapi import APIRouter, Depends, Query, Response, Security, status
 from fastapi.security import HTTPAuthorizationCredentials
 
 from app.api.dependencies.connections import get_connection
 from app.api.middleware.auth_middleware import security_optional
 from app.schemas.staff import (
+    StaffAgreement, StaffAgreementDecision, StaffAgreementRow, StaffAgreementSign, StaffAgreementStart, StaffAgreementText,
     StaffBody, StaffBodyUpdate, StaffChoosePassword, StaffCode, StaffDepartment, StaffDepartmentCreate, StaffDepartmentUpdate,
     StaffEntry, StaffEntryUpdate, StaffMe, StaffPerson, StaffPersonCreate, StaffPersonUpdate, StaffPersonWithCode, StaffSession,
     StaffSignIn,
 )
+from app.services import staff_agreement_service as agreements
 from app.services import staff_directory_service as directory
 from app.services import staff_login_service as logins
 from app.services import staff_service as service
+from app.services.storage_service import content_disposition
 
 router = APIRouter(prefix="/staff", tags=["Staff area"])
 
@@ -61,7 +65,7 @@ async def my_access(staff: service.Staff = Depends(require_staff), conn=Depends(
         "email": staff.email, "full_name": staff.full_name, "staff_login": bool(staff.login_id),
         "superadmin": staff.superadmin, "hr": staff.hr, "sees_all_bodies": staff.sees_all,
         "can_manage_people": staff.superadmin, "can_make_codes": staff.sees_all,
-        "can_manage_departments": staff.sees_all,
+        "can_manage_departments": staff.sees_all, "agreements_waiting": await agreements.waiting_for_me(conn, staff),
         "bodies": await service.bodies(conn, staff),
     }
 
@@ -139,3 +143,52 @@ async def update_department(department_id: UUID, data: StaffDepartmentUpdate, st
 async def remove_department(department_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
     """Only when nobody works there."""
     await directory.remove_department(conn, staff, str(department_id))
+
+
+@router.get("/agreements", response_model=List[StaffAgreementRow])
+async def list_agreements(staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Mine, those of the people I lead, and everyone's for HR. Also who doesn't have one yet."""
+    return await agreements.overview(conn, staff)
+
+
+@router.post("/agreements", response_model=StaffAgreement, status_code=status.HTTP_201_CREATED)
+async def start_agreement(data: StaffAgreementStart, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """My own. If I am already working on one, the answer is that one."""
+    return await agreements.start(conn, staff, str(data.staff_id))
+
+
+@router.get("/agreements/{agreement_id}", response_model=StaffAgreement)
+async def read_agreement(agreement_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    return await agreements.agreement(conn, staff, str(agreement_id))
+
+
+@router.put("/agreements/{agreement_id}", response_model=StaffAgreement)
+async def save_agreement(agreement_id: UUID, data: StaffAgreementText, staff: service.Staff = Depends(require_staff),
+                         conn=Depends(get_connection)):
+    """The person, until they sign and when changes are asked for."""
+    return await agreements.save(conn, staff, str(agreement_id), data.model_dump(mode="json"))
+
+
+@router.post("/agreements/{agreement_id}/sign", response_model=StaffAgreement)
+async def sign_agreement(agreement_id: UUID, data: StaffAgreementSign, staff: service.Staff = Depends(require_staff),
+                         conn=Depends(get_connection)):
+    """The person signs what is saved. It goes to their lead."""
+    return await agreements.sign(conn, staff, str(agreement_id), data.signature)
+
+
+@router.post("/agreements/{agreement_id}/decision", response_model=StaffAgreement)
+async def decide_agreement(agreement_id: UUID, data: StaffAgreementDecision, staff: service.Staff = Depends(require_staff),
+                           conn=Depends(get_connection)):
+    """The lead, then HR: sign it, or ask for changes."""
+    if data.approve:
+        return await agreements.approve(conn, staff, str(agreement_id), round_read=data.round, signature=data.signature)
+    return await agreements.ask_for_changes(conn, staff, str(agreement_id), round_read=data.round, comment=data.comment)
+
+
+@router.get("/agreements/{agreement_id}/pdf")
+async def agreement_pdf(agreement_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """The signed PDF, once HR has approved."""
+    file_name, document = await agreements.pdf(conn, staff, str(agreement_id))
+    return Response(document, media_type="application/pdf", headers={
+        "Content-Disposition": content_disposition(file_name, download=True), "Cache-Control": "private, no-store",
+    })

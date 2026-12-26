@@ -45,7 +45,7 @@ export default function StaffDepartments({ me, onShowPeople }: { me: StaffMe; on
       {me.can_manage_departments && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-muted-foreground max-w-xl">
-            The lead and the HR contact are the people who will sign the agreements of everyone in the department.
+            The lead and the HR contact are the people who sign the agreements of everyone in the department.
           </p>
           <Button className="w-full sm:w-auto" onClick={() => setOpen('new')}><Plus /> Add a department</Button>
         </div>

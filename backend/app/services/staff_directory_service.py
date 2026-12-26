@@ -24,24 +24,28 @@ ABOUT = ("pronouns", "location", "working_days", "responsibilities", "skills", "
 PLACE = ("job_title", "department_id", "reports_to")
 CONTRACT = ("contract_type", "weekly_hours", "start_date", "end_date")
 
+# Where someone (staff_access s) works, and who their lead and HR contact are.
 # HR and superadmins have no body of their own, but they can be placed in a department.
 # A lead or HR contact whose access is off no longer counts, and nobody is their own lead.
-_ENTRY = """
-    SELECT s.id, s.full_name, s.email, s.org_id AS access_org_id, COALESCE(s.org_id, d.org_id) AS org_id,
-           COALESCE(o.short_name, o.org_name) AS body_name,
-           d.id AS department_id, d.name AS department_name, p.job_title, p.reports_to,
-           p.pronouns, p.location, p.working_days, p.responsibilities, COALESCE(p.skills, '{}') AS skills, p.profile_link,
-           p.contract_type, p.weekly_hours, p.start_date, p.end_date,
-           COALESCE(boss.id, lead.id) AS lead_id, COALESCE(boss.full_name, lead.full_name) AS lead_name,
-           COALESCE(boss.email, lead.email) AS lead_email,
-           hr.id AS hr_id, hr.full_name AS hr_name
-    FROM staff_access s
+WORKPLACE = """
     LEFT JOIN staff_profiles p ON p.staff_id = s.id
     LEFT JOIN staff_departments d ON d.id = p.department_id
     LEFT JOIN organizations o ON o.org_id = COALESCE(s.org_id, d.org_id)
     LEFT JOIN staff_access boss ON boss.id = p.reports_to AND boss.is_active AND boss.email <> s.email
     LEFT JOIN staff_access lead ON lead.id = d.lead_id AND lead.is_active AND lead.email <> s.email
     LEFT JOIN staff_access hr ON hr.id = d.hr_id AND hr.is_active AND hr.role = 'hr'
+"""
+_ENTRY = f"""
+    SELECT s.id, s.full_name, s.email, s.org_id AS access_org_id, COALESCE(s.org_id, d.org_id) AS org_id,
+           COALESCE(o.short_name, o.org_name) AS body_name,
+           d.id AS department_id, d.name AS department_name, p.job_title, p.reports_to,
+           p.pronouns, p.location, p.working_days, p.responsibilities, COALESCE(p.skills, '{{}}') AS skills, p.profile_link,
+           p.contract_type, p.weekly_hours, p.start_date, p.end_date,
+           COALESCE(boss.id, lead.id) AS lead_id, COALESCE(boss.full_name, lead.full_name) AS lead_name,
+           COALESCE(boss.email, lead.email) AS lead_email,
+           hr.id AS hr_id, hr.full_name AS hr_name
+    FROM staff_access s
+    {WORKPLACE}
     WHERE s.is_active AND ($1 OR COALESCE(s.org_id, d.org_id) = ANY($2::uuid[]) OR s.email = $3)
 """
 _DEPARTMENT = """
@@ -64,14 +68,14 @@ def _refuse(status_code: int, message: str) -> HTTPException:
 # ----------------------------------------------------------------------
 # People
 # ----------------------------------------------------------------------
-def _own_address(staff: Staff) -> Optional[str]:
+def own_address(staff: Staff) -> Optional[str]:
     """Only a staff login proves whose address it is; a VOCHE account with the same one doesn't."""
     return staff.email if staff.login_id else None
 
 
 def _entry(row, staff: Staff) -> Dict[str, Any]:
     entry = dict(row)
-    me = _own_address(staff)
+    me = own_address(staff)
     is_me = me is not None and row["email"] == me
     is_my_report = me is not None and row["lead_email"] == me
     entry.update(
@@ -87,7 +91,7 @@ def _entry(row, staff: Staff) -> Dict[str, Any]:
 async def _entries(conn, staff: Staff, extra: str = "", *args) -> List[Dict[str, Any]]:
     rows = await conn.fetch(
         f"{_ENTRY} {extra} ORDER BY LOWER(s.full_name), s.id",
-        staff.sees_all, list(staff.bodies), _own_address(staff), *args,
+        staff.sees_all, list(staff.bodies), own_address(staff), *args,
     )
     return [_entry(row, staff) for row in rows]
 

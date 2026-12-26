@@ -187,6 +187,11 @@ export const STAFF = {
   DETAILS: (id: string) => `${API_BASE}/staff/directory/${id}`,
   DEPARTMENTS: `${API_BASE}/staff/departments`,
   DEPARTMENT: (id: string) => `${API_BASE}/staff/departments/${id}`,
+  AGREEMENTS: `${API_BASE}/staff/agreements`,
+  AGREEMENT: (id: string) => `${API_BASE}/staff/agreements/${id}`,
+  SIGN_AGREEMENT: (id: string) => `${API_BASE}/staff/agreements/${id}/sign`,
+  DECIDE_AGREEMENT: (id: string) => `${API_BASE}/staff/agreements/${id}/decision`,
+  AGREEMENT_PDF: (id: string) => `${API_BASE}/staff/agreements/${id}/pdf`,
 };
 
 export const EVENTS = {

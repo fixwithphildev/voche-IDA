@@ -182,6 +182,9 @@
   .trust-purple { background-color: #efe9fa; color: #6332b5; }
   .trust-amber  { background-color: #fef3c7; color: #92400e; }
   .trust-grey   { background-color: #eeeff4; color: #55546e; }
+  /* the calendar and clock buttons the browser draws in a date box */
+  .dark input:is([type="date"], [type="datetime-local"], [type="time"]) { color-scheme: dark; }
+
   .dark .trust-teal   { background-color: #0f3336; color: #7fddd4; }
   .dark .trust-blue   { background-color: #102c4d; color: #8ccbff; }
   .dark .trust-coral  { background-color: #43231d; color: #ffb4a0; }

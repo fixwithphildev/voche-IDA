@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { Building2, Contact, KeyRound, Loader2, Lock, LogOut, Network } from 'lucide-react';
+import { Building2, Contact, FileSignature, KeyRound, Loader2, Lock, LogOut, Network } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { PageHeader } from '../../components/ui/PageHeader';
@@ -9,13 +9,14 @@ import { useAuthContext } from '../../contexts/AuthContext';
 import { staffSession } from '../../lib/staffSession';
 import { isAdmin } from '../../utils/userTypes';
 import { staffService, type StaffMe } from '../../services/staffService';
+import StaffAgreements from './StaffAgreements';
 import StaffBodies from './StaffBodies';
 import StaffDepartments from './StaffDepartments';
 import StaffDirectory from './StaffDirectory';
 import StaffPeople from './StaffPeople';
 import { myRoleText, STAFF_KEY } from './staffRoles';
 
-type TabId = 'bodies' | 'directory' | 'departments' | 'people';
+type TabId = 'bodies' | 'directory' | 'departments' | 'agreements' | 'people';
 
 /** Who can get in and with which role: for those who manage people, and the body's admins. */
 const seesAccess = (me: StaffMe) => me.sees_all_bodies || me.bodies.some(b => b.my_role === 'admin');
@@ -24,6 +25,7 @@ const TABS: { id: TabId; label: string; icon: ReactNode; shown?: (me: StaffMe) =
   { id: 'bodies', label: 'Bodies', icon: <Building2 size={16} /> },
   { id: 'directory', label: 'Staff directory', icon: <Contact size={16} /> },
   { id: 'departments', label: 'Departments', icon: <Network size={16} /> },
+  { id: 'agreements', label: 'Agreements', icon: <FileSignature size={16} /> },
   { id: 'people', label: 'People and access', icon: <KeyRound size={16} />, shown: seesAccess },
 ];
 
@@ -96,6 +98,16 @@ export default function StaffArea() {
           >
             {t.icon}
             {t.label}
+            {t.id === 'agreements' && staff.agreements_waiting > 0 && (
+              <span
+                className={`min-w-5 h-5 px-1.5 rounded-full text-xs font-semibold flex items-center justify-center ${
+                  tab === t.id ? 'bg-white text-zinc-900' : 'bg-primary-color text-primary-foreground'
+                }`}
+                aria-label={`, ${staff.agreements_waiting} waiting for you`}
+              >
+                {staff.agreements_waiting}
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -106,6 +118,7 @@ export default function StaffArea() {
         {tab === 'departments' && (
           <StaffDepartments me={staff} onShowPeople={d => setParams({ tab: 'directory', body: d.org_id, department: d.id })} />
         )}
+        {tab === 'agreements' && <StaffAgreements me={staff} />}
         {tab === 'people' && <StaffPeople me={staff} />}
       </div>
     </div>

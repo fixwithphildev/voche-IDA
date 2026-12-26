@@ -28,3 +28,4 @@ Each `.sql` file here runs **once** per database, in number order, when the back
 | 017 | Philip (Staff area) |
 | 018 | Philip (Staff logins) |
 | 019 | Philip (Staff departments) |
+| 020 | Philip (Staff agreements) |

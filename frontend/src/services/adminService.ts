@@ -2,6 +2,7 @@ import { apiClient } from '../lib/apiClient';
 import { DOCTORS, EVENTS, RESOURCES, SYSTEM } from '../lib/api';
 import type { Event, Resource } from '../types/db';
 import type { PrivateLink } from '../lib/privateLinks';
+import { saveFile } from '../lib/saveFile';
 
 export interface AdminOverview {
   health: {
@@ -126,14 +127,7 @@ export const adminService = {
     const response = await apiClient.get(SYSTEM.AUDIT_EXPORT, { params: filters, responseType: 'blob' });
     const disposition: string = response.headers?.['content-disposition'] ?? '';
     const name = /filename="?([^";]+)"?/.exec(disposition)?.[1] ?? 'voche-audit-log.csv';
-    const url = URL.createObjectURL(response.data);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = name;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+    saveFile(response.data, name);
   },
 
   // Doctor licences

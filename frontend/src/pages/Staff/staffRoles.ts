@@ -1,11 +1,11 @@
-import type { ContractType, LoginState, StaffBody, StaffMe, StaffRole } from '../../services/staffService';
+import type { AgreementRow, AgreementStatus, ContractType, LearningType, LoginState, StaffBody, StaffMe, StaffRole } from '../../services/staffService';
 import { formatDate, type Tone } from '../Admin/adminUtils';
 
 export const STAFF_KEY = ['staff'];
 
 export const ROLES: Record<StaffRole, { label: string; does: string; tone: Tone }> = {
   superadmin: { label: 'Superadmin', does: 'The IT department. Adds people, sets their role, makes codes, and edits every body and its departments.', tone: 'red' },
-  hr: { label: 'HR', does: 'Sees the people of every body with their contract, runs the departments, and makes new codes for admins, editors and viewers.', tone: 'amber' },
+  hr: { label: 'HR', does: 'Sees the people of every body with their contract, approves their agreements, runs the departments, and makes new codes for admins, editors and viewers.', tone: 'amber' },
   admin: { label: 'Admin', does: 'Edits their body, and sees its people with their email address and last visit.', tone: 'blue' },
   editor: { label: 'Editor', does: "Edits their body's details.", tone: 'green' },
   viewer: { label: 'Viewer', does: 'Looks at their body, without changing anything.', tone: 'gray' },
@@ -25,6 +25,30 @@ export const LOGIN_STATES: Record<Exclude<LoginState, 'ready'>, string> = {
 export const CONTRACT_TYPES: Record<ContractType, string> = {
   staff: 'Staff', contributor: 'Contributor', intern: 'Intern', volunteer: 'Volunteer', consultant: 'Consultant',
 };
+
+export const AGREEMENT_STATES: Record<AgreementStatus, { label: string; tone: Tone }> = {
+  not_started: { label: 'Not started', tone: 'gray' },
+  draft: { label: 'Draft', tone: 'gray' },
+  waiting_for_lead: { label: 'Waiting for lead', tone: 'amber' },
+  changes_requested: { label: 'Changes requested', tone: 'red' },
+  waiting_for_hr: { label: 'Waiting for HR', tone: 'blue' },
+  approved: { label: 'Approved', tone: 'green' },
+};
+
+/** Who has to do something now, and since when. */
+export function agreementNews(a: AgreementRow): string {
+  if (a.my_turn && !a.is_mine) return `Waiting for you to sign ${a.status === 'waiting_for_hr' ? 'as HR' : 'as the lead'}`;
+  switch (a.status) {
+    case 'not_started': return a.is_mine ? 'Write it together with your lead. It takes about 10 minutes.' : 'Has not started yet';
+    case 'draft': return a.is_mine ? 'Not signed yet. Only you can read it.' : 'Is still writing';
+    case 'changes_requested': return a.is_mine ? 'Edit your agreement and sign it again.' : `${a.full_name} is changing it`;
+    case 'waiting_for_lead': return a.lead_name ? `Waiting for ${a.lead_name} (lead)` : 'There is no lead now. HR has to choose one in the staff directory.';
+    case 'waiting_for_hr': return a.hr_name ? `Waiting for ${a.hr_name} (HR)` : 'Waiting for HR';
+    case 'approved': return `Approved on ${formatDate(a.hr_signed_at, false)}`;
+  }
+}
+
+export const LEARNING_TYPES: Record<LearningType, string> = { on_the_job: 'On the job', training: 'Training' };
 
 /** A day without a time, so it stays the same day in every time zone. */
 export const dayText = (day?: string | null) =>

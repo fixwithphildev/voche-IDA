@@ -1,4 +1,4 @@
-"""The staff area: the bodies, who may do what in them, the staff directory and the departments."""
+"""The staff area: the bodies, who may do what in them, the staff directory, the departments and the agreements."""
 from datetime import date, datetime
 from decimal import Decimal
 from typing import List, Literal, Optional
@@ -33,6 +33,7 @@ class StaffMe(BaseModel):
     can_make_codes: bool
     can_manage_departments: bool
     sees_all_bodies: bool
+    agreements_waiting: int  # for me to sign, or to change
     bodies: List[StaffBody]
 
 
@@ -261,3 +262,100 @@ class StaffDepartmentUpdate(BaseModel):
     hr_id: Optional[UUID] = None
 
     _name = field_validator("name")(_clean_department)
+
+
+# ----------------------------------------------------------------------
+# Goals and learning agreements
+# ----------------------------------------------------------------------
+AgreementStatus = Literal["not_started", "draft", "waiting_for_lead", "changes_requested", "waiting_for_hr", "approved"]
+LearningType = Literal["on_the_job", "training"]
+
+
+class _Written(BaseModel):
+    @field_validator("*", mode="before")
+    @classmethod
+    def _trim(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+
+class StaffDeliverable(_Written):
+    what: str = Field("", max_length=500)
+    done_when: str = Field("", max_length=500)
+    target_date: Optional[date] = None
+
+
+class StaffLearningGoal(_Written):
+    goal: str = Field("", max_length=500)
+    type: Optional[LearningType] = None
+
+
+class StaffAgreementText(_Written):
+    """All of it, finished or not: what is missing only matters when the person signs. Empty rows are left out."""
+    summary: Optional[str] = Field(None, max_length=2000)
+    deliverables: List[StaffDeliverable] = Field(default_factory=list, max_length=5)
+    learning_goals: List[StaffLearningGoal] = Field(default_factory=list, max_length=3)
+
+    @field_validator("deliverables", "learning_goals")
+    @classmethod
+    def _without_empty_rows(cls, rows):
+        return [row for row in rows if any(row.model_dump().values())]
+
+
+class StaffAgreementStart(BaseModel):
+    staff_id: UUID  # my own entry in the directory; someone who works for two bodies has two
+
+
+class StaffAgreementSign(BaseModel):
+    signature: str = Field(max_length=255)
+
+
+class StaffAgreementDecision(BaseModel):
+    """The lead's or HR's answer: a signature, or what has to change."""
+    approve: bool
+    round: int  # of the text they read
+    signature: Optional[str] = Field(None, max_length=255)
+    comment: Optional[str] = Field(None, max_length=2000)
+
+    @model_validator(mode="after")
+    def _says_what_to_change(self):
+        self.comment = (self.comment or "").strip() or None
+        if not self.approve and not self.comment:
+            raise ValueError("Write what should change.")
+        return self
+
+
+class StaffAgreementRow(BaseModel):
+    id: Optional[UUID] = None  # none: not started
+    status: AgreementStatus
+    staff_id: UUID
+    full_name: str
+    body_name: Optional[str] = None
+    department_name: Optional[str] = None
+    job_title: Optional[str] = None
+    lead_name: Optional[str] = None  # who signs now; who signed is in lead_signature
+    hr_name: Optional[str] = None
+    lead_signature: Optional[str] = None
+    hr_signature: Optional[str] = None
+    person_signed_at: Optional[datetime] = None
+    hr_signed_at: Optional[datetime] = None
+    is_mine: bool
+    is_lead: bool
+    my_turn: bool  # it waits for me
+    can_open: bool
+
+
+class StaffAgreement(StaffAgreementRow):
+    contract_type: Optional[ContractType] = None
+    start_date: Optional[date] = None
+    summary: Optional[str] = None
+    deliverables: List[StaffDeliverable]
+    learning_goals: List[StaffLearningGoal]
+    round: int
+    person_signature: Optional[str] = None
+    lead_signed_at: Optional[datetime] = None
+    changes_text: Optional[str] = None
+    changes_by: Optional[str] = None
+    changes_at: Optional[datetime] = None
+    step: Optional[Literal["person", "lead", "hr"]] = None  # what I can do now: write it, or sign it as the lead or HR
+    sign_as: Optional[str] = None  # the name I type to sign
+    missing: List[str]  # what I still have to write before I can sign

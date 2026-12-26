@@ -483,6 +483,29 @@
 
 ---
 
+### `staff_agreements`
+*Goals and learning agreements: signed by the person, their lead and HR, and only shown to these three.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `id`              | `UUID`            | `PRIMARY KEY`     | Agreement identifier                      |
+| 👤 `staff_id`        | `UUID`            | `FOREIGN KEY, NOT NULL`| References `staff_access(id)`; one open agreement at a time |
+| 🚦 `status`          | `VARCHAR(20)`     | `DEFAULT 'draft'` | `draft`, `waiting_for_lead`, `changes_requested`, `waiting_for_hr`, `approved` |
+| 📝 `summary`         | `VARCHAR(2000)`   | `NULL`            | What they will do in their role           |
+| 🎯 `deliverables`    | `JSONB`           | `DEFAULT '[]'`    | 2 to 5: `what`, `done_when`, `target_date`|
+| 🎓 `learning_goals`  | `JSONB`           | `DEFAULT '[]'`    | 1 to 3: `goal`, `type` (`on_the_job`, `training`) |
+| 🔢 `round`           | `INTEGER`         | `DEFAULT 0`       | Raised each time the person signs         |
+| ✍️ `person_signature`, `lead_signature`, `hr_signature` | `VARCHAR(255)` | `NULL` | The signer's typed name; cleared when changes are asked for |
+| 👤 `lead_signed_by`, `hr_signed_by` | `UUID` | `FOREIGN KEY, NULL` | Reference `staff_access(id)`         |
+| 📅 `person_signed_at`, `lead_signed_at`, `hr_signed_at` | `TIMESTAMP` | `NULL` | When each of them signed       |
+| 💬 `changes_text`, `changes_by`, `changes_at` | `VARCHAR`, `TIMESTAMP` | `NULL` | The last time changes were asked for |
+| 📄 `details`         | `JSONB`           | `NULL`            | The person's name, job title, body, department, contract type and start date on the day of approval |
+| 📎 `pdf`             | `BYTEA`           | `NULL`            | The signed agreement, made on approval    |
+| 📅 `created_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | Record creation timestamp                 |
+| 🔄 `updated_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | Last update timestamp                     |
+
+---
+
 ### `working_groups`
 *Collaborative research and advocacy groups.*
 
