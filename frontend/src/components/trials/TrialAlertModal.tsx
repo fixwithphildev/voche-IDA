@@ -104,7 +104,7 @@ export function TrialAlertModal({ children }: { children: React.ReactNode }) {
                             value={condition}
                             onChange={(e) => setCondition(e.target.value)}
                             placeholder="e.g. HIV, Malaria, Tuberculosis"
-                            className="bg-muted/30 focus-visible:bg-background border-border"
+                            className="bg-muted/30 focus-visible:bg-background"
                         />
                     </div>
                     <div className="grid grid-cols-2 gap-4">
@@ -117,7 +117,7 @@ export function TrialAlertModal({ children }: { children: React.ReactNode }) {
                                 value={location}
                                 onChange={(e) => setLocation(e.target.value)}
                                 placeholder="Country or city"
-                                className="bg-muted/30 focus-visible:bg-background border-border"
+                                className="bg-muted/30 focus-visible:bg-background"
                             />
                         </div>
                         <div className="space-y-2">
@@ -125,7 +125,7 @@ export function TrialAlertModal({ children }: { children: React.ReactNode }) {
                                 <FlaskConical size={14} /> Phase
                             </Label>
                             <Select value={phase} onValueChange={setPhase}>
-                                <SelectTrigger id="alert-phase" className="bg-muted/30 border-border">
+                                <SelectTrigger id="alert-phase" className="bg-muted/30">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -140,7 +140,7 @@ export function TrialAlertModal({ children }: { children: React.ReactNode }) {
                             <Clock size={14} /> How often
                         </Label>
                         <Select value={frequency} onValueChange={(v) => setFrequency(v as AlertFrequency)}>
-                            <SelectTrigger id="alert-frequency" className="bg-muted/30 border-border">
+                            <SelectTrigger id="alert-frequency" className="bg-muted/30">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>

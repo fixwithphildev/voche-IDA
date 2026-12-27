@@ -102,7 +102,7 @@ export function ReferPatientModal({ trialId, children }: ReferPatientModalProps)
                                 <FlaskConical size={14} /> Trial
                             </Label>
                             <Select value={selectedTrial} onValueChange={setSelectedTrial}>
-                                <SelectTrigger id="refer-trial" className="bg-muted/30 border-border">
+                                <SelectTrigger id="refer-trial" className="bg-muted/30">
                                     <SelectValue placeholder="Choose a recruiting trial" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -123,7 +123,7 @@ export function ReferPatientModal({ trialId, children }: ReferPatientModalProps)
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             placeholder="patient@example.com"
-                            className="bg-muted/30 focus-visible:bg-background border-border"
+                            className="bg-muted/30 focus-visible:bg-background"
                         />
                     </div>
                     <div className="space-y-2">
@@ -136,7 +136,7 @@ export function ReferPatientModal({ trialId, children }: ReferPatientModalProps)
                             onChange={(e) => setNotes(e.target.value)}
                             maxLength={2000}
                             placeholder="Why this trial may suit the patient..."
-                            className="resize-none bg-muted/30 focus-visible:bg-background border-border min-h-[100px]"
+                            className="resize-none bg-muted/30 focus-visible:bg-background min-h-[100px]"
                         />
                     </div>
                     <DialogFooter className="pt-2">

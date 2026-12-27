@@ -124,7 +124,7 @@ export function DigitalConsentModal({ referralId, children, open: openProp, onOp
                                 onChange={(e) => setSignedName(e.target.value)}
                                 maxLength={200}
                                 autoComplete="name"
-                                className="bg-muted/30 focus-visible:bg-background border-border"
+                                className="bg-muted/30 focus-visible:bg-background"
                             />
                         </div>
                         <DialogFooter className="pt-2">

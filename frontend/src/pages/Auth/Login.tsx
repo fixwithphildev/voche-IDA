@@ -44,9 +44,9 @@ export default function Login() {
         </div>
 
         <div className="z-10 relative max-w-lg mb-20 space-y-6">
-          <h1 className="text-5xl font-bold leading-tight tracking-tight">
+          <p className="text-5xl font-bold leading-tight tracking-tight">
             Advancing Health <span className="text-brand-aqua">Equity</span> Together
-          </h1>
+          </p>
           <p className="text-lg text-slate-300 leading-relaxed">
             Join a global community dedicated to making clinical trials and health resources accessible to everyone, everywhere.
           </p>
@@ -69,7 +69,7 @@ export default function Login() {
           </div>
 
           <div className="space-y-2 text-center lg:text-left">
-            <h2 className="text-3xl font-bold tracking-tight">Welcome back</h2>
+            <h1 className="text-3xl font-bold tracking-tight">Welcome back</h1>
             <p className="text-muted-foreground">
               Enter your credentials to access your account
             </p>
@@ -84,10 +84,11 @@ export default function Login() {
                   <Input
                     id="email"
                     type="email"
+                    autoComplete="email"
                     placeholder="name@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="pl-9 h-11 bg-muted/30 border-input/60 focus:bg-background transition-all"
+                    className="pl-9 h-11 bg-muted/30 focus:bg-background transition-all"
                     required
                   />
                 </div>
@@ -108,10 +109,11 @@ export default function Login() {
                   <Input
                     id="password"
                     type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
                     placeholder="••••••••"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="pl-9 pr-10 h-11 bg-muted/30 border-input/60 focus:bg-background transition-all"
+                    className="pl-9 pr-10 h-11 bg-muted/30 focus:bg-background transition-all"
                     required
                   />
                   <Button
@@ -119,6 +121,7 @@ export default function Login() {
                     variant="ghost"
                     size="icon"
                     className="absolute right-0 top-0 h-11 w-11 text-muted-foreground hover:text-foreground cursor-pointer"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
                     onClick={() => setShowPassword(!showPassword)}
                   >
                     {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}

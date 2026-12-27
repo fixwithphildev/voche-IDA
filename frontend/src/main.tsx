@@ -15,7 +15,7 @@ function VocheToaster() {
       position="bottom-right" 
       richColors 
       expand={true}
-      duration={3000}
+      duration={6000}
       visibleToasts={4}
       gap={12}
       theme={theme as 'light' | 'dark' | 'system'}

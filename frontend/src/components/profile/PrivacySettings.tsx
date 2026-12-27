@@ -40,7 +40,7 @@ export function PrivacySettings() {
     return (
         <Card className="p-6 border-border/60 shadow-sm">
             <div className="mb-6">
-                <h3 className="text-lg font-semibold mb-1">Privacy Settings</h3>
+                <h2 className="text-lg font-semibold mb-1">Privacy Settings</h2>
                 <p className="text-sm text-muted-foreground">Choose what other people can see, and who can write to you.</p>
             </div>
             <div className="space-y-6">

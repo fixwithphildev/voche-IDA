@@ -3,6 +3,10 @@
   "functions": { "api/morning.js": { "maxDuration": 60 } },
   "headers": [
     {
+      "source": "/assets/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    },
+    {
       "source": "/(.*)",
       "has": [{ "type": "host", "value": "preview.voche.org" }],
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
@@ -10,7 +14,7 @@
   ],
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/((?!assets/).*)",
       "destination": "/index.html"
     }
   ]

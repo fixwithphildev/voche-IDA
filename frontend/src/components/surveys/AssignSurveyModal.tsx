@@ -57,13 +57,13 @@ export function AssignSurveyModal({ survey, onClose }: { survey: { survey_id: st
             <Label htmlFor="assign-emails" className={!isDark ? 'text-zinc-700' : 'text-zinc-300'}>Patient emails</Label>
             <Textarea id="assign-emails" value={emails} onChange={e => setEmails(e.target.value)}
               placeholder="patient@example.com, another@example.com"
-              className="border border-[hsl(var(--border))] resize-none border border-[hsl(var(--border))] min-h-[100px]" />
+              className="resize-none min-h-[100px]" />
             <p className="text-xs text-muted-foreground">Separate emails with commas or new lines. Up to 100.</p>
           </div>
           <div className="space-y-2">
             <Label htmlFor="assign-due" className={!isDark ? 'text-zinc-700' : 'text-zinc-300'}>Due date (optional)</Label>
             <Input id="assign-due" type="date" value={dueDate} min={new Date().toISOString().slice(0, 10)}
-              onChange={e => setDueDate(e.target.value)} className="border border-[hsl(var(--border))]" />
+              onChange={e => setDueDate(e.target.value)} />
           </div>
           <DialogFooter className="pt-2">
             <Button type="button" variant="ghost" onClick={close} className={`cursor-pointer ${!isDark ? 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100' : 'text-zinc-400 hover:text-white hover:bg-zinc-800'}`}>Cancel</Button>

@@ -112,7 +112,7 @@ function NewSurveyForm({ onDone }: { onDone: () => void }) {
           </div>
           <div className="space-y-2 md:col-span-2">
             <Label htmlFor="survey-description">Description</Label>
-            <Textarea id="survey-description" value={description} onChange={e => setDescription(e.target.value)} className="border border-[hsl(var(--border))] resize-none min-h-[80px]" placeholder="What the survey is about and who it is for" />
+            <Textarea id="survey-description" value={description} onChange={e => setDescription(e.target.value)} className="resize-none min-h-[80px]" placeholder="What the survey is about and who it is for" />
           </div>
           <div className="space-y-2">
             <Label htmlFor="survey-time">Estimated time</Label>
@@ -124,7 +124,7 @@ function NewSurveyForm({ onDone }: { onDone: () => void }) {
           </div>
           <div className="space-y-2 md:col-span-2">
             <Label htmlFor="survey-consent">Consent text (optional)</Label>
-            <Textarea id="survey-consent" value={consentText} onChange={e => setConsentText(e.target.value)} className="border border-[hsl(var(--border))] resize-none min-h-[70px]" placeholder="Shown before the first question. A default is used when empty." />
+            <Textarea id="survey-consent" value={consentText} onChange={e => setConsentText(e.target.value)} className="resize-none min-h-[70px]" placeholder="Shown before the first question. A default is used when empty." />
           </div>
         </div>
 
@@ -158,7 +158,7 @@ function NewSurveyForm({ onDone }: { onDone: () => void }) {
                 </div>
                 {hasOptions(q.type) && (
                   <Textarea value={q.options} onChange={e => update(i, { options: e.target.value })}
-                    placeholder={'One option per line\nOption A\nOption B'} className="border border-[hsl(var(--border))] resize-none min-h-[90px]" aria-label={`Question ${i + 1} options`} />
+                    placeholder={'One option per line\nOption A\nOption B'} className="resize-none min-h-[90px]" aria-label={`Question ${i + 1} options`} />
                 )}
                 {values.length > 0 && later.length > 0 && (
                   <div className="space-y-2">
@@ -219,7 +219,7 @@ export default function SurveyBuilder() {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <Card className="p-12 text-center max-w-md">
-          <h3 className="text-xl font-bold mb-2">Sign in to manage surveys</h3>
+          <h1 className="text-xl font-bold mb-2">Sign in to manage surveys</h1>
           <Button className="cursor-pointer" onClick={() => openAuthModal('Sign in to your Voche account to manage surveys.')}>Sign In</Button>
         </Card>
       </div>

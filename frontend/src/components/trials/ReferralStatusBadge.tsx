@@ -24,13 +24,13 @@ export function ReferralProgress({ status, selfEnrolled }: { status: ReferralSta
     if (!reached) return null;
     const steps = selfEnrolled ? ['Started', 'Eligible', STEPS[2]] : STEPS;
     return (
-        <ol className="flex items-center gap-2 text-xs mt-3" aria-label="Enrolment progress">
+        <ol className="flex flex-wrap items-center gap-2 text-xs mt-3" aria-label="Enrolment progress">
             {steps.map((label, i) => {
                 const done = i < reached;
                 return (
                     <li key={label} className="flex items-center gap-2" aria-current={i === reached ? 'step' : undefined}>
                         <span className={`h-2.5 w-2.5 rounded-full ${done ? 'bg-primary-color' : 'bg-[hsl(var(--border))]'}`} />
-                        <span className={done ? 'font-semibold' : 'text-muted-foreground'}>{label}</span>
+                        <span className={done ? 'font-semibold' : 'text-muted-foreground'}>{label}{done && <span className="sr-only"> (done)</span>}</span>
                         {i < steps.length - 1 && <span className={`h-px w-6 ${i + 1 < reached ? 'bg-primary-color' : 'bg-[hsl(var(--border))]'}`} />}
                     </li>
                 );

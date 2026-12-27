@@ -111,6 +111,14 @@ export default function Notifications() {
     }
   };
 
+  const openNotification = async (notification: any) => {
+    if (!notification.read) {
+      await apiClient.patch(`${USERS.NOTIFICATIONS}/${notification.notification_id}/read`);
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+    }
+    if (notification.link) navigate(notification.link);
+  };
+
   return (
     <div className="container mx-auto p-4 md:p-8 max-w-4xl space-y-6 animate-in fade-in duration-500">
       <PageHeader
@@ -130,6 +138,7 @@ export default function Notifications() {
         <div className="flex gap-2">
           <Button
             variant={filter === 'all' ? 'default' : 'outline'}
+            aria-pressed={filter === 'all'}
             onClick={() => setFilter('all')}
             size="sm"
             className="rounded-full shadow-sm"
@@ -138,6 +147,7 @@ export default function Notifications() {
           </Button>
           <Button
             variant={filter === 'unread' ? 'default' : 'outline'}
+            aria-pressed={filter === 'unread'}
             onClick={() => setFilter('unread')}
             size="sm"
             className="rounded-full shadow-sm"
@@ -194,7 +204,7 @@ export default function Notifications() {
         ) : filteredNotifications.length === 0 ? (
           <Card className="p-16 text-center border-dashed bg-muted/20">
             <Bell className="mx-auto mb-4 text-muted-foreground/30" size={48} />
-            <h3 className="text-lg font-bold mb-2">No notifications found</h3>
+            <h2 className="text-lg font-bold mb-2">No notifications found</h2>
             <p className="text-muted-foreground">
               {filter === 'unread' ? "You're all caught up!" : "You have no notifications yet."}
             </p>
@@ -217,13 +227,7 @@ export default function Notifications() {
                     ? 'bg-primary-color/5 border-primary-color/20 dark:bg-primary-color/10'
                     : 'bg-card border-border/60 hover:bg-muted/30'
                 }`}
-                onClick={async () => {
-                  if (!notification.read) {
-                    await apiClient.patch(`${USERS.NOTIFICATIONS}/${notification.notification_id}/read`);
-                    queryClient.invalidateQueries({ queryKey: ['notifications'] });
-                  }
-                  if (notification.link) navigate(notification.link);
-                }}
+                onClick={() => openNotification(notification)}
               >
                 {!notification.read && (
                   <div className="absolute left-0 top-0 bottom-0 w-1 bg-primary" />
@@ -236,9 +240,13 @@ export default function Notifications() {
 
                   <div className="flex-1 min-w-0">
                     <div className="flex justify-between items-start gap-2 mb-1">
-                      <h4 className={`font-semibold text-sm ${!notification.read ? 'text-foreground' : 'text-muted-foreground'}`}>
-                        {notification.title}
-                      </h4>
+                      <h2 className={`font-semibold text-sm ${!notification.read ? 'text-foreground' : 'text-muted-foreground'}`}>
+                        {/* The whole card can be clicked with a mouse. This is the button for the keyboard */}
+                        <button type="button" className="text-left cursor-pointer rounded-sm" onClick={e => { e.stopPropagation(); openNotification(notification); }}>
+                          {!notification.read && <span className="sr-only">Unread: </span>}
+                          {notification.title}
+                        </button>
+                      </h2>
                       <div className="flex items-center gap-2 shrink-0">
                         <span className="text-xs text-muted-foreground flex items-center gap-1">
                           <Clock size={10} />
@@ -262,7 +270,7 @@ export default function Notifications() {
                     </p>
                   </div>
 
-                  <div className="flex flex-col gap-1 opacity-0 group-hover:opacity-100 transition-opacity absolute right-4 top-1/2 -translate-y-1/2 bg-popover shadow-md border border-border rounded-lg p-1 z-10">
+                  <div className="flex flex-col gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity absolute right-4 top-1/2 -translate-y-1/2 bg-popover shadow-md border border-border rounded-lg p-1 z-10">
                     <Button
                       size="icon"
                       variant="ghost"

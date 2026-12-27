@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FlaskConical, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -10,11 +9,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { trialService } from '../../services/trialService';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
 import type { ManagedTrial, TrialStatus } from '../../types/db';
+import { CardLink } from '../ui/CardLink';
 
 const FINAL: TrialStatus[] = ['Completed', 'Terminated'];
 
 function TrialRow({ trial }: { trial: ManagedTrial }) {
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { handleError } = useErrorHandler();
   const [next, setNext] = useState<TrialStatus | ''>('');
@@ -34,9 +33,9 @@ function TrialRow({ trial }: { trial: ManagedTrial }) {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h4 className="font-bold hover:text-primary-color transition-colors cursor-pointer" onClick={() => navigate(`/trials/${trial.trial_id}`)}>
-              {trial.title}
-            </h4>
+            <h3 className="font-bold hover:text-primary-color transition-colors">
+              <CardLink to={`/trials/${trial.trial_id}`}>{trial.title}</CardLink>
+            </h3>
             <Badge variant="secondary">{trial.status}</Badge>
           </div>
           <p className="text-xs text-muted-foreground">
@@ -46,7 +45,7 @@ function TrialRow({ trial }: { trial: ManagedTrial }) {
           </p>
         </div>
         {trial.next_statuses.length > 0 ? (
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Select value={next} onValueChange={(v) => setNext(v as TrialStatus)}>
               <SelectTrigger className="h-9 w-48" aria-label={`New status for ${trial.title}`}><SelectValue placeholder="Change status" /></SelectTrigger>
               <SelectContent>
@@ -80,7 +79,7 @@ export function ManagedTrialsPanel() {
     return (
       <Card className="p-16 text-center border-dashed bg-muted/20">
         <FlaskConical className="mx-auto mb-4 text-muted-foreground/30" size={48} />
-        <h4 className="font-bold text-lg mb-2">No Trials Assigned</h4>
+        <h3 className="font-bold text-lg mb-2">No Trials Assigned</h3>
         <p className="text-muted-foreground max-w-sm mx-auto">An administrator assigns the trials you manage. They will appear here.</p>
       </Card>
     );

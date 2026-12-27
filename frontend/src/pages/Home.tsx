@@ -156,13 +156,13 @@ export default function Dashboard() {
                 <Calendar size={36} className="text-primary-color" />
                 Live Sessions
               </h2>
-              <p className="text-muted-foreground mt-3 text-lg font-medium opacity-80">Join expert-led sessions and community meetups.</p>
+              <p className="text-muted-foreground mt-3 text-lg font-medium">Join expert-led sessions and community meetups.</p>
             </div>
-            <Link to="/events">
-              <Button variant="outline" className="rounded-2xl border-primary-color/20 hover:bg-primary-color/10 text-primary-color font-black h-14 px-10 group shadow-xl hover:shadow-primary-color/20 cursor-pointer transition-all">
+            <Button asChild variant="outline" className="rounded-2xl border-primary-color/20 hover:bg-primary-color/10 text-primary-color font-black h-14 px-10 group shadow-xl hover:shadow-primary-color/20 cursor-pointer transition-all">
+              <Link to="/events">
                 Explore Calendar <ChevronRight size={22} className="ml-2 group-hover:translate-x-2 transition-transform duration-500" />
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           </div>
           
           <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
@@ -239,7 +239,7 @@ export default function Dashboard() {
 
             <div className="flex-1 text-center lg:text-left space-y-4">
               <div className="flex flex-col lg:flex-row items-center gap-4">
-                <h3 className="text-2xl font-black tracking-tight">{user.display_name}</h3>
+                <h2 className="text-2xl font-black tracking-tight">{user.display_name}</h2>
                 <Badge className="px-4 py-1.5 text-[10px] font-black bg-primary-color text-primary-foreground border-none rounded-full uppercase tracking-[0.15em] shadow-lg shadow-primary-color/20">
                   {userTypeLabel(user.user_type)}
                 </Badge>
@@ -305,22 +305,22 @@ export default function Dashboard() {
               </div>
             ) : (
               recentNotifications.map((notification, index) => (
-                <div
+                <Link
                   key={`auth-notif-pulse-v3-${notification.notification_id || index}`}
-                  className={`p-6 rounded-[2rem] border border-border/5 transition-all duration-500 cursor-pointer hover:translate-x-2 hover:bg-card hover:shadow-xl active:scale-98 group/notif ${!notification.read ? 'bg-primary-color/5 shadow-lg shadow-primary-color/5 border-primary-color/10' : 'bg-background/20 opacity-80'
+                  to="/notifications"
+                  className={`block p-6 rounded-[2rem] border border-border/5 transition-all duration-500 cursor-pointer hover:translate-x-2 hover:bg-card hover:shadow-xl active:scale-98 group/notif ${!notification.read ? 'bg-primary-color/5 shadow-lg shadow-primary-color/5 border-primary-color/10' : 'bg-background/20 opacity-80'
                     }`}
-                  onClick={() => navigate('/notifications')}
                 >
                   <div className="flex justify-between items-start mb-3">
-                    <h4 className={`font-black text-lg group-hover/notif:text-primary-color transition-colors duration-500 leading-tight ${!notification.read ? 'text-primary-color' : 'text-foreground'}`}>
+                    <h3 className={`font-black text-lg group-hover/notif:text-primary-color transition-colors duration-500 leading-tight ${!notification.read ? 'text-primary-color' : 'text-foreground'}`}>
                       {notification.title}
-                    </h4>
+                    </h3>
                     <span className="text-[10px] font-black uppercase tracking-tighter bg-muted text-muted-foreground px-2 py-0.5 rounded-md">
                       {notification.created_at ? new Date(notification.created_at).toLocaleDateString() : 'Now'}
                     </span>
                   </div>
                   <p className="text-sm text-muted-foreground leading-relaxed line-clamp-2 font-medium">{notification.message}</p>
-                </div>
+                </Link>
               ))
             )}
           </div>
@@ -333,11 +333,11 @@ export default function Dashboard() {
               <FlaskConical size={28} className="text-primary-color" />
               Latest Trials
             </h2>
-            <Link to="/trials">
-              <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-primary-color font-black uppercase tracking-widest text-[10px] hover:bg-primary-color/5 rounded-xl px-4 h-10 transition-all cursor-pointer">
+            <Button asChild variant="ghost" size="sm" className="text-muted-foreground hover:text-primary-color font-black uppercase tracking-widest text-[10px] hover:bg-primary-color/5 rounded-xl px-4 h-10 transition-all cursor-pointer">
+              <Link to="/trials">
                 Full Registry <ChevronRight size={14} className="ml-1" />
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           </div>
           <div className="space-y-6">
             {!trialsLoading && featuredTrials.length === 0 && (
@@ -405,11 +405,11 @@ export default function Dashboard() {
             </h2>
             <p className="text-muted-foreground mt-4 text-base md:text-lg max-w-2xl leading-relaxed">Connect with global leaders in inclusive healthcare and stay ahead of the latest research breakthroughs.</p>
           </div>
-          <Link to="/events">
-            <Button variant="outline" className="rounded-[2rem] border-primary-color/10 bg-background/40 hover:bg-primary-color/10 text-primary-color font-black h-14 px-8 group  uppercase tracking-[0.2em] hover:shadow-primary-color/20 cursor-pointer">
+          <Button asChild variant="outline" className="rounded-[2rem] border-primary-color/10 bg-background/40 hover:bg-primary-color/10 text-primary-color font-black h-14 px-8 group  uppercase tracking-[0.2em] hover:shadow-primary-color/20 cursor-pointer">
+            <Link to="/events">
               Explore All <ChevronRight size={32} className="ml-4 group-hover:translate-x-4 transition-transform duration-700" />
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-12">
           {!eventsLoading && upcomingEvents.length === 0 && <EmptyPanel text="No upcoming events yet" />}

@@ -10,13 +10,17 @@ const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 /** The staff area uses the staff login. Without one, a VOCHE admin gets in with their own account. */
 const isStaffCall = (url?: string) => !!url?.startsWith(`${API_BASE}/staff/`);
 
+// Long enough for slow internet. A file gets more: 5 MB takes minutes on a weak phone connection
+const TIME_LIMIT = 30_000;
+const FILE_TIME_LIMIT = 5 * 60_000;
+
 /**
  * Voche Hardened API Client
  * Responsibilities: HTTP transport, cookie-based token injection, error normalization.
  */
 export const apiClient = axios.create({
   baseURL: BASE_URL,
-  timeout: 15000,
+  timeout: TIME_LIMIT,
   headers: {
     'Content-Type': 'application/json',
     'Accept': 'application/json',
@@ -33,6 +37,7 @@ apiClient.interceptors.request.use(
       if (token && config.headers) {
         config.headers.Authorization = `Bearer ${token}`;
       }
+      if (config.data instanceof FormData || config.responseType === 'blob') config.timeout = FILE_TIME_LIMIT;
       return config;
     } catch (err) {
       console.error('[API CLIENT ERROR - REQUEST INTERCEPTOR]', err);
@@ -78,7 +83,9 @@ apiClient.interceptors.response.use(
       // Guard against non-standard error structures
       const normalizedError = {
         status: error.response?.status || 500,
-        message: detail?.message || detail?.error?.message || data?.detail || data?.message || error.message || 'An unexpected error occurred',
+        message: detail?.message || detail?.error?.message || data?.detail || data?.message
+          || (!error.response && 'VOCHE could not be reached. Please check your internet connection and try again.')
+          || error.message || 'An unexpected error occurred',
         code: detail?.code,
         details: detail,
         originalError: error,

@@ -36,6 +36,8 @@ import {
 } from "../../components/ui/dialog";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { useErrorHandler } from "../../hooks/useErrorHandler";
+import { StarRating } from "../../components/ui/StarRating";
+import { usePageTitle } from "../../utils/pageTitle";
 
 export default function ResourceDetail() {
   const { id } = useParams<{ id: string }>();
@@ -45,7 +47,6 @@ export default function ResourceDetail() {
   const [isDownloading, setIsDownloading] = useState(false);
   const [videoLoading, setVideoLoading] = useState(false);
 
-  const [hoveredStar, setHoveredStar] = useState(0);
   const [selectedRating, setSelectedRating] = useState(0);
   const [review, setReview] = useState("");
 
@@ -63,6 +64,7 @@ export default function ResourceDetail() {
     queryFn: () => resourceService.getById(id!),
     enabled: !!id,
   });
+  usePageTitle(resource?.title);
 
   const canAccess = resource
     ? resourceService.canAccess(
@@ -300,7 +302,7 @@ export default function ResourceDetail() {
             size={48}
             className="mx-auto mb-4 text-muted-foreground/30"
           />
-          <h2 className="text-xl font-semibold mb-2">Resource not found</h2>
+          <h1 className="text-xl font-semibold mb-2">Resource not found</h1>
           <p className="text-muted-foreground mb-6">
             This resource doesn't exist or has been removed.
           </p>
@@ -504,29 +506,20 @@ export default function ResourceDetail() {
 
           {!hasUserRated ? (
             <Card className="p-6 border-border/60 shadow-sm">
-              <h3 className="font-semibold mb-4">Rate This Resource</h3>
+              <h3 id="rate-title" className="font-semibold mb-4">Rate This Resource</h3>
               <div className="space-y-4">
                 <div className="flex items-center gap-1">
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <Star
-                      key={star}
-                      size={28}
-                      className={`cursor-pointer transition-colors ${
-                        star <= (hoveredStar || selectedRating)
-                          ? "fill-yellow-400 text-yellow-400"
-                          : "text-gray-300"
-                      }`}
-                      onMouseEnter={() => setHoveredStar(star)}
-                      onMouseLeave={() => setHoveredStar(0)}
-                      onClick={() => {
-                        if (!isAuthenticated) {
-                          openAuthModal("Sign in to your Voche account to rate resources.");
-                          return;
-                        }
-                        setSelectedRating(star);
-                      }}
-                    />
-                  ))}
+                  <StarRating
+                    value={selectedRating}
+                    onChange={(star) => {
+                      if (!isAuthenticated) {
+                        openAuthModal("Sign in to your Voche account to rate resources.");
+                        return;
+                      }
+                      setSelectedRating(star);
+                    }}
+                    labelledBy="rate-title"
+                  />
                   {selectedRating > 0 && (
                     <span className="ml-2 text-sm text-muted-foreground">
                       {selectedRating}/5
@@ -536,6 +529,7 @@ export default function ResourceDetail() {
                 {selectedRating > 0 && (
                   <div className="space-y-3">
                     <Textarea
+                      aria-label="Your review (optional)"
                       placeholder="Write a review (optional)..."
                       value={review}
                       onChange={(e) => setReview(e.target.value)}
@@ -608,6 +602,7 @@ export default function ResourceDetail() {
                 </div>
                 <input
                   type="range"
+                  aria-label="How much you completed, in percent"
                   min={0}
                   max={100}
                   value={progress}

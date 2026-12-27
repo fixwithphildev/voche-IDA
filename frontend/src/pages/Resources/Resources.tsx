@@ -36,6 +36,7 @@ import {
 } from "../../components/ui/select";
 import { resourceService } from "../../services/resourceService";
 import type { Resource } from "../../types/db";
+import { CardLink } from "../../components/ui/CardLink";
 
 const resourceTypes = [
   {
@@ -261,13 +262,15 @@ export default function ResourceLibrary() {
           const Icon = type.icon;
           const isActive = selectedType === type.id;
           return (
-            <Card
+            <button
               key={type.id}
-              className={`p-4 cursor-pointer transition-all duration-300 border border-transparent group/tab
+              type="button"
+              aria-pressed={isActive}
+              className={`p-4 text-left rounded-xl cursor-pointer transition-all duration-300 border group/tab
                 ${
                   isActive
                     ? "bg-primary-color text-primary-foreground shadow-md border-primary-color/20"
-                    : "bg-card hover:bg-primary-muted hover:text-primary hover:border-primary/30"
+                    : "bg-card text-card-foreground shadow-sm hover:bg-primary-muted hover:text-primary hover:border-primary/30"
                 }`}
               onClick={() => {
                 setSelectedType(type.id);
@@ -284,8 +287,8 @@ export default function ResourceLibrary() {
               >
                 <Icon size={20} />
               </div>
-              <h3 className="font-semibold text-sm">{type.name}</h3>
-            </Card>
+              <span className="font-semibold text-sm">{type.name}</span>
+            </button>
           );
         })}
       </div>
@@ -296,6 +299,7 @@ export default function ResourceLibrary() {
           <div className="relative">
             <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
             <Input
+              aria-label="Search resources"
               placeholder="Search resources by title, topic, or description..."
               value={searchQuery}
               onChange={(e) => {
@@ -308,7 +312,7 @@ export default function ResourceLibrary() {
 
           <div className="flex flex-col md:flex-row gap-4">
             <div className="flex-1">
-              <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5 block">
+              <label htmlFor="filter-category" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5 block">
                 Category
               </label>
               <Select
@@ -318,7 +322,7 @@ export default function ResourceLibrary() {
                   setCurrentPage(1);
                 }}
               >
-                <SelectTrigger className="h-10 cursor-pointer">
+                <SelectTrigger id="filter-category" className="h-10 cursor-pointer">
                   <SelectValue placeholder="All Categories" />
                 </SelectTrigger>
                 <SelectContent>
@@ -332,11 +336,11 @@ export default function ResourceLibrary() {
             </div>
 
             <div className="flex-1">
-              <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5 block">
+              <label htmlFor="filter-sort" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5 block">
                 Sort By
               </label>
               <Select value={sortBy} onValueChange={setSortBy}>
-                <SelectTrigger className="h-10 cursor-pointer">
+                <SelectTrigger id="filter-sort" className="h-10 cursor-pointer">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -351,6 +355,7 @@ export default function ResourceLibrary() {
               <Button
                 variant={showAdvanced ? "default" : "outline"}
                 onClick={() => setShowAdvanced(!showAdvanced)}
+                aria-expanded={showAdvanced}
                 className="gap-2 h-10 border-dashed cursor-pointer"
               >
                 <Filter size={16} />
@@ -363,7 +368,7 @@ export default function ResourceLibrary() {
           {showAdvanced && (
             <div className="pt-4 border-t border-dashed grid grid-cols-1 md:grid-cols-2 gap-4 animate-in slide-in-from-top-2 duration-200">
               <div>
-                <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5 block">
+                <label htmlFor="filter-language" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5 block">
                   Language
                 </label>
                 <Select
@@ -373,7 +378,7 @@ export default function ResourceLibrary() {
                     setCurrentPage(1);
                   }}
                 >
-                  <SelectTrigger className="h-10 cursor-pointer">
+                  <SelectTrigger id="filter-language" className="h-10 cursor-pointer">
                     <SelectValue placeholder="Select Language" />
                   </SelectTrigger>
                   <SelectContent>
@@ -387,7 +392,7 @@ export default function ResourceLibrary() {
               </div>
 
               <div>
-                <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5 block">
+                <label htmlFor="filter-featured" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5 block">
                   Featured Status
                 </label>
                 <Select
@@ -397,7 +402,7 @@ export default function ResourceLibrary() {
                     setCurrentPage(1);
                   }}
                 >
-                  <SelectTrigger className="h-10 cursor-pointer">
+                  <SelectTrigger id="filter-featured" className="h-10 cursor-pointer">
                     <SelectValue placeholder="Featured Status" />
                   </SelectTrigger>
                   <SelectContent>
@@ -476,6 +481,7 @@ export default function ResourceLibrary() {
       {/* All Resources Grid */}
       <div className="space-y-4 pt-4">
         <h2 className="text-xl font-bold text-foreground">All Resources</h2>
+        <p role="status" className="sr-only">{isLoading ? "" : `${resources.length} resources on this page`}</p>
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
           {isLoading && resources.length === 0 ? (
             [...Array(6)].map((_, i) => (
@@ -521,8 +527,8 @@ export default function ResourceLibrary() {
                   </Badge>
                 </div>
 
-                  <h3 className="font-bold text-lg mb-2 group-hover:text-primary transition-colors line-clamp-2">
-                  {resource.title}
+                <h3 className="font-bold text-lg mb-2 group-hover:text-primary transition-colors line-clamp-2">
+                  <CardLink to={`/resources/${resource.resource_id}`}>{resource.title}</CardLink>
                 </h3>
                 <p className="text-sm text-muted-foreground mb-4 line-clamp-3 flex-grow">
                   {resource.description}

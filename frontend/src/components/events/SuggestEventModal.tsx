@@ -112,7 +112,7 @@ export function SuggestEventModal({ children }: { children?: React.ReactNode }) 
     };
 
     const labelClass = `flex items-center gap-2 ${!isDark ? 'text-zinc-700' : 'text-zinc-300'}`;
-    const fieldClass = 'bg-muted/30 focus-visible:bg-background border-border';
+    const fieldClass = 'bg-muted/30 focus-visible:bg-background';
     const menuClass = `border opacity-100 ${!isDark ? 'bg-white border-zinc-200 text-zinc-950' : 'bg-zinc-900 border-zinc-800 text-white'}`;
     const optionClass = !isDark
         ? 'text-zinc-900 hover:bg-zinc-100 focus:bg-zinc-100 focus:text-zinc-900'

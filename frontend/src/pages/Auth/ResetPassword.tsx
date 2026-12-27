@@ -60,14 +60,14 @@ export default function ResetPassword() {
     return (
       <div className="min-h-screen flex items-center justify-center p-8 bg-background">
         <div className="w-full max-w-md space-y-6 text-center">
-          <div className="text-5xl">⚠️</div>
-          <h2 className="text-2xl font-bold">Invalid Reset Link</h2>
+          <div className="text-5xl" aria-hidden="true">⚠️</div>
+          <h1 className="text-2xl font-bold">Invalid Reset Link</h1>
           <p className="text-muted-foreground">
             This reset link is invalid or has expired.
           </p>
-          <Link to="/forgot-password">
-            <Button className="mt-4">Request a new reset link</Button>
-          </Link>
+          <Button asChild className="mt-4">
+            <Link to="/forgot-password">Request a new reset link</Link>
+          </Button>
         </div>
       </div>
     );
@@ -82,7 +82,7 @@ export default function ResetPassword() {
         {!submitted ? (
           <>
             <div className="space-y-2">
-              <h2 className="text-3xl font-bold tracking-tight">Reset your password</h2>
+              <h1 className="text-3xl font-bold tracking-tight">Reset your password</h1>
               <p className="text-muted-foreground">Enter your new password below.</p>
             </div>
 
@@ -94,11 +94,12 @@ export default function ResetPassword() {
                     <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                     <Input
                       id="newPassword"
+                      autoComplete="new-password"
                       type={showPassword ? 'text' : 'password'}
                       placeholder="••••••••"
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
-                      className="pl-9 pr-10 h-11 bg-muted/30 border-input/60 focus:bg-background transition-all"
+                      className="pl-9 pr-10 h-11 bg-muted/30 focus:bg-background transition-all"
                       required
                     />
                     <Button
@@ -106,7 +107,8 @@ export default function ResetPassword() {
                       variant="ghost"
                       size="icon"
                       className="absolute right-0 top-0 h-11 w-11 text-muted-foreground hover:text-foreground"
-                      onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPassword(!showPassword)}
                     >
                       {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                     </Button>
@@ -119,11 +121,12 @@ export default function ResetPassword() {
                     <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                     <Input
                       id="confirmPassword"
+                      autoComplete="new-password"
                       type={showPassword ? 'text' : 'password'}
                       placeholder="••••••••"
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
-                      className="pl-9 h-11 bg-muted/30 border-input/60 focus:bg-background transition-all"
+                      className="pl-9 h-11 bg-muted/30 focus:bg-background transition-all"
                       required
                     />
                   </div>
@@ -146,8 +149,8 @@ export default function ResetPassword() {
           </>
         ) : (
           <div className="space-y-4 text-center">
-            <div className="text-5xl">✅</div>
-            <h2 className="text-2xl font-bold">Password reset!</h2>
+            <div className="text-5xl" aria-hidden="true">✅</div>
+            <h1 className="text-2xl font-bold">Password reset!</h1>
             <p className="text-muted-foreground">
               Your password has been successfully updated.
             </p>

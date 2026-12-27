@@ -79,7 +79,7 @@ export function ObservationsPanel() {
             <Label htmlFor="obs-summary">Observation</Label>
             <Textarea id="obs-summary" value={summary} onChange={(e) => setSummary(e.target.value)}
               placeholder="What did you observe? At least 10 characters."
-              className="border border-[hsl(var(--border))] resize-none min-h-[90px]" />
+              className="resize-none min-h-[90px]" />
             {severity === 'critical' && <p className="text-xs text-destructive">Critical observations are flagged for review.</p>}
           </div>
           <div className="flex justify-end">

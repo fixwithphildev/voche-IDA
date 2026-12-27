@@ -24,6 +24,7 @@ const AvatarImage = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <AvatarPrimitive.Image
     ref={ref}
+    alt="" // the name is always written next to it
     className={cn("aspect-square h-full w-full", className)}
     {...props}
   />

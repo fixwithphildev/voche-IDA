@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Skeleton } from "../../components/ui/skeleton";
 import { Card } from "../../components/ui/card";
+import { CardLink } from "../../components/ui/CardLink";
 import { Button } from "../../components/ui/button";
 import { Badge } from "../../components/ui/badge";
 import { Avatar, AvatarFallback } from "../../components/ui/avatar";
@@ -14,7 +15,6 @@ import {
   Clock,
   Users,
   Search,
-  Filter,
   Flag,
   MoreHorizontal,
 } from "lucide-react";
@@ -258,12 +258,12 @@ export default function Community() {
                 {/* Community selector */}
                 {communities.length > 1 && (
                   <div className="grid grid-cols-4 items-center gap-4">
-                    <Label className="text-right">Community</Label>
+                    <Label htmlFor="post-community" className="text-right">Community</Label>
                     <Select
                       value={activeCommunityId}
                       onValueChange={setSelectedCommunityId}
                     >
-                      <SelectTrigger className="col-span-3">
+                      <SelectTrigger id="post-community" className="col-span-3">
                         <SelectValue placeholder="Select community" />
                       </SelectTrigger>
                       <SelectContent>
@@ -299,7 +299,7 @@ export default function Community() {
                     onValueChange={(v) => setNewPostType(v as PostType)}
                     value={newPostType}
                   >
-                    <SelectTrigger className="col-span-3">
+                    <SelectTrigger id="post-type" className="col-span-3">
                       <SelectValue placeholder="Select a post type" />
                     </SelectTrigger>
                     <SelectContent>
@@ -357,8 +357,10 @@ export default function Community() {
               <Skeleton key={i} className="h-20 w-full rounded-xl" />
             ))
           : categoryTabs.map((category) => (
-              <div
+              <button
                 key={category.id}
+                type="button"
+                aria-pressed={selectedCategory === category.id}
                 className={`p-4 rounded-xl cursor-pointer transition-all duration-300 flex flex-col items-center text-center gap-2 border shadow-sm
                   ${
                     selectedCategory === category.id
@@ -373,9 +375,9 @@ export default function Community() {
                 }}
               >
                 <div className={`w-3 h-3 rounded-full ${category.dot}`} />
-                <h3 className="font-semibold text-xs md:text-sm">
+                <span className="font-semibold text-xs md:text-sm">
                   {category.name}
-                </h3>
+                </span>
                 <span
                   className={`text-[10px] px-2 py-0.5 rounded-full ${
                     selectedCategory === category.id
@@ -387,7 +389,7 @@ export default function Community() {
                 >
                   {category.count}
                 </span>
-              </div>
+              </button>
             ))}
       </div>
 
@@ -396,13 +398,14 @@ export default function Community() {
         <div className="flex-1 relative">
           <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
           <Input
+            aria-label="Search discussions"
             placeholder="Search discussions by topic, title, or keywords..."
             value={searchQuery}
             onChange={(e) => {
               setSearchQuery(e.target.value);
               setCurrentPage(1);
             }}
-            className="pl-10 bg-background border-input/50"
+            className="pl-10 bg-background"
           />
         </div>
         <div className="flex gap-2">
@@ -413,7 +416,7 @@ export default function Community() {
               setCurrentPage(1);
             }}
           >
-            <SelectTrigger className="w-[180px] bg-background">
+            <SelectTrigger aria-label="Sort discussions" className="w-[180px] bg-background">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -422,9 +425,6 @@ export default function Community() {
               <SelectItem value="replies">Most Replies</SelectItem>
             </SelectContent>
           </Select>
-          <Button variant="outline" size="icon" className="bg-background">
-            <Filter size={16} />
-          </Button>
         </div>
       </div>
 
@@ -496,9 +496,9 @@ export default function Community() {
             size={48}
             className="mx-auto mb-4 text-muted-foreground opacity-30"
           />
-          <h3 className="text-lg font-medium mb-2">
+          <h2 className="text-lg font-medium mb-2">
             Failed to load discussions
-          </h3>
+          </h2>
           <p className="text-sm text-muted-foreground mb-6">
             Something went wrong. Please try again.
           </p>
@@ -506,6 +506,10 @@ export default function Community() {
         </Card>
       ) : (
         <>
+          <p role="status" className="sr-only">
+            {filteredPosts.length === 1 ? "1 discussion on this page" : `${filteredPosts.length} discussions on this page`}
+          </p>
+
           {/* Posts List */}
           <div className="space-y-4">
             {filteredPosts.map((post) => {
@@ -535,15 +539,15 @@ export default function Community() {
                     <div className="flex-1 min-w-0 space-y-3">
                       <div className="flex items-start justify-between gap-2">
                         <div className="space-y-1 min-w-0">
-                          <h3 className="text-lg font-bold text-foreground group-hover:text-primary transition-colors">
-                            {post.title}
-                          </h3>
+                          <h2 className="text-lg font-bold text-foreground group-hover:text-primary transition-colors">
+                            <CardLink to={`/community/${post.community_id}/posts/${post.post_id}`}>{post.title}</CardLink>
+                          </h2>
                           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                             <span className="font-medium text-foreground flex flex-wrap items-center gap-1.5">
                               {post.author_name ?? "Anonymous"}
                               <VerifiedHcpBadge show={post.author_is_verified_hcp} />
                               {isAuthor && (
-                                <Badge variant="secondary" className="bg-primary-color/15 text-primary-color border-primary-color/30 text-[10px] py-0 px-2 font-semibold">
+                                <Badge variant="secondary" className="bg-primary-color/10 text-primary-color border-primary-color/30 text-[10px] py-0 px-2 font-semibold">
                                   Author
                                 </Badge>
                               )}
@@ -615,6 +619,8 @@ export default function Community() {
                           <button
                             className={`flex items-center gap-1.5 transition-colors hover:text-destructive ${isLiked ? "text-destructive" : "text-muted-foreground"}`}
                             onClick={(e) => handleToggleLike(post.post_id, e)}
+                            aria-pressed={isLiked}
+                            aria-label={`Like, ${post.likes_count + (isLiked ? 1 : 0)} so far`}
                           >
                             <Heart
                               size={16}
@@ -672,7 +678,7 @@ export default function Community() {
                 size={48}
                 className="mx-auto mb-4 text-muted-foreground opacity-30"
               />
-              <h3 className="text-lg font-medium mb-2">No discussions found</h3>
+              <h2 className="text-lg font-medium mb-2">No discussions found</h2>
               <p className="text-sm text-muted-foreground mb-6">
                 Try adjusting your search or be the first to start a new topic!
               </p>

@@ -102,7 +102,7 @@ export function ReportModal({ target, onClose, onReported }: ReportModalProps) {
             </Label>
             <Select value={reason} onValueChange={(value) => setReason(value as ReportReason)}>
               <SelectTrigger id="report-reason" className={`w-full border ${
-                !isDark ? 'bg-white border-zinc-200 text-zinc-900' : 'bg-zinc-950 border-zinc-800 text-white'
+                !isDark ? 'bg-white border-input text-zinc-900' : 'bg-zinc-950 border-input text-white'
               }`}>
                 <SelectValue placeholder="Choose a reason" />
               </SelectTrigger>
@@ -146,7 +146,7 @@ export function ReportModal({ target, onClose, onReported }: ReportModalProps) {
               onChange={(e) => setDetails(e.target.value.slice(0, MAX_DETAILS))}
               rows={3}
               placeholder="Anything that helps the moderators understand the problem"
-              className={`resize-none ${!isDark ? 'bg-white border-zinc-200' : 'bg-zinc-950 border-zinc-800'}`}
+              className={`resize-none ${!isDark ? 'bg-white border-input' : 'bg-zinc-950 border-input'}`}
             />
             <p className="text-xs text-muted-foreground text-right">{details.length}/{MAX_DETAILS}</p>
           </div>

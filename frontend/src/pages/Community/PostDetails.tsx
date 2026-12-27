@@ -47,6 +47,7 @@ import {
   useDeletePost,
   useDeleteReply,
 } from '../../hooks/useCommunity';
+import { usePageTitle } from '../../utils/pageTitle';
 
 export default function PostDetail() {
   const { communityId, postId } = useParams<{ communityId: string; postId: string }>();
@@ -56,6 +57,7 @@ export default function PostDetail() {
   const isDark = theme === "dark";
 
   const { data: post, isLoading, error } = usePostById(communityId, postId);
+  usePageTitle(post?.title);
   const { data: replies = [], isLoading: isLoadingReplies } = useReplies(communityId, postId);
   const createReply = useCreateReply(communityId ?? '', postId ?? '');
   const likePost = useLikePost(communityId ?? '');
@@ -240,7 +242,7 @@ export default function PostDetail() {
         </Button>
         <Card className="p-16 text-center border-dashed">
           <AlertTriangle className="mx-auto mb-4 text-muted-foreground opacity-50" size={64} />
-          <h2 className="text-xl font-semibold mb-2">Post not found</h2>
+          <h1 className="text-xl font-semibold mb-2">Post not found</h1>
           <p className="text-muted-foreground mb-6">
             This discussion may have been removed or doesn't exist.
           </p>
@@ -307,13 +309,13 @@ export default function PostDetail() {
 
           <div className="flex-1 space-y-4">
             <div>
-              <h1 className="text-2xl font-bold mb-2 tracking-tight">{post.title}</h1>
+              <h2 className="text-2xl font-bold mb-2 tracking-tight">{post.title}</h2>
               <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                 <span className="font-semibold text-foreground flex flex-wrap items-center gap-1.5">
                   {post.author_name ?? 'Anonymous'}
                   <VerifiedHcpBadge show={post.author_is_verified_hcp} />
                   {post.user_id === user?.id && (
-                    <Badge variant="secondary" className="bg-primary-color/15 text-primary-color border-primary-color/30 text-[10px] py-0 px-2 font-semibold">
+                    <Badge variant="secondary" className="bg-primary-color/10 text-primary-color border-primary-color/30 text-[10px] py-0 px-2 font-semibold">
                       Author
                     </Badge>
                   )}
@@ -348,6 +350,7 @@ export default function PostDetail() {
                   size="sm"
                   className={`gap-2 transition-all cursor-pointer ${isLiked ? 'text-destructive bg-red-500/10 hover:bg-red-500/20' : 'hover:bg-red-500/5 hover:text-red-500'}`}
                   onClick={handleLike}
+                  aria-pressed={isLiked}
                   disabled={likePost.isPending || unlikePost.isPending}
                 >
                   <Heart size={18} className={isLiked ? 'fill-current' : ''} />
@@ -445,6 +448,8 @@ export default function PostDetail() {
                             size="icon"
                             className="h-7 w-7 text-red-500 hover:text-red-700 hover:bg-red-500/10 cursor-pointer"
                             onClick={() => handleDeleteReplyClick(reply.comment_id)}
+                            aria-label="Delete your reply"
+                            title="Delete your reply"
                             disabled={deleteReplyMutation.isPending}
                           >
                             <Trash2 size={13} />
@@ -474,6 +479,8 @@ export default function PostDetail() {
                       size="sm"
                       className={`h-8 px-2 gap-1.5 text-xs cursor-pointer ${isReplyLiked ? 'text-destructive bg-red-500/5' : 'text-muted-foreground hover:text-red-500'}`}
                       onClick={() => handleReplyLike(reply.comment_id)}
+                      aria-pressed={isReplyLiked}
+                      aria-label={`Like this reply, ${replyLikesCount} so far`}
                       disabled={likeReply.isPending || unlikeReply.isPending}
                     >
                       <Heart size={14} className={isReplyLiked ? 'fill-current' : ''} />
@@ -488,12 +495,13 @@ export default function PostDetail() {
       </div>
 
       <Card className="p-6 bg-muted/30 border-muted">
-        <h3 className="font-semibold mb-4 flex items-center gap-2">
+        <h2 id="reply-title" className="font-semibold mb-4 flex items-center gap-2">
           <User size={18} /> Add your reply
-        </h3>
+        </h2>
         <div className="space-y-4">
           <Textarea
             id="reply-area"
+            aria-labelledby="reply-title"
             placeholder="Share your thoughts, ask questions, or provide support..."
             value={replyText}
             onChange={(e) => setReplyText(e.target.value)}
@@ -517,7 +525,7 @@ export default function PostDetail() {
       <div className="flex items-start gap-4 p-4 rounded-xl bg-info/10 border border-info/20">
         <ShieldAlert className="text-info shrink-0 mt-0.5" size={20} />
         <div>
-          <h4 className="font-semibold text-info mb-1 text-sm">Code of Conduct</h4>
+          <h2 className="font-semibold text-info mb-1 text-sm">Code of Conduct</h2>
           <p className="text-xs text-muted-foreground leading-relaxed">
             VOCHE is a safe space for support and information. Please be respectful and constructive.
             Medical advice should only come from qualified professionals.{' '}

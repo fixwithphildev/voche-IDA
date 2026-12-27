@@ -167,6 +167,12 @@
     outline: 3px solid hsl(var(--ring));
     outline-offset: 2px;
   }
+
+  /* A file box or star is hidden inside its label: show on the label that the keyboard is there */
+  label:has(> input.sr-only:focus-visible) {
+    outline: 3px solid hsl(var(--ring));
+    outline-offset: 2px;
+  }
 }
 
 @layer components {
@@ -232,4 +238,12 @@
 }
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: hsl(var(--primary) / 0.5);
+}
+
+/* The coloured messages in the corner: the library's own text colours are a little too pale to read */
+html [data-sonner-toaster][data-sonner-theme='light'] {
+  --success-text: hsl(140 100% 22%);
+  --info-text: hsl(210 92% 36%);
+  --warning-text: hsl(31 92% 28%);
+  --error-text: hsl(360 100% 38%);
 }

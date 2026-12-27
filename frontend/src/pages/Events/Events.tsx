@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Skeleton } from '../../components/ui/skeleton';
 import { Card } from '../../components/ui/card';
+import { CardLink } from '../../components/ui/CardLink';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import {
@@ -200,6 +201,7 @@ export default function Events() {
           <div className="relative flex-1">
             <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
             <Input
+              aria-label="Search events"
               placeholder="Search events..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -208,7 +210,7 @@ export default function Events() {
           </div>
           <div className="w-full md:w-48">
             <Select value={eventType} onValueChange={setEventType}>
-              <SelectTrigger className="h-11">
+              <SelectTrigger aria-label="Event type" className="h-11">
                 <SelectValue placeholder="Event Type" />
               </SelectTrigger>
               <SelectContent>
@@ -265,7 +267,7 @@ export default function Events() {
               </div>
               <div className="p-5">
                 <h3 className="font-bold text-lg mb-2 line-clamp-2 group-hover:text-primary transition-colors">
-                  {event.title}
+                  <CardLink to={`/events/${event.event_id}`}>{event.title}</CardLink>
                 </h3>
                 <div className="space-y-2 text-sm text-muted-foreground mb-4">
                   <div className="flex items-center gap-2">
@@ -295,7 +297,7 @@ export default function Events() {
                       <><CheckCircle2 /> Registered</>
                     ) : 'Register Now'}
                   </Button>
-                  <Button variant="outline" size="icon" className="cursor-pointer" onClick={(e) => handleShare(e, event)}>
+                  <Button variant="outline" size="icon" className="cursor-pointer" aria-label="Share this event" title="Share this event" onClick={(e) => handleShare(e, event)}>
                     <Share2 size={18} />
                   </Button>
                 </div>
@@ -309,6 +311,7 @@ export default function Events() {
       {/* All Events List */}
       <div className="space-y-4 pt-4">
         <h2 className="text-xl font-bold">All Upcoming Events</h2>
+        <p role="status" className="sr-only">{isLoading ? '' : `${filteredEvents.length} events found`}</p>
         <div className="space-y-4">
           {isLoading ? (
             [...Array(3)].map((_, i) => (
@@ -362,7 +365,7 @@ export default function Events() {
                     </span>
                   </div>
                   <h3 className="font-bold text-lg mb-1 group-hover:text-primary transition-colors">
-                    {event.title}
+                    <CardLink to={`/events/${event.event_id}`}>{event.title}</CardLink>
                   </h3>
                   <p className="text-muted-foreground text-sm line-clamp-2">
                     {event.description || 'No description available.'}

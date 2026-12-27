@@ -27,9 +27,9 @@ export function RequestCard({ request, showStatus = false }: RequestCardProps) {
           {showStatus && <RequestStatusBadge status={request.status} />}
         </div>
 
-        <h3 className="font-bold text-lg leading-snug mb-1 line-clamp-2 group-hover:text-primary-color transition-colors">
+        <h2 className="font-bold text-lg leading-snug mb-1 line-clamp-2 group-hover:text-primary-color transition-colors">
           {request.title}
-        </h3>
+        </h2>
         {from && <p className="text-sm text-muted-foreground mb-3">From {from}</p>}
         <p className="text-sm text-foreground/80 line-clamp-3 mb-4">{request.description}</p>
 

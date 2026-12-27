@@ -145,7 +145,7 @@ export function SubmitResourceModal({ open, onOpenChange, categories }: SubmitRe
     onError: (err) => handleError(err, 'Could not share the resource. Please try again.'),
   });
 
-  const fieldClass = isDark ? 'bg-zinc-950 border-zinc-800' : 'bg-white border-zinc-200';
+  const fieldClass = isDark ? 'bg-zinc-950 border-input' : 'bg-white border-input';
   const labelClass = isDark ? 'text-zinc-300' : 'text-zinc-700';
   const optionClass = isDark
     ? 'text-white hover:bg-zinc-800 focus:bg-zinc-800 focus:text-white'

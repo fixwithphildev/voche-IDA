@@ -24,6 +24,7 @@ import type { MarketRequest } from '../../types/requests';
 import { LISTED_STATUSES } from '../../types/requests';
 import { isSecurity } from '../../utils/userTypes';
 import { AUDIENCES, REQUEST_LANGUAGES, compensationLabel, deadlineLabel, placesLabel } from '../../utils/requests';
+import { usePageTitle } from '../../utils/pageTitle';
 
 const ENDED = ['closed', 'feedback_completed', 'cancelled', 'rejected'];
 
@@ -222,6 +223,7 @@ export default function RequestDetail() {
     enabled: Boolean(id),
     retry: false,
   });
+  usePageTitle(request?.title);
 
   if (isLoading) {
     return (
@@ -256,7 +258,7 @@ export default function RequestDetail() {
       </Link>
 
       <div className="grid lg:grid-cols-3 gap-6 items-start">
-        <div className="lg:col-span-2 space-y-6">
+        <div className="lg:col-span-2 space-y-6 min-w-0">
           <Card className="p-6 md:p-8 space-y-6">
             <div className="flex flex-wrap items-center gap-2">
               <RequestTypeBadge type={request.request_type} />

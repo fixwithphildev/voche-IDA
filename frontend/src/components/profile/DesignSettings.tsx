@@ -51,7 +51,7 @@ export function DesignSettings() {
 
     return (
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-            <div className="flex justify-between items-center bg-card p-4 rounded-xl border shadow-sm">
+            <div className="flex flex-wrap justify-between items-center gap-3 bg-card p-4 rounded-xl border shadow-sm">
                 <div>
                     <h2 className="text-lg font-bold flex items-center gap-2">
                         <Palette className="text-primary" size={20} />
@@ -73,7 +73,7 @@ export function DesignSettings() {
                         <p className="text-sm text-muted-foreground mb-4">Choose a preset or customize individual colors.</p>
 
                         {/* Presets */}
-                        <div className="grid grid-cols-2 gap-3 mb-6">
+                        <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-3 mb-6">
                             {PRESETS.map((preset) => (
                                 <button
                                     key={preset.name}
@@ -92,16 +92,17 @@ export function DesignSettings() {
 
                         {/* Custom Colors */}
                         <div className="space-y-4 pt-4 border-t">
-                            <div className="grid grid-cols-[1fr,auto] gap-4 items-center">
+                            <div className="grid grid-cols-[1fr_auto] gap-4 items-center">
                                 <div>
-                                    <Label>Primary Color</Label>
+                                    <Label htmlFor="color-primary">Primary Color</Label>
                                     <p className="text-xs text-muted-foreground">Main brand color, buttons, links.</p>
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <span className="text-xs font-mono uppercase text-muted-foreground">{HSLToHex(colors.primary)}</span>
-                                    <div className="relative w-10 h-10 rounded-full overflow-hidden border shadow-sm cursor-pointer hover:scale-105 transition-transform">
+                                    <div className="relative w-10 h-10 rounded-full overflow-hidden border border-input shadow-sm cursor-pointer hover:scale-105 transition-transform">
                                         <input
                                             type="color"
+                                            id="color-primary"
                                             value={HSLToHex(colors.primary)}
                                             onChange={(e) => handleColorChange('primary', e.target.value)}
                                             className="absolute inset-0 w-[150%] h-[150%] -top-[25%] -left-[25%] p-0 border-0 cursor-pointer"
@@ -110,16 +111,17 @@ export function DesignSettings() {
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-[1fr,auto] gap-4 items-center">
+                            <div className="grid grid-cols-[1fr_auto] gap-4 items-center">
                                 <div>
-                                    <Label>Secondary Color</Label>
+                                    <Label htmlFor="color-secondary">Secondary Color</Label>
                                     <p className="text-xs text-muted-foreground">Accents, gradients, decorative elements.</p>
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <span className="text-xs font-mono uppercase text-muted-foreground">{HSLToHex(colors.secondary)}</span>
-                                    <div className="relative w-10 h-10 rounded-full overflow-hidden border shadow-sm cursor-pointer hover:scale-105 transition-transform">
+                                    <div className="relative w-10 h-10 rounded-full overflow-hidden border border-input shadow-sm cursor-pointer hover:scale-105 transition-transform">
                                         <input
                                             type="color"
+                                            id="color-secondary"
                                             value={HSLToHex(colors.secondary)}
                                             onChange={(e) => handleColorChange('secondary', e.target.value)}
                                             className="absolute inset-0 w-[150%] h-[150%] -top-[25%] -left-[25%] p-0 border-0 cursor-pointer"
@@ -128,16 +130,17 @@ export function DesignSettings() {
                                 </div>
                             </div>
 
-                            <div className="grid grid-cols-[1fr,auto] gap-4 items-center">
+                            <div className="grid grid-cols-[1fr_auto] gap-4 items-center">
                                 <div>
-                                    <Label>Accent Color</Label>
+                                    <Label htmlFor="color-accent">Accent Color</Label>
                                     <p className="text-xs text-muted-foreground">Highlights, calls to action.</p>
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <span className="text-xs font-mono uppercase text-muted-foreground">{HSLToHex(colors.accent)}</span>
-                                    <div className="relative w-10 h-10 rounded-full overflow-hidden border shadow-sm cursor-pointer hover:scale-105 transition-transform">
+                                    <div className="relative w-10 h-10 rounded-full overflow-hidden border border-input shadow-sm cursor-pointer hover:scale-105 transition-transform">
                                         <input
                                             type="color"
+                                            id="color-accent"
                                             value={HSLToHex(colors.accent)}
                                             onChange={(e) => handleColorChange('accent', e.target.value)}
                                             className="absolute inset-0 w-[150%] h-[150%] -top-[25%] -left-[25%] p-0 border-0 cursor-pointer"
@@ -158,9 +161,9 @@ export function DesignSettings() {
                     <p className="text-sm text-muted-foreground mb-6">Select the font family for the interface.</p>
 
                     <div className="space-y-4">
-                        <Label>Font Family</Label>
+                        <Label htmlFor="font-family">Font Family</Label>
                         <Select value={font} onValueChange={updateFont}>
-                            <SelectTrigger>
+                            <SelectTrigger id="font-family">
                                 <SelectValue placeholder="Select Font" />
                             </SelectTrigger>
                             <SelectContent>
@@ -175,7 +178,7 @@ export function DesignSettings() {
                         <div className="mt-8 p-4 bg-muted/30 rounded-lg border border-border/50">
                             <p className="text-xs text-muted-foreground mb-2 text-center uppercase tracking-wider">Preview</p>
                             <div className="space-y-2 text-center">
-                                <h4 className="text-2xl font-bold text-primary">Heading Text</h4>
+                                <p className="text-2xl font-bold text-primary">Heading Text</p>
                                 <p className="text-base">The quick brown fox jumps over the lazy dog.</p>
                                 <p className="text-sm text-muted-foreground">1234567890 !@#$%^&*()</p>
                             </div>

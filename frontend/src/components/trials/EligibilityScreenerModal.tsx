@@ -192,7 +192,7 @@ export function EligibilityScreenerModal({ trialId, rules, onConnect, onEnroll, 
                                             onChange={(e) => setAge(e.target.value)}
                                             placeholder="e.g. 35"
                                             aria-invalid={!isAgeValid}
-                                            className="bg-muted/30 focus-visible:bg-background border-border"
+                                            className="bg-muted/30 focus-visible:bg-background"
                                         />
                                     </div>
                                 )}
@@ -202,7 +202,7 @@ export function EligibilityScreenerModal({ trialId, rules, onConnect, onEnroll, 
                                             <User size={14} /> Gender
                                         </Label>
                                         <Select value={gender} onValueChange={setGender}>
-                                            <SelectTrigger id="screen-gender" className="bg-muted/30 border-border">
+                                            <SelectTrigger id="screen-gender" className="bg-muted/30">
                                                 <SelectValue placeholder="Select" />
                                             </SelectTrigger>
                                             <SelectContent>
@@ -226,7 +226,7 @@ export function EligibilityScreenerModal({ trialId, rules, onConnect, onEnroll, 
                                     value={conditions}
                                     onChange={(e) => setConditions(e.target.value)}
                                     placeholder="e.g. Malaria, Diabetes"
-                                    className="bg-muted/30 focus-visible:bg-background border-border"
+                                    className="bg-muted/30 focus-visible:bg-background"
                                 />
                                 <p className="text-xs text-muted-foreground">Separate several conditions with commas.</p>
                             </div>

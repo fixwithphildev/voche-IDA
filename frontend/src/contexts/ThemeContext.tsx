@@ -47,7 +47,7 @@ function savedColors(): Partial<ThemeColors> {
   }
 }
 
-const DEFAULT_FONT = 'Inter';
+const DEFAULT_FONT = 'Inter'; // index.html loads it for everyone
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<Theme>(() => {
@@ -90,6 +90,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     localStorage.setItem(FONT_STORAGE_KEY, font);
     document.documentElement.style.setProperty('--font-sans', font);
+
+    // Another font is only loaded for the people who picked it. All of them exist in these two weights
+    if (font !== DEFAULT_FONT && !document.getElementById(`font-${font}`)) {
+      const link = document.createElement('link');
+      link.id = `font-${font}`;
+      link.rel = 'stylesheet';
+      link.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(font)}:wght@400;700&display=swap`;
+      document.head.appendChild(link);
+    }
 
     // Inject dynamic style to override Tailwind's font-sans
     // This ensures it applies everywhere

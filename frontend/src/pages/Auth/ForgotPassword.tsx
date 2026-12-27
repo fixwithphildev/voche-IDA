@@ -42,7 +42,7 @@ export default function ForgotPassword() {
         {!submitted ? (
           <>
             <div className="space-y-2">
-              <h2 className="text-3xl font-bold tracking-tight">Forgot password?</h2>
+              <h1 className="text-3xl font-bold tracking-tight">Forgot password?</h1>
               <p className="text-muted-foreground">
                 Enter your email and we'll send you a reset link.
               </p>
@@ -56,10 +56,11 @@ export default function ForgotPassword() {
                   <Input
                     id="email"
                     type="email"
+                    autoComplete="email"
                     placeholder="name@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="pl-9 h-11 bg-muted/30 border-input/60 focus:bg-background transition-all"
+                    className="pl-9 h-11 bg-muted/30 focus:bg-background transition-all"
                     required
                   />
                 </div>
@@ -82,8 +83,8 @@ export default function ForgotPassword() {
         ) : (
           // Success state
           <div className="space-y-4 text-center">
-            <div className="text-5xl">📧</div>
-            <h2 className="text-2xl font-bold">Check your email</h2>
+            <div className="text-5xl" aria-hidden="true">📧</div>
+            <h1 className="text-2xl font-bold">Check your email</h1>
             <p className="text-muted-foreground">
               We sent a password reset link to <span className="font-semibold text-foreground">{email}</span>
             </p>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Badge } from '../ui/badge';
+import { Badge, badgeVariants } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
@@ -38,6 +38,13 @@ const predefinedInterests = [
 export function InterestSelector({ selectedInterests, onChange, isEditing }: InterestSelectorProps) {
     const [customInterest, setCustomInterest] = useState('');
 
+    // The button that was used disappears: put the keyboard on the one beside it
+    const toggleFrom = (button: HTMLElement, interest: string) => {
+        const beside = button.nextElementSibling ?? button.previousElementSibling ?? document.getElementById('custom-interest');
+        toggleInterest(interest);
+        (beside as HTMLElement | null)?.focus();
+    };
+
     const toggleInterest = (interest: string) => {
         if (!isEditing) return;
 
@@ -61,34 +68,37 @@ export function InterestSelector({ selectedInterests, onChange, isEditing }: Int
             <p className="text-sm text-muted-foreground">Select areas of health you are interested in following.</p>
 
             <div className="flex flex-wrap gap-2 mb-4">
-                {selectedInterests.map((interest) => (
-                    <Badge
+                {selectedInterests.map((interest) => isEditing ? (
+                    <button
                         key={interest}
-                        variant="default"
-                        className={`pl-3 pr-2 py-1 text-sm ${isEditing ? 'cursor-pointer hover:bg-destructive hover:text-destructive-foreground' : ''}`}
-                        onClick={() => isEditing && toggleInterest(interest)}
+                        type="button"
+                        aria-label={`Remove ${interest}`}
+                        className={badgeVariants({ className: 'pl-3 pr-2 py-1 text-sm cursor-pointer hover:bg-destructive hover:text-destructive-foreground' })}
+                        onClick={e => toggleFrom(e.currentTarget, interest)}
                     >
                         {interest}
-                        {isEditing && <X size={14} className="ml-1" />}
-                    </Badge>
+                        <X size={14} className="ml-1" />
+                    </button>
+                ) : (
+                    <Badge key={interest} className="pl-3 pr-2 py-1 text-sm">{interest}</Badge>
                 ))}
             </div>
 
             {isEditing && (
                 <div className="space-y-4 p-4 border rounded-lg bg-muted/30">
                     <div className="space-y-2">
-                        <Label>Add from list</Label>
-                        <div className="flex flex-wrap gap-2">
+                        <Label id="interest-list">Add from list</Label>
+                        <div role="group" aria-labelledby="interest-list" className="flex flex-wrap gap-2">
                             {predefinedInterests.filter(i => !selectedInterests.includes(i)).map((interest) => (
-                                <Badge
+                                <button
                                     key={interest}
-                                    variant="outline"
-                                    className="cursor-pointer hover:bg-primary hover:text-primary-foreground transition-colors"
-                                    onClick={() => toggleInterest(interest)}
+                                    type="button"
+                                    className={badgeVariants({ variant: 'outline', className: 'py-1 cursor-pointer hover:bg-primary hover:text-primary-foreground' })}
+                                    onClick={e => toggleFrom(e.currentTarget, interest)}
                                 >
                                     <Plus size={12} className="mr-1" />
                                     {interest}
-                                </Badge>
+                                </button>
                             ))}
                         </div>
                     </div>
@@ -104,7 +114,7 @@ export function InterestSelector({ selectedInterests, onChange, isEditing }: Int
                                 onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addCustomInterest())}
                             />
                         </div>
-                        <Button type="button" size="icon" onClick={addCustomInterest} disabled={!customInterest.trim()}>
+                        <Button type="button" size="icon" aria-label="Add this interest" onClick={addCustomInterest} disabled={!customInterest.trim()}>
                             <Plus size={18} />
                         </Button>
                     </div>

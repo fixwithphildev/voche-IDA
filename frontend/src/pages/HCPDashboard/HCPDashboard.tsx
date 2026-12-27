@@ -20,7 +20,6 @@ import {
   Loader2,
   X,
   Bell,
-  Star,
   UserPlus,
   Send,
   FlaskConical,
@@ -58,6 +57,8 @@ import { roleLabelFor } from '../../utils/dashboard';
 import userService from '../../services/userService';
 import { apiClient } from '../../lib/apiClient';
 import { SYSTEM } from '../../lib/api';
+import { CardLink } from '../../components/ui/CardLink';
+import { StarRating } from '../../components/ui/StarRating';
 
 export default function HCPDashboard() {
   const navigate = useNavigate();
@@ -174,7 +175,7 @@ export default function HCPDashboard() {
   const verificationRequired = (what: string) => (
     <Card className="p-16 text-center border-dashed bg-muted/20">
       <Shield className="mx-auto mb-4 text-muted-foreground/30" size={48} />
-      <h4 className="font-bold text-lg mb-2">Verification Required</h4>
+      <h3 className="font-bold text-lg mb-2">Verification Required</h3>
       <p className="text-muted-foreground mb-6 max-w-sm mx-auto">{what} is available once your medical license is verified.</p>
       <Button onClick={() => setActiveTab('doctor')} className="cursor-pointer">Go to License Verification</Button>
     </Card>
@@ -199,7 +200,7 @@ export default function HCPDashboard() {
           <div className="w-20 h-20 bg-muted rounded-full flex items-center justify-center mx-auto mb-6">
             <User className="text-muted-foreground" size={40} />
           </div>
-          <h2 className="text-2xl font-bold mb-3">Login Required</h2>
+          <h1 className="text-2xl font-bold mb-3">Login Required</h1>
           <p className="text-muted-foreground mb-8 max-w-sm mx-auto">
             Please log in or register to access your profile, saved trials, and personalized settings.
           </p>
@@ -260,7 +261,7 @@ export default function HCPDashboard() {
 
       <div className="grid lg:grid-cols-4 gap-8 mt-10">
         {/* Sidebar Navigation */}
-        <nav className="space-y-2 lg:sticky lg:top-24 h-fit">
+        <nav aria-label="Dashboard" className="space-y-2 lg:sticky lg:top-24 h-fit">
           <Card className="p-2 border-border/60 shadow-sm overflow-hidden">
             {tabs.map((tab) => {
               const Icon = tab.icon;
@@ -269,6 +270,7 @@ export default function HCPDashboard() {
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
+                  aria-current={isActive ? 'page' : undefined}
                   className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-lg transition-all duration-200 text-left font-medium text-sm
                     ${isActive
                       ? 'bg-primary-color/10 text-primary-color shadow-sm ring-1 ring-primary/20'
@@ -288,7 +290,7 @@ export default function HCPDashboard() {
         </nav>
 
         {/* Content Area */}
-        <div className="lg:col-span-3 space-y-6">
+        <div className="lg:col-span-3 space-y-6 min-w-0">
           {/* Profile Tab */}
           {activeTab === 'profile' && (
             <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -349,7 +351,7 @@ export default function HCPDashboard() {
                       onValueChange={(value) => setFormData(prev => ({ ...prev, language: value }))}
                       disabled={!isEditing}
                     >
-                      <SelectTrigger className="bg-muted/30">
+                      <SelectTrigger id="Language" className="bg-muted/30">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -395,10 +397,10 @@ export default function HCPDashboard() {
           {activeTab === 'doctor' && isDoctor && (
             <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
               <Card className="p-6 border-border/60 shadow-sm">
-                <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
+                <h2 className="text-lg font-bold mb-4 flex items-center gap-2">
                   <FileText size={18} className="text-primary-color" />
                   License Verification
-                </h3>
+                </h2>
                 <p className="text-muted-foreground mb-6 text-sm">
                   Submit your medical license for verification. Verified HCPs get access to exclusive patient recruitment tools.
                 </p>
@@ -408,15 +410,15 @@ export default function HCPDashboard() {
               <OrganisationVerification />
 
               <Card className="p-6 border-border/60 shadow-sm">
-                <h3 className="text-lg font-bold mb-4">Submit Clinical Feedback</h3>
+                <h2 className="text-lg font-bold mb-4">Submit Clinical Feedback</h2>
                 <div className="space-y-4">
                   <div className="space-y-2">
-                    <Label>Category</Label>
+                    <Label htmlFor="feedback-category">Category</Label>
                     <Select
                       value={feedbackData.category}
                       onValueChange={(value) => setFeedbackData(prev => ({ ...prev, category: value }))}
                     >
-                      <SelectTrigger className="bg-muted/30">
+                      <SelectTrigger id="feedback-category" className="bg-muted/30">
                         <SelectValue placeholder="Select category" />
                       </SelectTrigger>
                       <SelectContent>
@@ -429,28 +431,17 @@ export default function HCPDashboard() {
                   </div>
                   <div className="space-y-2">
                     <Label id="feedback-rating">Rating</Label>
-                    <div className="flex gap-1" role="radiogroup" aria-labelledby="feedback-rating">
-                      {[1, 2, 3, 4, 5].map((value) => (
-                        <button
-                          key={value}
-                          type="button"
-                          role="radio"
-                          aria-checked={feedbackData.rating === value}
-                          aria-label={`${value} out of 5`}
-                          onClick={() => setFeedbackData(prev => ({ ...prev, rating: value }))}
-                          className="p-1 cursor-pointer rounded-md hover:bg-muted transition-colors"
-                        >
-                          <Star
-                            size={22}
-                            className={value <= feedbackData.rating ? 'fill-amber-400 text-amber-400' : 'text-muted-foreground'}
-                          />
-                        </button>
-                      ))}
-                    </div>
+                    <StarRating
+                      value={feedbackData.rating}
+                      onChange={(rating) => setFeedbackData(prev => ({ ...prev, rating }))}
+                      labelledBy="feedback-rating"
+                      size={22}
+                    />
                   </div>
                   <div className="space-y-2">
-                    <Label>Message</Label>
+                    <Label htmlFor="feedback-message">Message</Label>
                     <Textarea
+                      id="feedback-message"
                       value={feedbackData.message}
                       onChange={(e) => setFeedbackData(prev => ({ ...prev, message: e.target.value }))}
                       rows={5}
@@ -487,7 +478,7 @@ export default function HCPDashboard() {
               {!isVerifiedDoctor ? (
                 <Card className="p-16 text-center border-dashed bg-muted/20">
                   <Shield className="mx-auto mb-4 text-muted-foreground/30" size={48} />
-                  <h4 className="font-bold text-lg mb-2">Verification Required</h4>
+                  <h3 className="font-bold text-lg mb-2">Verification Required</h3>
                   <p className="text-muted-foreground mb-6 max-w-sm mx-auto">
                     Referring patients is available once your medical license is verified.
                   </p>
@@ -498,7 +489,7 @@ export default function HCPDashboard() {
               ) : referrals.length === 0 ? (
                 <Card className="p-16 text-center border-dashed bg-muted/20">
                   <Send className="mx-auto mb-4 text-muted-foreground/30" size={48} />
-                  <h4 className="font-bold text-lg mb-2">No Referrals Yet</h4>
+                  <h3 className="font-bold text-lg mb-2">No Referrals Yet</h3>
                   <p className="text-muted-foreground mb-6 max-w-sm mx-auto">
                     Refer a patient to a recruiting trial and follow their progress here.
                   </p>
@@ -509,12 +500,9 @@ export default function HCPDashboard() {
                     <Card key={r.id} className="p-5 hover:border-primary-color/50 hover:shadow-md transition-all">
                       <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                         <div className="min-w-0">
-                          <h4
-                            className="font-bold mb-1 hover:text-primary-color transition-colors cursor-pointer"
-                            onClick={() => navigate(`/trials/${r.trial_id}`)}
-                          >
-                            {r.trial_title}
-                          </h4>
+                          <h3 className="font-bold mb-1 hover:text-primary-color transition-colors">
+                            <CardLink to={`/trials/${r.trial_id}`}>{r.trial_title}</CardLink>
+                          </h3>
                           <p className="text-sm text-muted-foreground break-words">
                             {r.patient_name}{r.patient_name !== r.patient_email && r.patient_email ? ` · ${r.patient_email}` : ''}
                           </p>

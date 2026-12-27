@@ -6,7 +6,7 @@ import type {
   RequestFilters, RequestPage, ReviewDecision,
 } from '../types/requests';
 
-const multipart = { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 60000 };
+const multipart = { headers: { 'Content-Type': 'multipart/form-data' } };
 
 export interface NewAnswer {
   pitch_text: string;

@@ -90,7 +90,7 @@ export function NotificationSettings() {
         <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
             <Card className="p-6 border-border/60 shadow-sm">
                 <div className="mb-6">
-                    <h3 className="text-lg font-semibold mb-1">Notification Preferences</h3>
+                    <h2 className="text-lg font-semibold mb-1">Notification Preferences</h2>
                     <p className="text-sm text-muted-foreground">Choose how and how often we contact you.</p>
                 </div>
                 <div className="space-y-6">
@@ -131,7 +131,7 @@ export function NotificationSettings() {
 
             <Card className="p-6 border-border/60 shadow-sm">
                 <div className="mb-6">
-                    <h3 className="text-lg font-semibold mb-1">What to notify me about</h3>
+                    <h2 className="text-lg font-semibold mb-1">What to notify me about</h2>
                     <p className="text-sm text-muted-foreground">Turn off the topics you do not want to hear about.</p>
                 </div>
                 <div className="space-y-6">

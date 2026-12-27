@@ -105,7 +105,7 @@ export default function Navigation() {
       </Link>
 
       {/* Navigation Links */}
-      <nav className="hidden lg:flex items-center gap-2 bg-muted/20 p-1.5 rounded-full border-0 shadow-inner">
+      <nav aria-label="Main menu" className="hidden lg:flex items-center gap-2 bg-muted/20 p-1.5 rounded-full border-0 shadow-inner">
         {navItems.map(({ path, label, icon: Icon }) => (
           <NavLink
             key={`top-nav-v3-${path}`}
@@ -129,6 +129,7 @@ export default function Navigation() {
             variant="ghost"
             size="icon"
             onClick={toggleTheme}
+            aria-label={theme === "dark" ? "Light mode" : "Dark mode"}
             className="rounded-full w-11 h-11 transition-all duration-700 hover:bg-background shadow-none border-0 cursor-pointer group/theme"
           >
             {theme === "dark" 
@@ -158,17 +159,17 @@ export default function Navigation() {
             <Button
               variant="ghost"
               size="icon"
+              aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
               className={`relative rounded-full w-12 h-12 transition-all duration-700 border-0 cursor-pointer active:scale-90
                 ${unreadCount > 0 ? "bg-primary-color text-primary-foreground shadow-primary-color/40 hover:bg-primary-hover shadow-2xl" : "bg-background/40 hover:bg-background shadow-sm"}`}
               onClick={() => navigate('/notifications')}
             >
               {unreadCount > 0 
-                ? <BellDot size={22} className="animate-[swing_0.8s_ease-out_infinite]" /> 
+                ? <BellDot size={22} /> 
                 : <BellDot size={20} className="text-foreground/70" />
               }
               {unreadCount > 0 && (
                 <span className="absolute -top-1 -right-1 flex h-6 w-6 items-center justify-center">
-                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary-color opacity-75"></span>
                    <div className="relative inline-flex rounded-full h-4 w-4 bg-white text-brand-blue text-[9px] font-black items-center justify-center shadow-lg">
                       {unreadCount}
                    </div>
@@ -184,6 +185,7 @@ export default function Navigation() {
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
+                aria-label={`Your account, ${user.display_name}`}
                 className="flex items-center gap-4 h-12 pl-1 pr-5 rounded-full bg-muted/20 border-0 hover:bg-primary-color/10 transition-all shadow-md group cursor-pointer"
               >
                 <Avatar className="h-10 w-10 border-2 border-primary-color/20 shadow-2xl group-hover:scale-105 transition-transform">

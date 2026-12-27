@@ -39,7 +39,7 @@ export function ChatList({ chats, selectedId, myId, onSelect }: ChatListProps) {
               onClick={() => onSelect(chat.id)}
               aria-current={selected ? 'true' : undefined}
               className={cn(
-                'w-full text-left px-4 py-3 flex gap-3 cursor-pointer transition-colors focus-visible:outline-none focus-visible:bg-muted',
+                'w-full text-left px-4 py-3 flex gap-3 cursor-pointer transition-colors focus-visible:-outline-offset-3 focus-visible:bg-muted',
                 selected ? 'bg-primary-color/10' : 'hover:bg-muted/60',
               )}
             >

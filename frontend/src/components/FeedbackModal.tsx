@@ -15,12 +15,13 @@ import {
   Select, SelectContent, SelectItem,
   SelectTrigger, SelectValue,
 } from './ui/select';
-import { MessageSquare, Star, Loader2 } from 'lucide-react';
+import { MessageSquare, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTheme } from '../contexts/ThemeContext';
 import { apiClient } from '../lib/apiClient';
 import { SYSTEM } from '../lib/api';
 import { useErrorHandler } from '../hooks/useErrorHandler';
+import { StarRating } from './ui/StarRating';
 
 export default function FeedbackModal() {
   const [open, setOpen] = useState(false);
@@ -37,7 +38,6 @@ export default function FeedbackModal() {
     message: '',
   });
   
-  const [hoverRating, setHoverRating] = useState(0);
 
   // Check 24 hour submission lock via Redis/Backend
   useEffect(() => {
@@ -122,6 +122,7 @@ export default function FeedbackModal() {
         hidden={pathname.startsWith('/messages')}
         className="fixed bottom-6 right-6 z-50 p-4 bg-primary text-primary-foreground hover:bg-primary-hover rounded-full shadow-lg transition-colors cursor-pointer border-0"
         title="Share Feedback"
+        aria-label="Share feedback"
       >
         <MessageSquare size={24} aria-hidden="true" />
       </button>
@@ -148,42 +149,29 @@ export default function FeedbackModal() {
           <form onSubmit={handleSubmit} className="space-y-4 py-3">
             {/* Rating Stars */}
             <div className="space-y-2 text-center">
-              <Label className={`text-sm font-semibold block ${!isDark ? 'text-zinc-700' : 'text-zinc-300'}`}>
+              <Label id="rating-label" className={`text-sm font-semibold block ${!isDark ? 'text-zinc-700' : 'text-zinc-300'}`}>
                 Rate your experience *
               </Label>
-              <div className="flex justify-center gap-2 pt-1">
-                {[1, 2, 3, 4, 5].map((star) => (
-                  <button
-                    key={star}
-                    type="button"
-                    onClick={() => setFormData(prev => ({ ...prev, rating: star }))}
-                    onMouseEnter={() => setHoverRating(star)}
-                    onMouseLeave={() => setHoverRating(0)}
-                    className="p-1 transition-transform hover:scale-125 cursor-pointer focus:outline-none"
-                  >
-                    <Star
-                      size={32}
-                      className={`transition-colors duration-200 ${
-                        star <= (hoverRating || formData.rating)
-                          ? 'fill-amber-400 text-amber-400'
-                          : !isDark ? 'text-zinc-300' : 'text-zinc-700'
-                      }`}
-                    />
-                  </button>
-                ))}
+              <div className="flex justify-center pt-1">
+                <StarRating
+                  value={formData.rating}
+                  onChange={rating => setFormData(prev => ({ ...prev, rating }))}
+                  labelledBy="rating-label"
+                  size={32}
+                />
               </div>
             </div>
 
             {/* Category Select */}
             <div className="space-y-2">
-              <Label className={`text-sm font-semibold ${!isDark ? 'text-zinc-700' : 'text-zinc-300'}`}>
+              <Label htmlFor="feedback-kind" className={`text-sm font-semibold ${!isDark ? 'text-zinc-700' : 'text-zinc-300'}`}>
                 Category *
               </Label>
               <Select
                 value={formData.category}
                 onValueChange={(val) => setFormData(prev => ({ ...prev, category: val }))}
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger id="feedback-kind" className="w-full">
                   <SelectValue placeholder="Select feedback category" />
                 </SelectTrigger>
                 <SelectContent>
@@ -207,7 +195,7 @@ export default function FeedbackModal() {
                 value={formData.message}
                 onChange={(e) => setFormData(prev => ({ ...prev, message: e.target.value }))}
                 placeholder="Tell us what you like or what we can improve (at least 10 characters)..."
-                className="resize-none min-h-[120px] bg-muted/30 focus-visible:bg-background border-border"
+                className="resize-none min-h-[120px] bg-muted/30 focus-visible:bg-background"
               />
               <p className="text-xs text-muted-foreground text-right">
                 {formData.message.length}/5000 characters

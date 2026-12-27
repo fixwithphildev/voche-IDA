@@ -47,7 +47,7 @@ export default function Footer() {
 
           {/* Platform Links (Split on Two Columns) */}
           <div className="md:col-span-2 space-y-4">
-            <h4 className="font-bold text-xs uppercase tracking-widest text-muted-foreground">Platform</h4>
+            <h2 className="font-bold text-xs uppercase tracking-widest text-muted-foreground">Platform</h2>
             <ul className="grid grid-cols-2 gap-x-8 gap-y-3">
               <li>
                 <Link to="/" className="text-sm text-foreground/80 hover:text-primary-color dark:hover:text-primary-color hover:underline inline-block transition-colors cursor-pointer">

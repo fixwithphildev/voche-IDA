@@ -12,15 +12,18 @@ import { useAuthContext } from '../../contexts/AuthContext';
 import { useSaveSurveyDraft, useSubmitSurvey, useSurveyById } from '../../hooks/useSurvey';
 import { answerPath, isEmptyAnswer } from '../../services/surveyService';
 import type { Answer, SurveyQuestion } from '../../services/surveyService';
+import { usePageTitle } from '../../utils/pageTitle';
 
 const SIGN_IN_MESSAGE = 'Sign in to your Voche account to take surveys.';
 const SCALE = [1, 2, 3, 4, 5];
+const QUESTION_ID = 'survey-question';
 
 function ChoiceButton({ selected, onClick, children }: { selected: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      aria-pressed={selected}
       className={`w-full text-left px-4 py-3 rounded-xl border transition-colors cursor-pointer ${selected ? 'border-[hsl(var(--primary))] bg-[hsl(var(--primary)/0.1)] font-semibold' : 'border-[hsl(var(--border))] hover:bg-[hsl(var(--muted))]'}`}
     >
       {children}
@@ -74,12 +77,12 @@ function QuestionInput({ question, value, onChange }: { question: SurveyQuestion
         </div>
       );
     case 'number':
-      return <Input type="number" value={value === undefined ? '' : String(value)}
+      return <Input type="number" aria-labelledby={QUESTION_ID} value={value === undefined ? '' : String(value)}
         onChange={e => onChange(e.target.value === '' ? '' : Number(e.target.value))} className="h-11" />;
     case 'date':
-      return <Input type="date" value={(value as string) ?? ''} onChange={e => onChange(e.target.value)} className="h-11" />;
+      return <Input type="date" aria-labelledby={QUESTION_ID} value={(value as string) ?? ''} onChange={e => onChange(e.target.value)} className="h-11" />;
     default:
-      return <Textarea rows={5} value={(value as string) ?? ''} onChange={e => onChange(e.target.value)} placeholder="Type your answer..." />;
+      return <Textarea rows={5} aria-labelledby={QUESTION_ID} value={(value as string) ?? ''} onChange={e => onChange(e.target.value)} placeholder="Type your answer..." />;
   }
 }
 
@@ -113,6 +116,12 @@ export default function SurveyRunner() {
   const path = useMemo(() => (survey ? answerPath(survey.questions, answers) : []), [survey, answers]);
   const current = step >= 0 ? path[step] : undefined;
   const isLast = step === path.length - 1;
+  usePageTitle(survey?.title);
+
+  // "Next" changes the question above it: start there, so that a screen reader reads it out
+  useEffect(() => {
+    if (step >= 0) document.getElementById(QUESTION_ID)?.focus();
+  }, [step]);
 
   // Auto-save a draft one second after the last change
   useEffect(() => {
@@ -165,7 +174,7 @@ export default function SurveyRunner() {
       <div className="min-h-screen flex items-center justify-center">
         <Card className="p-12 text-center max-w-md">
           <ClipboardList className="mx-auto mb-4 text-muted-foreground/30" size={48} />
-          <h3 className="text-xl font-bold mb-2">{status === 404 ? 'Survey not found' : 'Failed to load survey'}</h3>
+          <h1 className="text-xl font-bold mb-2">{status === 404 ? 'Survey not found' : 'Failed to load survey'}</h1>
           <Button className="cursor-pointer" onClick={() => navigate('/surveys')}>Back to Surveys</Button>
         </Card>
       </div>
@@ -177,7 +186,7 @@ export default function SurveyRunner() {
       <div className="min-h-screen flex items-center justify-center">
         <Card className="p-12 text-center max-w-md">
           <CheckCircle2 className="mx-auto mb-4 text-green-600" size={48} />
-          <h3 className="text-xl font-bold mb-2">Thank you!</h3>
+          <h1 className="text-xl font-bold mb-2">Thank you!</h1>
           <p className="text-muted-foreground mb-6">Your responses to "{survey.title}" have been recorded.</p>
           <Button className="cursor-pointer" onClick={() => navigate('/surveys')}>Back to Surveys</Button>
         </Card>
@@ -224,11 +233,13 @@ export default function SurveyRunner() {
           </>
         ) : current && (
           <div className="space-y-4">
-            <h2 className="text-lg font-semibold">
+            <h2 id={QUESTION_ID} tabIndex={-1} className="text-lg font-semibold outline-none">
               {current.text}
-              {current.required && <span className="text-destructive ml-1">*</span>}
+              {current.required && <span className="text-destructive ml-1"><span aria-hidden="true">*</span><span className="sr-only">(required)</span></span>}
             </h2>
-            <QuestionInput question={current} value={answers[current.question_id]} onChange={v => setAnswer(current.question_id, v)} />
+            <div role="group" aria-labelledby={QUESTION_ID}>
+              <QuestionInput question={current} value={answers[current.question_id]} onChange={v => setAnswer(current.question_id, v)} />
+            </div>
           </div>
         )}
 

@@ -74,7 +74,7 @@ export function DangerZone() {
             <div className="absolute top-0 right-0 left-0 h-1 bg-red-600/50"></div>
             <div className="flex items-center gap-2 mb-4 text-destructive">
                 <AlertTriangle size={20} className="animate-pulse" />
-                <h3 className="text-lg font-bold tracking-tight">System Danger Zone</h3>
+                <h2 className="text-lg font-bold tracking-tight">System Danger Zone</h2>
             </div>
 
             <div className="space-y-6">

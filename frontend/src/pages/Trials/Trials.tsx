@@ -5,6 +5,7 @@ import { Skeleton } from "../../components/ui/skeleton";
 
 import { PageHeader } from "../../components/ui/PageHeader";
 import { Card } from "../../components/ui/card";
+import { CardLink } from "../../components/ui/CardLink";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
 import { Badge } from "../../components/ui/badge";
@@ -144,6 +145,7 @@ export default function Trials() {
           <div className="relative">
             <Search className="absolute left-4 top-3.5 h-4 w-4 text-muted-foreground" />
             <Input
+              aria-label="Search trials"
               placeholder="Search trials by disease, title, or location..."
               value={searchQuery}
               onChange={(e) => {
@@ -162,7 +164,7 @@ export default function Trials() {
                 setCurrentPage(1);
               }}
             >
-              <SelectTrigger>
+              <SelectTrigger aria-label="Disease area">
                 <SelectValue placeholder="Disease Area" />
               </SelectTrigger>
               <SelectContent>
@@ -181,7 +183,7 @@ export default function Trials() {
                 setCurrentPage(1);
               }}
             >
-              <SelectTrigger>
+              <SelectTrigger aria-label="Trial phase">
                 <SelectValue placeholder="Trial Phase" />
               </SelectTrigger>
               <SelectContent>
@@ -197,6 +199,7 @@ export default function Trials() {
               variant="outline" 
               className={`flex gap-2 cursor-pointer ${showMoreFilters ? 'bg-primary/10 text-primary font-bold' : ''}`}
               onClick={() => setShowMoreFilters(!showMoreFilters)}
+              aria-expanded={showMoreFilters}
             >
               <Filter size={16} />
               {showMoreFilters ? "Less Filters" : "More Filters"}
@@ -212,7 +215,7 @@ export default function Trials() {
                   setCurrentPage(1);
                 }}
               >
-                <SelectTrigger>
+                <SelectTrigger aria-label="Trial status">
                   <SelectValue placeholder="Trial Status" />
                 </SelectTrigger>
                 <SelectContent>
@@ -227,6 +230,7 @@ export default function Trials() {
               <div className="relative">
                 <MapPin className="absolute left-3 top-3.5 h-4 w-4 text-muted-foreground" />
                 <Input
+                  aria-label="Location"
                   placeholder="Location (e.g. USA, France)"
                   value={locationQuery}
                   onChange={(e) => {
@@ -240,6 +244,7 @@ export default function Trials() {
               <div className="relative">
                 <Building className="absolute left-3 top-3.5 h-4 w-4 text-muted-foreground" />
                 <Input
+                  aria-label="Sponsor"
                   placeholder="Sponsor (e.g. BioMed, WHO)"
                   value={sponsorQuery}
                   onChange={(e) => {
@@ -306,6 +311,8 @@ export default function Trials() {
         ))}
       </div>
 
+      <p role="status" className="sr-only">{isLoading || error ? "" : `${trials.length} trials found`}</p>
+
       {/* Loading state */}
       {isLoading ? (
         <div className="space-y-4">
@@ -339,7 +346,7 @@ export default function Trials() {
           <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
             <FileText size={30} className="text-red-400" />
           </div>
-          <h3 className="text-xl font-semibold mb-2">Failed to load trials</h3>
+          <h2 className="text-xl font-semibold mb-2">Failed to load trials</h2>
           <p className="text-muted-foreground text-sm">
             {/* e.g. "Add your condition or country to your profile to use this filter" */}
             {eligibleForMe && (error as { message?: string }).message
@@ -382,6 +389,8 @@ export default function Trials() {
                       variant="ghost"
                       size="icon"
                       onClick={(e) => { e.stopPropagation(); toggleSave(trial.trial_id); }} 
+                      aria-label="Save this trial"
+                      aria-pressed={isSaved(trial.trial_id)}
                       className="rounded-full hover:bg-muted cursor-pointer"
                     >
                       <Heart
@@ -396,9 +405,9 @@ export default function Trials() {
                   </div>
 
                   <div>
-                    <h3 className="text-xl font-bold mb-2 group-hover:text-primary transition-colors">
-                      {trial.title}
-                    </h3>
+                    <h2 className="text-xl font-bold mb-2 group-hover:text-primary transition-colors">
+                      <CardLink to={`/trials/${trial.trial_id}`}>{trial.title}</CardLink>
+                    </h2>
                     <p className="text-muted-foreground leading-relaxed">
                       {trial.summary || "No description available."} 
                     </p>
@@ -452,9 +461,9 @@ export default function Trials() {
                   {/* Eligibility criteria */}
                   {trial.eligibility_criteria && ( 
                     <div className="bg-muted/10 rounded-xl p-4 border border-dashed border-border">
-                      <h4 className="font-semibold text-sm mb-3 flex items-center gap-2">
+                      <h3 className="font-semibold text-sm mb-3 flex items-center gap-2">
                         <FileText size={14} /> Key Eligibility
-                      </h4>
+                      </h3>
                       <p className="text-sm text-muted-foreground line-clamp-3">
                         {trial.eligibility_criteria}
                       </p>
@@ -545,7 +554,7 @@ export default function Trials() {
           <div className="w-16 h-16 bg-muted rounded-full flex items-center justify-center mx-auto mb-4">
             <FileText size={30} className="opacity-50" />
           </div>
-          <h3 className="text-xl font-semibold mb-2">No trials found</h3>
+          <h2 className="text-xl font-semibold mb-2">No trials found</h2>
           <p className="text-muted-foreground text-sm">Try adjusting your search or filters.</p>
           <Button
             variant="outline"

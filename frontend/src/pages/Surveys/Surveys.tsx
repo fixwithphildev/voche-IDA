@@ -74,7 +74,7 @@ export default function Surveys() {
       {!isAuthenticated ? (
         <Card className="p-12 text-center max-w-md mx-auto">
           <ClipboardList className="mx-auto mb-4 text-muted-foreground/30" size={48} />
-          <h3 className="text-xl font-bold mb-2">Sign in to see your surveys</h3>
+          <h2 className="text-xl font-bold mb-2">Sign in to see your surveys</h2>
           <Button className="cursor-pointer" onClick={() => openAuthModal(SIGN_IN_MESSAGE)}>Sign In</Button>
         </Card>
       ) : (

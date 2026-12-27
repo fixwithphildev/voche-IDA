@@ -37,7 +37,6 @@ export const doctorService = {
   submit: async (data: FormData): Promise<DoctorVerification> => {
     const response = await apiClient.post<DoctorVerification>(DOCTORS.VERIFICATION_UPLOAD, data, {
       headers: { 'Content-Type': 'multipart/form-data' },
-      timeout: 60000,
     });
     return response.data;
   },

@@ -29,16 +29,36 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
+>(({ className, children, onOpenAutoFocus, onCloseAutoFocus, ...props }, ref) => {
+  const opener = React.useRef<Element | null>(null)
+  return (
   <DialogPortal>
     <DialogOverlay />
 
     <DialogPrimitive.Content
       ref={ref}
-      aria-describedby={props["aria-describedby"] || undefined} // <-- Add this line to silence warnings globally
+      aria-describedby={props["aria-describedby"] || undefined} // no warning for a window without a description
+      onOpenAutoFocus={event => {
+        opener.current = document.activeElement
+        // A window that has a description: let screen readers read it out with the title
+        const content = event.currentTarget as HTMLElement
+        const description = content.querySelector("[data-dialog-description]")
+        if (description?.id && !content.hasAttribute("aria-describedby")) content.setAttribute("aria-describedby", description.id)
+        onOpenAutoFocus?.(event)
+      }}
+      onCloseAutoFocus={event => {
+        onCloseAutoFocus?.(event)
+        // Most windows open without a DialogTrigger: go back to what was used to open it
+        if (!event.defaultPrevented && opener.current instanceof HTMLElement && opener.current.isConnected && opener.current !== document.body) {
+          event.preventDefault()
+          opener.current.focus()
+        }
+      }}
       className={cn(
         "fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg",
         "translate-x-[-50%] translate-y-[-50%]",
+        // Taller than the screen (small phone, or zoomed in): scroll inside, so that every button can be reached
+        "max-h-[calc(100dvh-1rem)] overflow-y-auto",
         "gap-4 rounded-2xl p-6 shadow-xl duration-200",
         "border border-border",
         "bg-card text-card-foreground",
@@ -69,7 +89,8 @@ const DialogContent = React.forwardRef<
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>
   </DialogPortal>
-))
+  )
+})
 DialogContent.displayName = DialogPrimitive.Content.displayName
 
 
@@ -122,6 +143,7 @@ const DialogDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Description
     ref={ref}
+    data-dialog-description=""
     className={cn("text-sm text-muted-foreground", className)}
     {...props}
   />

@@ -63,6 +63,7 @@ import { useTrials } from "../../hooks/useTrials";
 import { useSaveTrial } from "../../hooks/useSaveTrial";
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CardLink } from '../../components/ui/CardLink';
 
 
 export default function PatientDashboard() {
@@ -230,7 +231,7 @@ export default function PatientDashboard() {
           <div className="w-20 h-20 bg-muted rounded-full flex items-center justify-center mx-auto mb-6">
             <User className="text-muted-foreground" size={40} />
           </div>
-          <h2 className="text-2xl font-bold mb-3">Login Required</h2>
+          <h1 className="text-2xl font-bold mb-3">Login Required</h1>
           <p className="text-muted-foreground mb-8 max-w-sm mx-auto">
             Please log in or register to access your profile, saved trials, and personalized settings.
           </p>
@@ -276,7 +277,8 @@ export default function PatientDashboard() {
                 <Camera size={16} />
                 <input
                   type="file"
-                  className="hidden"
+                  className="sr-only"
+                  aria-label="Upload photo"
                   accept="image/*"
                   onChange={handleAvatarUpload}
                 />
@@ -288,7 +290,7 @@ export default function PatientDashboard() {
 
       <div className="grid lg:grid-cols-4 gap-8 mt-10">
         {/* Sidebar Navigation */}
-        <nav className="space-y-2 lg:sticky lg:top-24 h-fit">
+        <nav aria-label="Dashboard" className="space-y-2 lg:sticky lg:top-24 h-fit">
           <Card className="p-2 border-border/60 shadow-sm overflow-hidden">
             {tabs.map((tab) => {
               const Icon = tab.icon;
@@ -297,6 +299,7 @@ export default function PatientDashboard() {
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
+                  aria-current={isActive ? 'page' : undefined}
                   className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-lg transition-all duration-200 text-left font-medium text-sm cursor-pointer
                     ${isActive
                       ? 'bg-primary/10 text-primary-color shadow-sm ring-1 ring-primary/20'
@@ -316,7 +319,7 @@ export default function PatientDashboard() {
         </nav>
 
         {/* Content Area */}
-        <div className="lg:col-span-3 space-y-6">
+        <div className="lg:col-span-3 space-y-6 min-w-0">
           {/* Profile Tab */}
           {activeTab === 'profile' && (
             <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -343,6 +346,7 @@ export default function PatientDashboard() {
                     <Label htmlFor="first_name">First Name</Label>
                     <Input
                       id="first_name"
+                      autoComplete="given-name"
                       value={formData.first_name}
                       onChange={(e) => setFormData(prev => ({ ...prev, first_name: e.target.value }))}
                       disabled={!isEditing}
@@ -353,6 +357,7 @@ export default function PatientDashboard() {
                     <Label htmlFor="last_name">Last Name</Label>
                     <Input
                       id="last_name"
+                      autoComplete="family-name"
                       value={formData.last_name}
                       onChange={(e) => setFormData(prev => ({ ...prev, last_name: e.target.value }))}
                       disabled={!isEditing}
@@ -373,6 +378,7 @@ export default function PatientDashboard() {
                     <Label htmlFor="email">Email Address</Label>
                     <Input
                       id="email"
+                      autoComplete="email"
                       type="email"
                       value={formData.email}
                       onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
@@ -397,7 +403,7 @@ export default function PatientDashboard() {
                       onValueChange={(value) => setFormData(prev => ({ ...prev, language: value }))}
                       disabled={!isEditing}
                     >
-                      <SelectTrigger className="bg-muted/30">
+                      <SelectTrigger id="Language" className="bg-muted/30">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -455,7 +461,7 @@ export default function PatientDashboard() {
               ) : referrals.length === 0 ? (
                 <Card className="p-16 text-center border-dashed bg-muted/20">
                   <Stethoscope className="mx-auto mb-4 text-muted-foreground/30" size={48} />
-                  <h4 className="font-bold text-lg mb-2">No Referrals Yet</h4>
+                  <h3 className="font-bold text-lg mb-2">No Referrals Yet</h3>
                   <p className="text-muted-foreground mb-6 max-w-sm mx-auto">
                     When a doctor refers you to a clinical trial, it will appear here.
                   </p>
@@ -474,11 +480,11 @@ export default function PatientDashboard() {
                               <ReferralStatusBadge status={r.status} />
                               <span className="text-xs text-muted-foreground">{r.hcp_name ? `from ${r.hcp_name}` : 'You started this enrolment'} · {formatMessageDate(r.created_at)}</span>
                             </div>
-                            <h4 className="font-bold text-lg mb-2 group-hover:text-primary-color transition-colors cursor-pointer" onClick={() => navigate(`/trials/${r.trial_id}`)}>{r.trial_title}</h4>
+                            <h3 className="font-bold text-lg mb-2 group-hover:text-primary-color transition-colors"><CardLink to={`/trials/${r.trial_id}`}>{r.trial_title}</CardLink></h3>
                             {r.clinical_notes && <p className="text-muted-foreground line-clamp-3 text-sm">“{r.clinical_notes}”</p>}
                             <ReferralProgress status={r.status} selfEnrolled={!r.hcp_user_id} />
                           </div>
-                          <div className="flex sm:flex-col gap-2 shrink-0">
+                          <div className="flex flex-wrap sm:flex-col gap-2 shrink-0">
                             <Button size="sm" variant="outline" onClick={() => navigate(`/trials/${r.trial_id}`)}>View</Button>
                             {isOpen && (
                               <>
@@ -521,7 +527,7 @@ export default function PatientDashboard() {
               ) : pendingSurveys.length === 0 ? (
                 <Card className="p-16 text-center border-dashed bg-muted/20">
                   <ClipboardList className="mx-auto mb-4 text-muted-foreground/30" size={48} />
-                  <h4 className="font-bold text-lg mb-2">Nothing to Complete</h4>
+                  <h3 className="font-bold text-lg mb-2">Nothing to Complete</h3>
                   <p className="text-muted-foreground max-w-sm mx-auto">Surveys assigned to you will appear here.</p>
                 </Card>
               ) : (
@@ -529,7 +535,7 @@ export default function PatientDashboard() {
                   {pendingSurveys.map((a) => (
                     <Card key={a.survey_id} className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                       <div className="min-w-0 space-y-1">
-                        <h4 className="font-bold">{a.title}</h4>
+                        <h3 className="font-bold">{a.title}</h3>
                         <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
                           {a.status === 'in_progress' && <Badge className="bg-amber-100 text-amber-700 border-0">In progress</Badge>}
                           {a.trial_title && <span>{a.trial_title}</span>}
@@ -561,7 +567,7 @@ export default function PatientDashboard() {
               {savedTrials.length === 0 ? (
                 <Card className="p-16 text-center border-dashed bg-muted/20">
                   <Heart className="mx-auto mb-4 text-muted-foreground/30" size={48} />
-                  <h4 className="font-bold text-lg mb-2">No Saved Trials Yet</h4>
+                  <h3 className="font-bold text-lg mb-2">No Saved Trials Yet</h3>
                   <p className="text-muted-foreground mb-6 max-w-sm mx-auto">
                     Explore our clinical trials database and save the ones you are interested in.
                   </p>
@@ -579,7 +585,7 @@ export default function PatientDashboard() {
                             <Badge variant="outline" className="border-primary-color/20 text-primary-color bg-primary/5">{trial.disease_area}</Badge>
                             <Badge variant="secondary" className="font-normal">{trial.phase}</Badge>
                           </div>
-                          <h4 className="font-bold text-lg mb-2 group-hover:text-primary-color transition-colors cursor-pointer" onClick={() => navigate(`/trials/${trial.trial_id}`)}>{trial.title}</h4>
+                          <h3 className="font-bold text-lg mb-2 group-hover:text-primary-color transition-colors"><CardLink to={`/trials/${trial.trial_id}`}>{trial.title}</CardLink></h3>
                           <p className="text-muted-foreground line-clamp-2 mb-4 text-sm">{trial.summary}</p>
                           <div className="flex items-center gap-4 text-xs font-medium text-muted-foreground">
                             <span className="flex items-center gap-1.5">
@@ -602,6 +608,7 @@ export default function PatientDashboard() {
                             className="text-destructive hover:bg-destructive/10 hover:text-destructive transition-colors"
                             onClick={() => handleRemoveTrial(trial.trial_id)}
                             title="Remove"
+                            aria-label={`Remove ${trial.title}`}
                           >
                             <Trash2 size={16} />
                           </Button>
@@ -626,10 +633,10 @@ export default function PatientDashboard() {
               <CompanyGateNotice showLink={false} />
               {user?.user_type === 'industry' && (
                 <Card className="p-6 border-border/60 shadow-sm">
-                  <h3 className="text-lg font-bold mb-4 flex items-center gap-2">
+                  <h2 className="text-lg font-bold mb-4 flex items-center gap-2">
                     <BadgeCheck size={18} className="text-primary-color" />
                     Your company account
-                  </h3>
+                  </h2>
                   <CompanyVerification />
                 </Card>
               )}

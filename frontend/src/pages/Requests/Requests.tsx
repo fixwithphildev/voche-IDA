@@ -68,7 +68,7 @@ export default function Requests() {
       ) : (
         <>
           <CompanyGateNotice />
-          <div role="tablist" aria-label="Requests" className="flex gap-2 border-b border-border">
+          <div role="tablist" aria-label="Requests" className="flex flex-wrap gap-x-2 border-b border-border">
             {TABS.map(t => (
               <button
                 key={t.id}

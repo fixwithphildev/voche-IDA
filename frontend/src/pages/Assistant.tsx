@@ -373,10 +373,10 @@ export default function Assistant() {
         <div className="space-y-6">
           {/* Conversation History */}
           <Card className="p-5 shadow-sm">
-            <h3 className="font-bold text-sm mb-4 flex items-center gap-2 text-foreground pb-3 border-b border-border/50">
+            <h2 className="font-bold text-sm mb-4 flex items-center gap-2 text-foreground pb-3 border-b border-border/50">
               <History size={18} className="text-primary-color" />
               <span className="text-foreground">Your Conversations</span>
-            </h3>
+            </h2>
 
             {!isAuthenticated ? (
               <Button
@@ -449,10 +449,10 @@ export default function Assistant() {
 
           {/* Assistant Capabilities */}
           <Card className="p-5 shadow-sm">
-            <h3 className="font-bold text-sm mb-4 flex items-center gap-2 text-primary-color pb-3 border-b border-border/50">
+            <h2 className="font-bold text-sm mb-4 flex items-center gap-2 text-primary-color pb-3 border-b border-border/50">
               <HelpCircle size={18} className="text-primary-color/80"/>
               I Can Help With
-            </h3>
+            </h2>
 
             <ul className="space-y-3 text-sm">
               <li className="group flex items-start gap-3 p-3 rounded-xl bg-background/50 border border-border/40 shadow-sm hover:shadow-md hover:bg-primary-color/5 hover:border-primary-color/30 hover:scale-[1.02] transition-all duration-300">
@@ -476,10 +476,10 @@ export default function Assistant() {
 
           {/* Suggested Topics */}
           <Card className="p-5 shadow-sm">
-            <h3 className="font-bold text-sm mb-4 flex items-center gap-2 text-foreground pb-3 border-b border-border/50">
+            <h2 className="font-bold text-sm mb-4 flex items-center gap-2 text-foreground pb-3 border-b border-border/50">
               <MessageCircle size={18} className="text-primary-color" />
               Suggested Topics
-            </h3>
+            </h2>
             <div className="space-y-2.5">
               {suggestions.map((suggestion, index) => (
                 <Button
@@ -498,9 +498,9 @@ export default function Assistant() {
 
           {/* Tips */}
           <div className="p-5 rounded-xl border border-border bg-muted/50">
-            <h3 className="font-semibold mb-3 text-foreground text-sm flex items-center gap-2">
+            <h2 className="font-semibold mb-3 text-foreground text-sm flex items-center gap-2">
               <Lightbulb size={16} className="text-yellow-500" /> Tips for Better Help
-            </h3>
+            </h2>
             <ul className="text-xs space-y-2 text-muted-foreground font-medium">
               <li className="flex items-start gap-2"><span className="mt-0.5">•</span> Be specific about your location and condition</li>
               <li className="flex items-start gap-2"><span className="mt-0.5">•</span> Ask follow-up questions for clarification</li>

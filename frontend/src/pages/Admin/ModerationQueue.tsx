@@ -515,8 +515,8 @@ function EscalationRow({ item, busy, onTag, onPassOn }: {
     return (
       <div className="flex flex-wrap items-center gap-2 text-sm rounded-xl border border-[hsl(var(--border))] px-4 py-3">
         <ToneBadge tone={current.tone}>{item.escalation === 'pharmacovigilance' ? <Pill size={12} /> : <Scale size={12} />} {current.label}</ToneBadge>
-        <span className="flex items-center gap-1.5 text-muted-foreground">
-          <Send size={14} className="text-success" />
+        <span className="min-w-0 break-words text-muted-foreground">
+          <Send size={14} className="inline mr-1.5 -mt-0.5 text-success" />
           Passed on{item.escalation_sent_by_name && <> by <span className="font-medium text-foreground">{item.escalation_sent_by_name}</span></>}
           {' '}on {formatDate(item.escalation_sent_at)}
           {item.escalation_note && <>: <span className="text-foreground">{item.escalation_note}</span></>}

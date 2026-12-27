@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Star } from 'lucide-react';
 import { toast } from 'sonner';
@@ -8,7 +8,7 @@ import { Textarea } from '../ui/textarea';
 import { requestService } from '../../services/requestService';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
 import type { RequestPerson } from '../../types/requests';
-import { cn } from '../../lib/utils';
+import { StarRating } from '../ui/StarRating';
 
 function Stars({ value, label }: { value: number; label?: string }) {
   return (
@@ -26,6 +26,7 @@ function RateForm({ requestId, person }: { requestId: string; person: RequestPer
   const { handleError } = useErrorHandler();
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState('');
+  const titleId = useId();
   const save = useMutation({
     mutationFn: () => requestService.rate(requestId, person.id as string, rating, comment),
     onSuccess: () => {
@@ -37,22 +38,8 @@ function RateForm({ requestId, person }: { requestId: string; person: RequestPer
 
   return (
     <Card className="p-4 space-y-3 border-border/60">
-      <p className="font-medium">How did it go with {person.display_name}?</p>
-      <div role="radiogroup" aria-label={`Rating for ${person.display_name}`} className="flex gap-1">
-        {[1, 2, 3, 4, 5].map(n => (
-          <button
-            key={n}
-            type="button"
-            role="radio"
-            aria-checked={rating === n}
-            aria-label={`${n} out of 5`}
-            onClick={() => setRating(n)}
-            className="p-1 rounded cursor-pointer hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <Star size={24} className={cn(n <= rating ? 'fill-amber-400 text-amber-500' : 'text-muted-foreground/50')} />
-          </button>
-        ))}
-      </div>
+      <p id={titleId} className="font-medium">How did it go with {person.display_name}?</p>
+      <StarRating value={rating} onChange={setRating} labelledBy={titleId} size={24} />
       <Textarea
         rows={2}
         maxLength={1000}

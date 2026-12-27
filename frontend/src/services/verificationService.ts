@@ -72,7 +72,7 @@ export type VerificationDecision =
   | { decision: 'approved'; is_ida_member?: boolean }
   | { decision: 'rejected' | 'revoked'; notes: string };
 
-const multipart = { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 60000 };
+const multipart = { headers: { 'Content-Type': 'multipart/form-data' } };
 
 export const verificationService = {
   /** The signed-in user's company check and the organisations they run. */

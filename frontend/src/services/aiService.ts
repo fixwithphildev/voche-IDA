@@ -57,7 +57,7 @@ export const aiService = {
   },
 
   async sendMessage(conversationId: string, content: string): Promise<SendMessageResult> {
-    // AI replies can take longer than the client's default 15s timeout.
+    // AI replies can take longer than the client's default time limit.
     const response = await apiClient.post<SendMessageResult>(
       AI.MESSAGES(conversationId),
       { content },

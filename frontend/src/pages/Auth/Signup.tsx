@@ -97,9 +97,9 @@ export default function Register() {
         </div>
 
         <div className="z-10 relative max-w-lg mb-20 space-y-6">
-          <h1 className="text-5xl font-bold leading-tight tracking-tight">
+          <p className="text-5xl font-bold leading-tight tracking-tight">
             Empowering <span className="text-brand-aqua">Patients</span> & Researchers
-          </h1>
+          </p>
           <p className="text-lg text-slate-300 leading-relaxed">
             Create an account to access personalized clinical trials, connect with a supportive community, and contribute to medical advancement.
           </p>
@@ -122,7 +122,7 @@ export default function Register() {
           </div>
 
           <div className="space-y-2 text-center lg:text-left mt-8 lg:mt-0">
-            <h2 className="text-3xl font-bold tracking-tight">Create an account</h2>
+            <h1 className="text-3xl font-bold tracking-tight">Create an account</h1>
             <p className="text-muted-foreground">
               Join the Voche community today
             </p>
@@ -137,10 +137,11 @@ export default function Register() {
                     <User className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                     <Input
                       id="firstName"
+                      autoComplete="given-name"
                       placeholder="John"
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
-                      className="pl-9 h-11 bg-muted/30 border-input/60 focus:bg-background transition-all"
+                      className="pl-9 h-11 bg-muted/30 focus:bg-background transition-all"
                       required
                     />
                   </div>
@@ -151,10 +152,11 @@ export default function Register() {
                     <User className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                     <Input
                       id="lastName"
+                      autoComplete="family-name"
                       placeholder="Doe"
                       value={lastName}
                       onChange={(e) => setLastName(e.target.value)}
-                      className="pl-9 h-11 bg-muted/30 border-input/60 focus:bg-background transition-all"
+                      className="pl-9 h-11 bg-muted/30 focus:bg-background transition-all"
                       required
                     />
                   </div>
@@ -168,10 +170,11 @@ export default function Register() {
                   <Input
                     id="email"
                     type="email"
+                    autoComplete="email"
                     placeholder="name@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="pl-9 h-11 bg-muted/30 border-input/60 focus:bg-background transition-all"
+                    className="pl-9 h-11 bg-muted/30 focus:bg-background transition-all"
                     required
                   />
                 </div>
@@ -180,7 +183,7 @@ export default function Register() {
               <div className="space-y-2">
                 <Label htmlFor="role">I am a...</Label>
                 <Select onValueChange={(val) => setUserType(val as UserType)} defaultValue={userType}>
-                  <SelectTrigger className="h-11 bg-muted/30 border-input/60 focus:bg-background transition-all">
+                  <SelectTrigger id="role" className="h-11 bg-muted/30 focus:bg-background transition-all">
                     <SelectValue placeholder="Select your role" />
                   </SelectTrigger>
                   <SelectContent>
@@ -198,11 +201,12 @@ export default function Register() {
                     <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                     <Input
                       id="password"
+                      autoComplete="new-password"
                       type={showPassword ? 'text' : 'password'}
                       placeholder="••••••••"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="pl-9 pr-10 h-11 bg-muted/30 border-input/60 focus:bg-background transition-all"
+                      className="pl-9 pr-10 h-11 bg-muted/30 focus:bg-background transition-all"
                       required
                     />
                     <Button
@@ -210,7 +214,8 @@ export default function Register() {
                       variant="ghost"
                       size="icon"
                       className="absolute right-0 top-0 h-11 w-11 text-muted-foreground hover:text-foreground cursor-pointer"
-                      onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPassword(!showPassword)}
                     >
                       {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                     </Button>
@@ -222,11 +227,12 @@ export default function Register() {
                     <Lock className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
                     <Input
                       id="confirmPassword"
+                      autoComplete="new-password"
                       type={showPassword ? 'text' : 'password'}
                       placeholder="••••••••"
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
-                      className="pl-9 h-11 bg-muted/30 border-input/60 focus:bg-background transition-all cursor-pointer"
+                      className="pl-9 h-11 bg-muted/30 focus:bg-background transition-all cursor-pointer"
                       required
                     />
                   </div>

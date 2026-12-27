@@ -25,6 +25,7 @@ import {
   useRegisterEvent,
   useCancelRegistration
 } from '../../hooks/useEvents';
+import { usePageTitle } from '../../utils/pageTitle';
 
 export default function EventDetail() {
   const { id } = useParams<{ id: string }>();
@@ -32,6 +33,7 @@ export default function EventDetail() {
   const { isAuthenticated, openAuthModal } = useAuthContext();
 
   const { data: event, isLoading, isError } = useEventById(id);
+  usePageTitle(event?.title);
   const registerMutation = useRegisterEvent(id);
   const cancelMutation = useCancelRegistration(id);
 
@@ -61,7 +63,7 @@ export default function EventDetail() {
   if (isError || !event) {
     return (
       <div className="container mx-auto p-8 text-center">
-        <h2 className="text-2xl font-bold mb-4">Event not found</h2>
+        <h1 className="text-2xl font-bold mb-4">Event not found</h1>
         <Button onClick={() => navigate('/events')} className="cursor-pointer">Return to Events</Button>
       </div>
     );
@@ -148,7 +150,7 @@ export default function EventDetail() {
                 <div className="flex items-start gap-4 p-4 rounded-xl border border-border bg-muted/50">
                   <Calendar className="text-coral-text mt-0.5 shrink-0" size={22} />
                   <div>
-                    <h4 className="font-semibold text-sm text-foreground">Date</h4>
+                    <h3 className="font-semibold text-sm text-foreground">Date</h3>
                     <p className="text-foreground text-sm font-semibold mt-0.5">
                       {new Date(event.event_date).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
                     </p>
@@ -158,7 +160,7 @@ export default function EventDetail() {
                 <div className="flex items-start gap-4 p-4 rounded-xl border border-border bg-muted/50">
                   <Clock className="text-muted-foreground mt-0.5 shrink-0" size={22} />
                   <div>
-                    <h4 className="font-semibold text-sm text-foreground">Time</h4>
+                    <h3 className="font-semibold text-sm text-foreground">Time</h3>
                     <p className="text-foreground text-sm font-semibold mt-0.5">
                       {event.event_time}
                     </p>
@@ -170,7 +172,7 @@ export default function EventDetail() {
                 <div className="flex items-start gap-4 p-4 rounded-xl border border-border bg-muted/50">
                   <MapPin className="text-teal-color mt-0.5 shrink-0" size={22} />
                   <div>
-                    <h4 className="font-semibold text-sm text-foreground">Location</h4>
+                    <h3 className="font-semibold text-sm text-foreground">Location</h3>
                     <p className="text-foreground text-sm font-semibold mt-0.5">{locationText}</p>
                   </div>
                 </div>
@@ -178,7 +180,7 @@ export default function EventDetail() {
                 <div className="flex items-start gap-4 p-4 rounded-xl border border-border bg-muted/50">
                   <Users className="text-purple-color mt-0.5 shrink-0" size={22} />
                   <div>
-                    <h4 className="font-semibold text-sm text-foreground">Organizer</h4>
+                    <h3 className="font-semibold text-sm text-foreground">Organizer</h3>
                     <p className="text-foreground text-sm font-semibold mt-0.5">
                       {event.organizer}
                     </p>

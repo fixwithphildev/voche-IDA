@@ -1,93 +1,99 @@
+import { lazy, type ComponentType } from 'react';
 import { Routes, Route } from "react-router-dom";
 import './App.css'
 
 import Layout from "./components/Layout";
 import AuthLayout from "./components/AuthLayout";
+import Page from './components/Page';
 import Home from './pages/Home';
-import Trials from './pages/Trials/Trials';
-import TrialDetail from "./pages/Trials/TrialDetail";
-import Requests from './pages/Requests/Requests';
-import RequestDetail from './pages/Requests/RequestDetail';
-import RequestForm from './pages/Requests/RequestForm';
-import Messages from './pages/Messages/Messages';
-import Community from './pages/Community/Community';
-import PostDetails from './pages/Community/PostDetails';
-import Resources from './pages/Resources/Resources';
-import ResourceDetails from './pages/Resources/ResourceDetails';
-import Events from './pages/Events/Events';
-import EventDetails from './pages/Events/EventDetails';
-import Assistant from './pages/Assistant';
-import PatientDashboard from './pages/PatientDashboard/PatientDashboard';
-import HCPDashboard from './pages/HCPDashboard/HCPDashboard';
-import Notifications from './pages/Notifications';
-import AdminDashboard from './pages/Admin/AdminDashboard';
-import StaffArea from './pages/Staff/StaffArea';
-import StaffLogin from './pages/Staff/StaffLogin';
-import SignInChoice from './pages/Auth/SignInChoice';
-import Surveys from './pages/Surveys/Surveys';
-import SurveyRunner from './pages/Surveys/SurveyRunner';
-import SurveyBuilder from './pages/Surveys/SurveyBuilder';
-import Login from './pages/Auth/Login';
-import Signup from './pages/Auth/Signup';
-import ForgotPassword from "./pages/Auth/ForgotPassword";
-import ResetPassword from "./pages/Auth/ResetPassword";
-import Onboarding from "./pages/Auth/Onboarding";
-import CodeOfConduct from './pages/Legal/CodeOfConduct';
-import Privacy from './pages/Legal/Privacy';
-import Terms from './pages/Legal/Terms';
 import ProfileRedirect from "./pages/ProfileRedirect";
-import NotFound from "./pages/Error/NotFound";
-import Forbidden from "./pages/Error/Forbidden";
+
+// Each of these is a file of its own, fetched when someone opens the page
+const Trials = lazy(() => import('./pages/Trials/Trials'));
+const TrialDetail = lazy(() => import('./pages/Trials/TrialDetail'));
+const Requests = lazy(() => import('./pages/Requests/Requests'));
+const RequestDetail = lazy(() => import('./pages/Requests/RequestDetail'));
+const RequestForm = lazy(() => import('./pages/Requests/RequestForm'));
+const Messages = lazy(() => import('./pages/Messages/Messages'));
+const Community = lazy(() => import('./pages/Community/Community'));
+const PostDetails = lazy(() => import('./pages/Community/PostDetails'));
+const Resources = lazy(() => import('./pages/Resources/Resources'));
+const ResourceDetails = lazy(() => import('./pages/Resources/ResourceDetails'));
+const Events = lazy(() => import('./pages/Events/Events'));
+const EventDetails = lazy(() => import('./pages/Events/EventDetails'));
+const Assistant = lazy(() => import('./pages/Assistant'));
+const PatientDashboard = lazy(() => import('./pages/PatientDashboard/PatientDashboard'));
+const HCPDashboard = lazy(() => import('./pages/HCPDashboard/HCPDashboard'));
+const Notifications = lazy(() => import('./pages/Notifications'));
+const AdminDashboard = lazy(() => import('./pages/Admin/AdminDashboard'));
+const StaffArea = lazy(() => import('./pages/Staff/StaffArea'));
+const StaffLogin = lazy(() => import('./pages/Staff/StaffLogin'));
+const SignInChoice = lazy(() => import('./pages/Auth/SignInChoice'));
+const Surveys = lazy(() => import('./pages/Surveys/Surveys'));
+const SurveyRunner = lazy(() => import('./pages/Surveys/SurveyRunner'));
+const SurveyBuilder = lazy(() => import('./pages/Surveys/SurveyBuilder'));
+const Login = lazy(() => import('./pages/Auth/Login'));
+const Signup = lazy(() => import('./pages/Auth/Signup'));
+const ForgotPassword = lazy(() => import('./pages/Auth/ForgotPassword'));
+const ResetPassword = lazy(() => import('./pages/Auth/ResetPassword'));
+const Onboarding = lazy(() => import('./pages/Auth/Onboarding'));
+const CodeOfConduct = lazy(() => import('./pages/Legal/CodeOfConduct'));
+const Privacy = lazy(() => import('./pages/Legal/Privacy'));
+const Terms = lazy(() => import('./pages/Legal/Terms'));
+const NotFound = lazy(() => import('./pages/Error/NotFound'));
+const Forbidden = lazy(() => import('./pages/Error/Forbidden'));
+
+/** The title is what the browser tab says. Pages about one thing change it to its name (usePageTitle). */
+const page = (title: string, Content: ComponentType) => <Page title={title}><Content /></Page>;
 
 export default function App() {
   return (
     <Routes>
       {/* Auth Routes */}
       <Route element={<AuthLayout />}>
-        <Route path="/login" element={<Login />} />
-        <Route path="/signup" element={<Signup />} />
-        <Route path="/forgot-password" element={<ForgotPassword />} />
-        <Route path="/reset-password" element={<ResetPassword />} />
-        <Route path="/onboarding" element={<Onboarding />} />
+        <Route path="/login" element={page('Sign in', Login)} />
+        <Route path="/signup" element={page('Create an account', Signup)} />
+        <Route path="/forgot-password" element={page('Forgot your password', ForgotPassword)} />
+        <Route path="/reset-password" element={page('Choose a new password', ResetPassword)} />
+        <Route path="/onboarding" element={page('Finish your account', Onboarding)} />
         <Route path="/profile" element={<ProfileRedirect />} />
       </Route>
 
       {/* Protected / App Routes */}
       <Route element={<Layout />}>
-        <Route path="/" element={<Home />} />
-        <Route path="/trials" element={<Trials />} />
-        <Route path="/trials/:id" element={<TrialDetail />} />
-        <Route path="/requests" element={<Requests />} />
-        <Route path="/requests/new" element={<RequestForm />} />
-        <Route path="/requests/:id" element={<RequestDetail />} />
-        <Route path="/requests/:id/edit" element={<RequestForm />} />
-        <Route path="/community" element={<Community />} />
-        <Route path="/community/:communityId/posts/:postId" element={<PostDetails />} />
-        <Route path="/resources" element={<Resources />} />
-        <Route path="/resources/:id" element={<ResourceDetails />} />
-        <Route path="/events" element={<Events />} />
-        <Route path="/events/:id" element={<EventDetails />} />
-        <Route path="/assistant" element={<Assistant />} />
-        <Route path="/patientdashboard" element={<PatientDashboard />} />
-        <Route path="/hcpdashboard" element={<HCPDashboard />} />
-        <Route path="/notifications" element={<Notifications />} />
-        <Route path="/messages" element={<Messages />} />
-        <Route path="/admin" element={<AdminDashboard />} />
-        <Route path="/sign-in" element={<SignInChoice />} />
-        <Route path="/staff" element={<StaffArea />} />
-        <Route path="/staff/login" element={<StaffLogin />} />
-        <Route path="/surveys" element={<Surveys />} />
-        <Route path="/surveys/manage" element={<SurveyBuilder />} />
-        <Route path="/surveys/:id/take" element={<SurveyRunner />} />
-        <Route path="/privacy" element={<Privacy />} />
-        <Route path="/terms" element={<Terms />} />
-        <Route path="/code-of-conduct" element={<CodeOfConduct />} />
-        <Route path="/403" element={<Forbidden />} />
-        <Route path="/404" element={<NotFound />} />
+        <Route path="/" element={page('', Home)} />
+        <Route path="/trials" element={page('Clinical trials', Trials)} />
+        <Route path="/trials/:id" element={page('Clinical trial', TrialDetail)} />
+        <Route path="/requests" element={page('Requests', Requests)} />
+        <Route path="/requests/new" element={page('New Request', RequestForm)} />
+        <Route path="/requests/:id" element={page('Request', RequestDetail)} />
+        <Route path="/requests/:id/edit" element={page('Edit your Request', RequestForm)} />
+        <Route path="/community" element={page('Community forum', Community)} />
+        <Route path="/community/:communityId/posts/:postId" element={page('Discussion', PostDetails)} />
+        <Route path="/resources" element={page('Resources', Resources)} />
+        <Route path="/resources/:id" element={page('Resource', ResourceDetails)} />
+        <Route path="/events" element={page('Events', Events)} />
+        <Route path="/events/:id" element={page('Event', EventDetails)} />
+        <Route path="/assistant" element={page('VOCHE Assistant', Assistant)} />
+        <Route path="/patientdashboard" element={page('My dashboard', PatientDashboard)} />
+        <Route path="/hcpdashboard" element={page('My dashboard', HCPDashboard)} />
+        <Route path="/notifications" element={page('Notifications', Notifications)} />
+        <Route path="/messages" element={page('Messages', Messages)} />
+        <Route path="/admin" element={page('Admin portal', AdminDashboard)} />
+        <Route path="/sign-in" element={page('Sign in', SignInChoice)} />
+        <Route path="/staff" element={page('Staff area', StaffArea)} />
+        <Route path="/staff/login" element={page('Staff login', StaffLogin)} />
+        <Route path="/surveys" element={page('Surveys', Surveys)} />
+        <Route path="/surveys/manage" element={page('Manage surveys', SurveyBuilder)} />
+        <Route path="/surveys/:id/take" element={page('Survey', SurveyRunner)} />
+        <Route path="/privacy" element={page('Privacy Policy', Privacy)} />
+        <Route path="/terms" element={page('Terms of Service', Terms)} />
+        <Route path="/code-of-conduct" element={page('Code of Conduct', CodeOfConduct)} />
+        <Route path="/403" element={page('No access', Forbidden)} />
+        <Route path="/404" element={page('Page not found', NotFound)} />
+        {/* Any other address */}
+        <Route path="*" element={page('Page not found', NotFound)} />
       </Route>
-
-      {/* Wildcard Error Page */}
-      <Route path="*" element={<NotFound />} />
     </Routes>
   );
 }

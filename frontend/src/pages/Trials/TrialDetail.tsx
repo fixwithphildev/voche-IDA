@@ -29,6 +29,7 @@ import { useSaveTrial } from "../../hooks/useSaveTrial";
 import { toast } from "sonner";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { useAuthContext } from "../../contexts/AuthContext";
+import { usePageTitle } from "../../utils/pageTitle";
 
 export default function TrialDetail() {
   const { id } = useParams<{ id: string }>();
@@ -37,6 +38,7 @@ export default function TrialDetail() {
   const isVerifiedHcp = user?.user_type === "healthcare_professional" && user.is_verified;
 
   const { data: trial, isLoading, error } = useTrialById(id);
+  usePageTitle(trial?.title);
   const { data: allTrials = [] } = useTrials();
 
   const { toggleSave, isSaved: getIsSaved } = useSaveTrial();
@@ -121,7 +123,7 @@ export default function TrialDetail() {
         </Button>
         <Card className="p-16 text-center border-dashed">
           <Activity className="mx-auto mb-4 text-muted-foreground opacity-50" size={64} />
-          <h2 className="text-xl font-semibold mb-2">Trial not found</h2>
+          <h1 className="text-xl font-semibold mb-2">Trial not found</h1>
           <p className="text-muted-foreground mb-6">
             The trial you're looking for doesn't exist or may have been removed.
           </p>
@@ -334,7 +336,7 @@ export default function TrialDetail() {
             </h2>
             <div className="space-y-3">
               {(trial.countries?.length ? trial.countries : ["Not specified"]).map((country, idx) => (
-                <div key={idx} className="flex items-center justify-between p-5 bg-muted/20 rounded-xl border hover:border-primary/30 transition-colors">
+                <div key={idx} className="flex flex-wrap items-center justify-between gap-3 p-5 bg-muted/20 rounded-xl border hover:border-primary/30 transition-colors">
                   <div className="flex items-center gap-4">
                     <div className="bg-primary-color/10 p-2.5 rounded-full">
                       <MapPin className="text-primary-color" size={20} />
