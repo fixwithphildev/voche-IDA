@@ -106,8 +106,8 @@ export default function Register() {
         <div className="z-10 relative flex justify-between items-center text-sm text-slate-400">
           <p>©{new Date().getFullYear()} Voche Platform. All rights reserved.</p>
           <div className="flex gap-4">
-            <Link to="#" className="hover:text-white transition-colors">Privacy</Link>
-            <Link to="#" className="hover:text-white transition-colors">Terms</Link>
+            <Link to="/privacy" className="hover:text-white transition-colors">Privacy</Link>
+            <Link to="/terms" className="hover:text-white transition-colors">Terms</Link>
           </div>
         </div>
       </div>
@@ -242,7 +242,7 @@ export default function Register() {
                 required
               />
               <Label htmlFor="consent" className="text-sm font-normal text-muted-foreground leading-snug cursor-pointer">
-                I agree to the <Link to="#" className="text-primary-color hover:underline">Terms of Service</Link> and <Link to="#" className="text-primary-color hover:underline">Privacy Policy</Link>, and consent to data processing.
+                I agree to the <Link to="/terms" target="_blank" rel="noreferrer" className="text-primary-color hover:underline">Terms of Service</Link> and <Link to="/privacy" target="_blank" rel="noreferrer" className="text-primary-color hover:underline">Privacy Policy</Link>, and consent to data processing.
               </Label>
             </div>
 

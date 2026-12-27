@@ -36,7 +36,7 @@ export default function Footer() {
                 <Linkedin size={18} />
               </a>
               <a
-                href="mailto:support@voche.com"
+                href="mailto:info@id-alliance.org"
                 className="p-2.5 rounded-xl bg-muted/60 hover:bg-primary-muted hover:text-primary transition-colors text-muted-foreground cursor-pointer"
                 aria-label="Email"
               >
@@ -89,7 +89,11 @@ export default function Footer() {
         </div>
 
         {/* Bottom Banner */}
-        <div className="pt-6 text-center border-0">
+        <div className="pt-6 text-center border-0 space-y-3">
+          <div className="flex justify-center gap-6 text-sm">
+            <Link to="/privacy" className="text-foreground/80 hover:text-primary-color hover:underline">Privacy Policy</Link>
+            <Link to="/terms" className="text-foreground/80 hover:text-primary-color hover:underline">Terms of Service</Link>
+          </div>
           <p className="text-xs text-muted-foreground">
             © {new Date().getFullYear()} VOCHE Platform. All rights reserved.
           </p>

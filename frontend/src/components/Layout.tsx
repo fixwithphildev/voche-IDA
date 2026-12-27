@@ -5,6 +5,9 @@ import FeedbackModal from './FeedbackModal';
 import { useAuth } from '../contexts/AuthContext';
 import { useLiveNotifications } from '../hooks/useNotifications';
 
+// Someone still finishing sign-up can read what they are agreeing to
+const OPEN_DURING_ONBOARDING = ['/privacy', '/terms'];
+
 export default function Layout() {
   const { user } = useAuth();
   const { pathname } = useLocation();
@@ -12,7 +15,7 @@ export default function Layout() {
 
   // The staff area has its own login, so a VOCHE account that isn't finished doesn't matter there
   const isStaffPage = /^\/staff(\/|$)/.test(pathname);
-  if (user && (!user.user_type || user.user_type_needs_review) && !isStaffPage) {
+  if (user && (!user.user_type || user.user_type_needs_review) && !isStaffPage && !OPEN_DURING_ONBOARDING.includes(pathname)) {
     return <Navigate to="/onboarding" replace />;
   }
 

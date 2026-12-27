@@ -32,6 +32,8 @@ import Signup from './pages/Auth/Signup';
 import ForgotPassword from "./pages/Auth/ForgotPassword";
 import ResetPassword from "./pages/Auth/ResetPassword";
 import Onboarding from "./pages/Auth/Onboarding";
+import Privacy from './pages/Legal/Privacy';
+import Terms from './pages/Legal/Terms';
 import ProfileRedirect from "./pages/ProfileRedirect";
 import NotFound from "./pages/Error/NotFound";
 import Forbidden from "./pages/Error/Forbidden";
@@ -76,6 +78,8 @@ export default function App() {
         <Route path="/surveys" element={<Surveys />} />
         <Route path="/surveys/manage" element={<SurveyBuilder />} />
         <Route path="/surveys/:id/take" element={<SurveyRunner />} />
+        <Route path="/privacy" element={<Privacy />} />
+        <Route path="/terms" element={<Terms />} />
         <Route path="/403" element={<Forbidden />} />
         <Route path="/404" element={<NotFound />} />
       </Route>

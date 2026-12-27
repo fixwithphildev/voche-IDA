@@ -55,8 +55,8 @@ export default function Login() {
         <div className="z-10 relative flex justify-between items-center text-sm text-slate-400">
           <p>©{new Date().getFullYear()} Voche Platform. All rights reserved.</p>
           <div className="flex gap-4">
-            <Link to="#" className="hover:text-white transition-colors">Privacy</Link>
-            <Link to="#" className="hover:text-white transition-colors">Terms</Link>
+            <Link to="/privacy" className="hover:text-white transition-colors">Privacy</Link>
+            <Link to="/terms" className="hover:text-white transition-colors">Terms</Link>
           </div>
         </div>
       </div>
