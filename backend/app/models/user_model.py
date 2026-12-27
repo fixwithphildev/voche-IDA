@@ -1,4 +1,5 @@
 from typing import Optional, Dict, Any
+from app.core.conduct import CONDUCT_VERSION
 from app.models.base_model import DBModel
 import json
 
@@ -91,6 +92,16 @@ class UserModel(DBModel):
                 updated_at = NOW()
             WHERE id = $1
         """, user_id, user_type)
+
+    async def accept_conduct(self, user_id: str, version: str) -> bool:
+        """They read and accepted the Code of Conduct. False if it changed since they opened it."""
+        if version != CONDUCT_VERSION:
+            return False
+        await self.conn.execute(
+            "UPDATE users SET conduct_version = $2, conduct_accepted_at = NOW() WHERE id = $1 AND conduct_version IS DISTINCT FROM $2",
+            user_id, version,
+        )
+        return True
 
     async def cancel_deletion(self, user_id: str) -> bool:
         """Cancel a scheduled account deletion. Returns False if none was scheduled."""

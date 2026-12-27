@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Skeleton } from "../../components/ui/skeleton";
 import { Card } from "../../components/ui/card";
 import { Button } from "../../components/ui/button";
@@ -323,6 +323,11 @@ export default function Community() {
                     onChange={(e) => setNewPostContent(e.target.value)}
                   />
                 </div>
+                <p className={`text-xs ${!isDark ? 'text-zinc-600' : 'text-zinc-400'}`}>
+                  Please follow the{" "}
+                  <Link to="/code-of-conduct" target="_blank" rel="noreferrer" className="text-primary-color hover:underline">Code of Conduct</Link>.{" "}
+                  {user?.platform_role !== "admin" && "The VOCHE Team checks every post before others can see it."}
+                </p>
               </div>
               <DialogFooter className="gap-2">
                 <Button 

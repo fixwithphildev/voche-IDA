@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Optional, List, Dict, Union, Any
+from app.core.conduct import CONDUCT_VERSION
 from app.core.trust import person_trust_label
 from app.models.base_model import DBModel
 from app.schemas.user import UserDetailsResponse, UserProfileUpdate
@@ -23,7 +24,7 @@ class ProfileModel(DBModel):
                 u.country, u.language_preference, u.avatar, u.is_verified, 
                 u.profile_completed, u.created_at, u.is_active,
                 u.verification, u.notification_preferences, u.deletion_scheduled_at,
-                u.status, u.onboarding_completed_at,
+                u.status, u.onboarding_completed_at, COALESCE(u.conduct_version = $2, FALSE) AS conduct_accepted,
                 EXISTS (
                     SELECT 1 FROM organization_members m WHERE m.user_id = u.id AND m.status = 'approved'
                 ) AS is_org_member,
@@ -34,7 +35,7 @@ class ProfileModel(DBModel):
             LEFT JOIN user_profiles up ON u.id = up.user_id
             WHERE u.id = $1
         """
-        row = await self.conn.fetchrow(query, user_id)
+        row = await self.conn.fetchrow(query, user_id, CONDUCT_VERSION)
         if not row:
             return None
             

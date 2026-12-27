@@ -113,6 +113,8 @@ export interface User {
   last_login?: string;
   deletion_scheduled_at?: string | null;
   onboarding_completed_at?: string | null;
+  /** They accepted the current Code of Conduct */
+  conduct_accepted?: boolean;
   status?: string;
 }
 
@@ -541,6 +543,8 @@ export interface RegisterRequest {
   first_name: string;
   last_name: string;
   user_type: UserType;
+  /** The Code of Conduct they agreed to on the form */
+  conduct_version?: string;
 }
 
 export interface LoginRequest {

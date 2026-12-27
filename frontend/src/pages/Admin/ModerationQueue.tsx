@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
   AlertTriangle, Ban, Bot, CheckCheck, CheckCircle2, ExternalLink, EyeOff, Flag, MessageSquare, Pill, Scale, Send,
-  ShieldCheck, Tag, Trash2, UserX, X,
+  ShieldCheck, Tag, Trash2, UserX, X, XCircle,
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
@@ -13,7 +13,7 @@ import { useAuthContext } from '../../contexts/AuthContext';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
 import {
   moderationService, type Escalation, type EscalationFilter, type ModerationAction, type QueueFilters, type QueueItem,
-  type ReportPriority,
+  type ReportPriority, type ReportSource,
 } from '../../services/moderationService';
 import { REPORT_TARGET_NAMES, type ReportTargetType } from '../../types/blocks';
 import { DecisionDialog, EmptyState, LoadingCards, Pager, ToneBadge, type DecisionConfig } from './AdminParts';
@@ -134,9 +134,27 @@ const DISMISS: DecisionConfig = {
   reason: 'optional',
 };
 
+// A new post that only waits for approval: nothing is wrong with it
+const APPROVAL: Partial<Record<ModerationAction, DecisionConfig>> = {
+  approve_content: {
+    title: 'Publish this post?',
+    description: 'Everyone can read it, and its author is told.',
+    confirmLabel: 'Publish',
+    reason: 'none',
+  },
+  delete_content: {
+    title: "Don't publish this post?",
+    description: 'It is removed. The author is told why, so they can write a better one.',
+    confirmLabel: "Don't publish",
+    destructive: true,
+    reason: 'required',
+  },
+};
+
 const canBeRemoved = (item: QueueItem) => item.target_type === 'post' || item.target_type === 'comment';
 
 function decisionConfig(item: QueueItem, action: ModerationAction): DecisionConfig {
+  if (item.source === 'approval' && APPROVAL[action]) return APPROVAL[action];
   if (canBeRemoved(item)) return DECISIONS[action];
   return action === 'approve_content' ? DISMISS : { ...DECISIONS[action], offerRemoveContent: false };
 }
@@ -155,10 +173,10 @@ const CONTENT_FILTERS: { value: ReportTargetType; label: string }[] = [
 
 const ALL = 'all';
 
-/** A list of reports for the VOCHE Team. source: only flags (auto_filter) or only member reports (user).
+/** A list of reports for the VOCHE Team. source: only flags (auto_filter), member reports (user) or new posts (approval).
  * escalations: every report tagged for pharmacovigilance or legal, decided or not. */
 export default function ModerationQueue({ source, escalations = false }: {
-  source?: 'user' | 'auto_filter'; escalations?: boolean;
+  source?: ReportSource; escalations?: boolean;
 }) {
   const queryClient = useQueryClient();
   const { handleError } = useErrorHandler();
@@ -218,7 +236,9 @@ export default function ModerationQueue({ source, escalations = false }: {
     }),
     onSuccess: (_, { item, action }) => {
       const authorTold = canBeRemoved(item) || ['warn_user', 'suspend_user', 'ban_user'].includes(action);
-      toast.success(authorTold ? `${DECISION_LABELS[action]}. The author has been notified.` : 'Report closed.');
+      const done = item.source === 'approval' && action === 'approve_content' ? 'Published'
+        : item.source === 'approval' && action === 'delete_content' ? 'Not published' : DECISION_LABELS[action];
+      toast.success(authorTold ? `${done}. The author has been notified.` : 'Report closed.');
       setPendingDecision(null);
       queryClient.invalidateQueries({ queryKey: ['admin'] });
     },
@@ -239,6 +259,8 @@ export default function ModerationQueue({ source, escalations = false }: {
       ? { title: 'No decisions yet', text: 'Decided reports will appear here.' }
       : source === 'auto_filter'
         ? { title: 'Nothing flagged', text: 'Content the automatic checks flag or hold appears here, most urgent first.' }
+        : source === 'approval'
+          ? { title: 'No posts waiting', text: 'New posts appear here until someone from the team approves them.' }
         : source === 'user'
           ? { title: 'No reports to review', text: 'What members report appears here, most urgent first.' }
           : { title: 'Nothing to review', text: 'Reported and flagged content will appear here, most urgent first.' };
@@ -262,6 +284,7 @@ export default function ModerationQueue({ source, escalations = false }: {
             </button>
           ))}
         </div>
+        {source !== 'approval' && <>
         <Select value={priority} onValueChange={changeFilter(setPriority)}>
           <SelectTrigger className="w-[150px]" aria-label="Priority"><SelectValue /></SelectTrigger>
           <SelectContent className={classes.menu}>
@@ -280,9 +303,10 @@ export default function ModerationQueue({ source, escalations = false }: {
             ))}
           </SelectContent>
         </Select>
+        </>}
         {queue.data && (
           <span className="text-sm text-muted-foreground ml-auto">
-            {queue.data.meta.total} report{queue.data.meta.total === 1 ? '' : 's'}
+            {queue.data.meta.total} {source === 'approval' ? 'post' : 'report'}{queue.data.meta.total === 1 ? '' : 's'}
           </span>
         )}
       </div>
@@ -335,6 +359,7 @@ function ReportCard({ item, isAdmin, tagging, onDecide, onTag, onPassOn }: {
   onPassOn: () => void;
 }) {
   const isOpen = ['pending', 'under_review'].includes(item.status);
+  const waits = item.source === 'approval';
   const content = item.current_content ?? item.reported_content;
   const editedSinceReport = !!item.reported_content && !!item.current_content && item.reported_content !== item.current_content;
   const contentStatus = item.content_deleted ? CONTENT_STATUS.removed : item.content_status ? CONTENT_STATUS[item.content_status] : null;
@@ -348,24 +373,26 @@ function ReportCard({ item, isAdmin, tagging, onDecide, onTag, onPassOn }: {
   return (
     <Card className={`p-5 space-y-4 ${item.priority === 'critical' && isOpen ? 'border-red-400/60' : ''}`}>
       <div className="flex flex-wrap items-center gap-2">
-        <ToneBadge tone={PRIORITY_TONE[item.priority] ?? 'gray'}>
-          {item.priority === 'critical' && <AlertTriangle size={12} />}
-          {item.priority[0].toUpperCase() + item.priority.slice(1)}
-        </ToneBadge>
-        <span className="font-semibold">{REASONS[item.reason] ?? item.reason}</span>
-        <span className="text-sm text-muted-foreground flex items-center gap-1">
-          {item.source === 'auto_filter'
-            ? <><Bot size={14} /> Automatic filter</>
-            : <><Flag size={14} /> Reported by {item.reporter_name || 'a member'}</>}
-        </span>
+        {waits ? <span className="font-semibold">New post</span> : <>
+          <ToneBadge tone={PRIORITY_TONE[item.priority] ?? 'gray'}>
+            {item.priority === 'critical' && <AlertTriangle size={12} />}
+            {item.priority[0].toUpperCase() + item.priority.slice(1)}
+          </ToneBadge>
+          <span className="font-semibold">{REASONS[item.reason] ?? item.reason}</span>
+          <span className="text-sm text-muted-foreground flex items-center gap-1">
+            {item.source === 'auto_filter'
+              ? <><Bot size={14} /> Automatic filter</>
+              : <><Flag size={14} /> Reported by {item.reporter_name || 'a member'}</>}
+          </span>
+        </>}
         {!isOpen && <ToneBadge tone="gray">Decided</ToneBadge>}
-        {item.open_reports_on_target > 1 && (
-          <ToneBadge tone="amber">{item.open_reports_on_target} open reports</ToneBadge>
+        {item.open_reports_on_target > (waits ? 0 : 1) && (
+          <ToneBadge tone="amber">{item.open_reports_on_target} open report{item.open_reports_on_target === 1 ? '' : 's'}</ToneBadge>
         )}
         <span className="text-xs text-muted-foreground ml-auto" title={formatDate(item.created_at)}>{timeAgo(item.created_at)}</span>
       </div>
 
-      {item.description && <p className="text-sm text-muted-foreground italic">"{item.description}"</p>}
+      {item.description && !waits && <p className="text-sm text-muted-foreground italic">"{item.description}"</p>}
 
       <div className="rounded-xl border border-[hsl(var(--border))] bg-muted/20 p-4 space-y-2">
         <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -428,10 +455,14 @@ function ReportCard({ item, isAdmin, tagging, onDecide, onTag, onPassOn }: {
 
       {isOpen ? (
         <div className="flex flex-wrap gap-2 pt-1">
-          <Button size="sm" variant="outline" className="gap-1.5" onClick={() => onDecide('approve_content')}>
-            <CheckCircle2 size={14} /> {canBeRemoved(item) ? 'Approve' : 'Dismiss'}
+          <Button size="sm" variant={waits ? 'default' : 'outline'} className="gap-1.5" onClick={() => onDecide('approve_content')}>
+            <CheckCircle2 size={14} /> {waits ? 'Publish' : canBeRemoved(item) ? 'Approve' : 'Dismiss'}
           </Button>
-          {canBeRemoved(item) ? (
+          {waits ? (
+            <Button size="sm" variant="outline" className="gap-1.5 text-destructive" onClick={() => onDecide('delete_content')}>
+              <XCircle size={14} /> Don't publish
+            </Button>
+          ) : canBeRemoved(item) ? (
             <>
               <Button size="sm" variant="outline" className="gap-1.5" onClick={() => onDecide('hide_content')}>
                 <EyeOff size={14} /> Hide

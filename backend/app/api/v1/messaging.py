@@ -8,7 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Response, status
 
 from app.api.dependencies.connections import get_connection
-from app.api.middleware.auth_middleware import auth_middleware
+from app.api.middleware.auth_middleware import auth_middleware, member_middleware
 from app.schemas.connections import MessagingSettings, Relationship
 from app.schemas.messaging import (
     ChatOut, DirectChatIn, GroupChatIn, MembersIn, MessageIn, MessageOut, MessagePage, Unread,
@@ -52,13 +52,13 @@ async def unread(current_user: dict = Depends(auth_middleware), conn=Depends(get
 
 
 @router.post("/chats/direct", response_model=ChatOut)
-async def open_direct_chat(body: DirectChatIn, current_user: dict = Depends(auth_middleware), conn=Depends(get_connection)):
+async def open_direct_chat(body: DirectChatIn, current_user: dict = Depends(member_middleware), conn=Depends(get_connection)):
     """The chat with someone, about a Request if given. Created the first time, if they take my messages."""
     return await chats.start_direct(conn, current_user, str(body.user_id), str(body.request_id) if body.request_id else None)
 
 
 @router.post("/chats/group", response_model=ChatOut, status_code=status.HTTP_201_CREATED)
-async def create_group_chat(body: GroupChatIn, current_user: dict = Depends(auth_middleware), conn=Depends(get_connection)):
+async def create_group_chat(body: GroupChatIn, current_user: dict = Depends(member_middleware), conn=Depends(get_connection)):
     """A Request's author starts a group chat with people who answered it (at most 50 people)."""
     return await chats.create_group(conn, current_user, str(body.request_id), body.title, body.member_ids)
 
@@ -70,7 +70,7 @@ async def get_chat(channel_id: UUID, current_user: dict = Depends(auth_middlewar
 
 
 @router.post("/chats/{channel_id}/members", response_model=ChatOut)
-async def add_members(channel_id: UUID, body: MembersIn, current_user: dict = Depends(auth_middleware), conn=Depends(get_connection)):
+async def add_members(channel_id: UUID, body: MembersIn, current_user: dict = Depends(member_middleware), conn=Depends(get_connection)):
     """The owner of a group chat adds more people who answered the Request."""
     return await chats.add_members(conn, current_user, str(channel_id), body.user_ids)
 
@@ -99,7 +99,7 @@ async def chat_messages(channel_id: UUID, before: Optional[UUID] = None, limit: 
 
 
 @router.post("/chats/{channel_id}/messages", response_model=MessageOut, status_code=status.HTTP_201_CREATED)
-async def send_message(channel_id: UUID, body: MessageIn, current_user: dict = Depends(auth_middleware), conn=Depends(get_connection)):
+async def send_message(channel_id: UUID, body: MessageIn, current_user: dict = Depends(member_middleware), conn=Depends(get_connection)):
     """Text only, up to 4000 characters. Blocks, the company gate and the firewall are checked each time."""
     return await chats.send(conn, current_user, str(channel_id), body.body)
 

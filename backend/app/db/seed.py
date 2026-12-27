@@ -278,7 +278,7 @@ async def seed_db(conn):
             "name": "General Wellness",
             "description": "Tips and tricks for staying healthy.",
             "type": "general",
-            "moderation_level": "open"
+            "moderation_level": "pre_moderated"
         },
         {
             "name": "Oncology Professionals",
@@ -993,7 +993,8 @@ async def seed_db(conn):
     # 15. SEED FLAGS AND REPORTS (the VOCHE Team / Security portal)
     # ------------------------------------------------------------------
     # A post the automatic checks flag as a possible side effect, still to be passed on, and a
-    # member's report already passed on to legal, so every part of the portal has an example.
+    # member's report already passed on to legal, and a new post that waits for approval, so every
+    # part of the portal has an example.
     wellness_id = await conn.fetchval("SELECT community_id FROM communities WHERE name = 'General Wellness'")
     if wellness_id and all(user_ids.get(k) for k in ("admin", "hcp", "patient", "caregiver")):
         from app.models.community_model import CommunityModel
@@ -1008,7 +1009,14 @@ async def seed_db(conn):
             "community_id": str(wellness_id), "title": "What helped us at home",
             "content": "We stopped the evening tablets for a week and my father slept much better.",
         })
+        await community.create_post(str(user_ids["caregiver"]), {
+            "community_id": str(wellness_id), "title": "How I prepare for a hospital visit",
+            "content": "I write my questions down the day before. What do you do?",
+        })
         moderation = ModerationService(conn)
+        # The VOCHE Team approved this one, then a member reported it
+        waiting = await conn.fetchval("SELECT report_id FROM content_reports WHERE target_id = $1", tips["post_id"])
+        await moderation.decide(str(waiting), {"id": user_ids["admin"], "platform_role": "admin"}, "approve_content")
         report = await moderation.report(
             reporter_id=str(user_ids["hcp"]), target_type="post", target_id=str(tips["post_id"]),
             reason="medical_advice", description="Readers could take this as advice to stop a treatment.",

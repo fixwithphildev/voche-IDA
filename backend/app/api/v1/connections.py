@@ -7,7 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Response, status
 
 from app.api.dependencies.connections import get_connection
-from app.api.middleware.auth_middleware import auth_middleware
+from app.api.middleware.auth_middleware import auth_middleware, member_middleware
 from app.schemas.connections import BlockedPerson, ConnectionOut, ConnectionRequests, PersonRef
 from app.services import connection_service as service
 
@@ -27,7 +27,7 @@ async def connection_requests(current_user: dict = Depends(auth_middleware), con
 
 
 @router.post("", response_model=ConnectionOut, status_code=status.HTTP_201_CREATED)
-async def ask_to_connect(body: PersonRef, current_user: dict = Depends(auth_middleware), conn=Depends(get_connection)):
+async def ask_to_connect(body: PersonRef, current_user: dict = Depends(member_middleware), conn=Depends(get_connection)):
     """Ask someone to connect. If they already asked me, this accepts their request."""
     return await service.ask(conn, current_user, str(body.user_id))
 

@@ -36,6 +36,10 @@ class OnboardingComplete(BaseModel):
     location: Optional[str] = Field(None, max_length=255)
 
 
+class ConductAccepted(BaseModel):
+    version: str = Field(..., max_length=20)  # the one they read
+
+
 class UserDetailsResponse(BaseModel):
     """
     Public safe user details response model.
@@ -71,5 +75,6 @@ class UserDetailsResponse(BaseModel):
     verification: Optional[Dict[str, Any]] = None
     deletion_scheduled_at: Optional[datetime] = None
     onboarding_completed_at: Optional[datetime] = None
+    conduct_accepted: bool = False  # the current Code of Conduct
 
     model_config = ConfigDict(from_attributes=True)

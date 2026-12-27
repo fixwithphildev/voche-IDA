@@ -2,6 +2,7 @@ from datetime import timezone
 from typing import Optional
 from fastapi import Request, HTTPException, Security, Depends
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from app.core.conduct import CONDUCT_VERSION
 from app.core.security import decode_jwt
 from app.core.token_blacklist import is_token_revoked
 from app.api.dependencies.connections import get_connection
@@ -44,7 +45,7 @@ async def _get_token_user(token_creds: Optional[HTTPAuthorizationCredentials], c
             return None
 
         user = await conn.fetchrow("""
-            SELECT id, email, user_type, platform_role, is_active, status, suspended_until, suspended_reason
+            SELECT id, email, user_type, platform_role, is_active, status, suspended_until, suspended_reason, conduct_version
             FROM users
             WHERE id = $1
         """, user_id)
@@ -94,6 +95,17 @@ async def auth_middleware(
 
     request.state.user = user
     return user
+
+async def member_middleware(user: dict = Depends(auth_middleware)) -> dict:
+    """auth_middleware for whatever other members read (posts, replies, Requests, messages, events...):
+    only for people who accepted the current Code of Conduct. The website then shows it (code: conduct_required)."""
+    if user["conduct_version"] != CONDUCT_VERSION:
+        raise HTTPException(status_code=403, detail={
+            "code": "conduct_required",
+            "message": "Please read and accept the Code of Conduct first.",
+        })
+    return user
+
 
 async def auth_middleware_onboarding(
     request: Request,

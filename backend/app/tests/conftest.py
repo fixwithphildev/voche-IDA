@@ -28,6 +28,7 @@ from app.main import app
 from app.db.migrate import run_migrations
 from app.db.postgres import PostgresDB
 from app.db.redis import connect_redis, disconnect_redis, get_redis_client
+from app.core.conduct import CONDUCT_VERSION
 from app.core.config import settings
 
 DB_DIR = BASE_DIR / "app" / "db"
@@ -60,6 +61,8 @@ async def _build_schema(conn):
         await conn.execute((DB_DIR / "schema.sql").read_text(encoding="utf-8"))
         await conn.execute((DB_DIR / "indexes.sql").read_text(encoding="utf-8"))
         await run_migrations(conn)
+        # Everyone in the tests accepted the Code of Conduct, except where a test says they didn't
+        await conn.execute(f"ALTER TABLE users ALTER COLUMN conduct_version SET DEFAULT '{CONDUCT_VERSION}'")
 
 
 async def _empty_all_tables(conn):

@@ -85,7 +85,7 @@ async def moderation_queue(
         None, description="pharmacovigilance, legal, any (either tag) or waiting (tagged, not passed on yet)",
     ),
     source: Optional[ReportSource] = Query(
-        None, description="user (reports from members) or auto_filter (flagged by the automatic checks)",
+        None, description="user (reports from members), auto_filter (flagged by the automatic checks) or approval (new posts)",
     ),
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),

@@ -15,7 +15,7 @@ from app.core.roles import is_admin
 from app.api.dependencies.connections import get_connection
 from app.api.middleware.admin_middleware import team_required
 from app.services.audit_service import AuditService
-from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_optional
+from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_optional, member_middleware
 from app.models.event_model import EventModel, can_view_event
 from app.schemas.events import (
     EventDetailResponse,
@@ -74,7 +74,7 @@ async def list_events(
 async def suggest_event(
     request: EventSuggestionRequest,
     conn=Depends(get_connection),
-    current_user: dict = Depends(auth_middleware),
+    current_user: dict = Depends(member_middleware),
 ):
     """Suggest an event. Members' suggestions wait for an admin's approval; admins' events go live directly."""
     admin = is_admin(current_user)

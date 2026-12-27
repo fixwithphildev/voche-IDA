@@ -2,6 +2,7 @@ import axios, { AxiosError, type InternalAxiosRequestConfig, type AxiosResponse 
 import Cookies from 'universal-cookie';
 import { API_BASE } from './api';
 import { staffSession } from './staffSession';
+import { CONDUCT_REQUIRED_EVENT } from '../pages/Legal/conduct';
 
 const cookies = new Cookies();
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
@@ -69,6 +70,9 @@ apiClient.interceptors.response.use(
           cookies.remove('voche_token', { path: '/' });
         }
       }
+
+      // They haven't accepted the Code of Conduct yet: ConductDialog asks for it
+      if (detail?.code === 'conduct_required') window.dispatchEvent(new Event(CONDUCT_REQUIRED_EVENT));
 
       // 2. Error Normalization
       // Guard against non-standard error structures

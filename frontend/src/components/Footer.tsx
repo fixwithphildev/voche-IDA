@@ -90,9 +90,10 @@ export default function Footer() {
 
         {/* Bottom Banner */}
         <div className="pt-6 text-center border-0 space-y-3">
-          <div className="flex justify-center gap-6 text-sm">
+          <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm">
             <Link to="/privacy" className="text-foreground/80 hover:text-primary-color hover:underline">Privacy Policy</Link>
             <Link to="/terms" className="text-foreground/80 hover:text-primary-color hover:underline">Terms of Service</Link>
+            <Link to="/code-of-conduct" className="text-foreground/80 hover:text-primary-color hover:underline">Code of Conduct</Link>
           </div>
           <p className="text-xs text-muted-foreground">
             © {new Date().getFullYear()} VOCHE Platform. All rights reserved.

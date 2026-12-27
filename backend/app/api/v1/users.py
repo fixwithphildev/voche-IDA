@@ -1,6 +1,6 @@
 from datetime import date
 from typing import Optional, List, Any, Dict
-from fastapi import APIRouter, HTTPException, Depends, UploadFile, File, Form, status
+from fastapi import APIRouter, HTTPException, Depends, Response, UploadFile, File, Form, status
 from app.core.roles import is_admin, is_health_worker
 from pydantic import BaseModel, EmailStr
 import logging
@@ -9,9 +9,12 @@ from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_
 from app.api.dependencies.connections import get_connection, get_transaction
 from app.models.doctor_model import DoctorModel
 from app.models.profile_model import ProfileModel
+from app.models.system_model import SystemModel
 from app.models.user_model import UserModel
+from app.services import data_export_service
 from app.services.avatar_service import delete_avatar as delete_avatar_file, save_avatar
-from app.schemas.user import OnboardingComplete, UserDetailsResponse, UserProfileUpdate
+from app.schemas.user import ConductAccepted, OnboardingComplete, UserDetailsResponse, UserProfileUpdate
+from app.services.storage_service import content_disposition
 from app.services.verification_service import (
     check_expiration_date, delete_licence, store_licence, submit_licence,
 )
@@ -297,6 +300,31 @@ async def complete_onboarding(
     await UserModel(conn).complete_onboarding(current_user['id'], data.user_type)
 
     return await profile_model.get_profile_by_user_id(current_user['id'])
+
+
+@router.get("/me/export")
+async def download_my_data(
+    current_user: dict = Depends(auth_middleware_onboarding),
+    conn=Depends(get_connection)
+):
+    """Everything VOCHE keeps about me, as a ZIP: a page to read and a file for other programs."""
+    file_name, archive = await data_export_service.export(conn, current_user["id"])
+    await SystemModel(conn).log_activity(user_id=current_user["id"], action="download_my_data")
+    return Response(archive, media_type="application/zip", headers={
+        "Content-Disposition": content_disposition(file_name, download=True), "Cache-Control": "private, no-store",
+    })
+
+
+@router.post("/me/code-of-conduct", response_model=UserDetailsResponse)
+async def accept_code_of_conduct(
+    data: ConductAccepted,
+    current_user: dict = Depends(auth_middleware_onboarding),
+    conn=Depends(get_connection)
+):
+    """I read the Code of Conduct and will follow it. 409 if it changed since the page was opened."""
+    if not await UserModel(conn).accept_conduct(current_user["id"], data.version):
+        raise HTTPException(status_code=409, detail="The Code of Conduct has changed. Please reload the page and read it again.")
+    return await ProfileModel(conn).get_profile_by_user_id(current_user["id"])
 
 
 @router.delete("/me", status_code=200)

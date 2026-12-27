@@ -7,7 +7,7 @@ from app.core.roles import is_admin
 
 from app.api.dependencies.connections import get_connection
 from app.api.middleware.admin_middleware import team_required
-from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_optional
+from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_optional, member_middleware
 from app.models.resource_model import ResourceModel, can_view_resource
 from app.schemas.files import PrivateFileLink
 from app.schemas.resources import (
@@ -123,7 +123,7 @@ async def submit_resource(
     requires_auth: bool = Form(False),
     file: Optional[UploadFile] = File(None, description="PDF (5 MB) or MP4/WebM video (20 MB)"),
     conn=Depends(get_connection),
-    current_user: dict = Depends(auth_middleware),
+    current_user: dict = Depends(member_middleware),
 ):
     """Share an educational resource: a file, a link, or both.
 
@@ -297,7 +297,7 @@ async def create_rating(
     resource_id: UUID,
     request: CreateRatingRequest,
     conn=Depends(get_connection),
-    current_user: dict = Depends(auth_middleware),
+    current_user: dict = Depends(member_middleware),
 ):
     """Rate a resource. Auth required."""
     model = ResourceModel(conn)

@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { PageHeader } from '../../components/ui/PageHeader';
 
-// Change this whenever the wording of either page changes.
+// Change this whenever the wording of the privacy policy or the terms changes.
 export const LEGAL_UPDATED = '27 December 2026';
 export const LEGAL_EMAIL = 'info@id-alliance.org';
 
@@ -14,11 +14,13 @@ export interface LegalSection {
 interface LegalPageProps {
   title: string;
   description: string;
+  /** If this page has its own date */
+  updated?: string;
   sections: LegalSection[];
 }
 
-/** A long page of numbered sections with a list of contents: the privacy policy and the terms. */
-export default function LegalPage({ title, description, sections }: LegalPageProps) {
+/** A long page of numbered sections with a list of contents: the privacy policy, the terms and the code of conduct. */
+export default function LegalPage({ title, description, updated = LEGAL_UPDATED, sections }: LegalPageProps) {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, []);
@@ -27,7 +29,7 @@ export default function LegalPage({ title, description, sections }: LegalPagePro
     <div className="max-w-4xl mx-auto pb-12">
       <PageHeader title={title} description={description} />
 
-      <p className="text-sm text-muted-foreground mb-6">Last updated: {LEGAL_UPDATED}</p>
+      <p className="text-sm text-muted-foreground mb-6">Last updated: {updated}</p>
 
       <nav aria-label="On this page" className="rounded-2xl bg-muted/40 p-6 mb-10">
         <h2 className="text-sm font-semibold mb-3">On this page</h2>

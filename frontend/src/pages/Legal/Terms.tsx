@@ -10,7 +10,8 @@ const SECTIONS: LegalSection[] = [
       <p>
         VOCHE (www.voche.org) is run by the Infectious Disease Alliance (IDA), Geneva, Switzerland. By creating an
         account or using VOCHE, you agree to these terms and to our <Link to="/privacy">Privacy Policy</Link>. If
-        you do not agree, please don't use VOCHE.
+        you do not agree, please don't use VOCHE. To post or write to other members, you also accept our{' '}
+        <Link to="/code-of-conduct">Code of Conduct</Link>.
       </p>
     ),
   },
@@ -77,6 +78,7 @@ const SECTIONS: LegalSection[] = [
           <li>post spam, misleading claims or hidden advertising;</li>
           <li>break the law, or try to harm VOCHE or get around its safety limits.</li>
         </ul>
+        <p>The <Link to="/code-of-conduct">Code of Conduct</Link> explains this in more detail and is part of these terms.</p>
         <p>You can report a post, a message or a person, and you can block anyone.</p>
       </>
     ),
@@ -103,7 +105,8 @@ const SECTIONS: LegalSection[] = [
     title: 'What you post',
     body: (
       <p>
-        What you post stays yours. You allow us to store it and show it on VOCHE so the service can work. Only post
+        The VOCHE Team checks new posts, events and resources before others can see them, and can decide not to
+        publish one. What you post stays yours. You allow us to store it and show it on VOCHE so the service can work. Only post
         what you have the right to share. Posts and comments stay after you delete your account, shown as "Deleted
         User", unless you delete them first or ask us to.
       </p>
@@ -114,7 +117,7 @@ const SECTIONS: LegalSection[] = [
     title: 'Removing content and closing accounts',
     body: (
       <p>
-        We may remove content, or suspend or close an account, if these terms are broken or someone could be
+        We may remove content, or suspend or close an account, if these terms or the Code of Conduct are broken or someone could be
         harmed. Reports about side effects or legal matters may be passed to the people responsible for them. If
         you think we made a mistake, write to us and we will look at it again.
       </p>

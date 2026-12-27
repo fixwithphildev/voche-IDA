@@ -158,6 +158,26 @@ async def flag_for_review(conn, target_type: str, target_id: str, content: Optio
         await alert_team_if_escalated(conn, report)
 
 
+async def send_for_approval(conn, post_id: str, content: str) -> None:
+    """A new post in a forum where the VOCHE Team approves each one. Nothing is wrong with it."""
+    await ModerationModel(conn).save_auto_report(
+        target_type="post", target_id=post_id, content=content, reason="other",
+        description="Waiting for approval", priority="normal", source="approval",
+    )
+
+
+async def tell_team_post_waiting(conn, post: Dict[str, Any]) -> None:
+    """Like a new event or resource: the whole VOCHE Team is told. A failure never undoes the post."""
+    try:
+        await NotificationService(conn).notify_admins(NotificationType.MODERATION_ACTION, {
+            "title": "New post to review",
+            "message": f"\"{post['title']}\" is waiting for approval.",
+            "link": "/admin?tab=moderation&view=posts",
+        }, include_security=True)
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"Could not tell the team about a new post: {e}")
+
+
 async def flag_text(conn, target_type: str, target_id: str, *texts: Optional[str]) -> FilterResult:
     """Check any block's text (a Request, a story, a review...) and flag it for the VOCHE Team if needed.
     Never hides or changes the content: the caller decides what to do with the result."""
@@ -373,6 +393,8 @@ class ModerationService:
                     )
                     if report["target_type"] == "comment":
                         await self.model.recount_replies(str(target["post_id"]))
+                    else:
+                        await self.model.recount_posts(str(target["post_id"]))
 
             # 2. The author
             suspended_until = None
@@ -474,6 +496,11 @@ class ModerationService:
                     "message": f"A moderator reviewed your {thing} and it is now visible to everyone.",
                 }
             return None
+        if old_status == "pending" and action in ("hide_content", "delete_content"):  # nobody else ever saw it
+            return {
+                "title": f"Your {thing} was not published",
+                "message": f"The VOCHE Team checked your {thing} and did not publish it.{because}",
+            }
         if action == "hide_content":
             return {
                 "title": f"Your {thing} was hidden",
@@ -482,14 +509,14 @@ class ModerationService:
         if action == "delete_content":
             return {
                 "title": f"Your {thing} was removed",
-                "message": f"A moderator removed your {thing} for breaking the community guidelines.{because}",
+                "message": f"A moderator removed your {thing} for breaking the Code of Conduct.{because}",
             }
 
         removed = f" Your {thing} was also removed." if new_status != old_status and new_status == "removed" else ""
         if action == "warn_user":
             return {
                 "title": "Warning from the moderators",
-                "message": f"Please follow the community guidelines.{because}{removed}",
+                "message": f"Please follow the Code of Conduct.{because}{removed}",
             }
         if action == "suspend_user":
             until = suspended_until.strftime("%d %b %Y, %H:%M UTC") if suspended_until else ""

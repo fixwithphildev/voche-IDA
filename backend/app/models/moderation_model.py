@@ -97,7 +97,7 @@ class ModerationModel(DBModel):
     """Database access for content reports, content states and moderator actions."""
 
     # ------------------------------------------------------------------
-    # Reports raised by the automatic filter
+    # Reports without a reporter: from the automatic filter, or a new post that waits for approval
     # ------------------------------------------------------------------
     async def save_auto_report(
         self,
@@ -108,6 +108,7 @@ class ModerationModel(DBModel):
         description: str,
         priority: str,
         escalation: Optional[str] = None,
+        source: str = "auto_filter",
     ) -> Dict[str, Any]:
         """One open automatic report per item: a later edit refreshes it. An edit never removes an
         escalation tag. "was_critical" and "was_escalated" say what the report already was before."""
@@ -115,7 +116,7 @@ class ModerationModel(DBModel):
             """
             SELECT report_id, priority, escalation FROM content_reports
             WHERE target_type = $1 AND target_id = $2
-              AND source = 'auto_filter' AND status = ANY($3::text[])
+              AND source <> 'user' AND status = ANY($3::text[])
             """,
             target_type, target_id, list(OPEN_REPORT_STATUSES),
         )
@@ -123,13 +124,13 @@ class ModerationModel(DBModel):
             row = await self.conn.fetchrow(
                 """
                 UPDATE content_reports
-                SET reason = $2, description = $3, priority = $4, target_content = $5,
+                SET reason = $2, description = $3, priority = $4, target_content = $5, source = $7,
                     escalation = CASE WHEN escalation_sent_at IS NOT NULL THEN escalation
                                       ELSE COALESCE($6, escalation) END
                 WHERE report_id = $1
                 RETURNING *
                 """,
-                existing["report_id"], reason, description, priority, content, escalation,
+                existing["report_id"], reason, description, priority, content, escalation, source,
             )
         else:
             row = await self.conn.fetchrow(
@@ -138,10 +139,10 @@ class ModerationModel(DBModel):
                     reporter_id, target_type, target_id, target_content,
                     reason, description, status, source, priority, escalation, created_at
                 )
-                VALUES (NULL, $1, $2, $3, $4, $5, 'pending', 'auto_filter', $6, $7, NOW())
+                VALUES (NULL, $1, $2, $3, $4, $5, 'pending', $8, $6, $7, NOW())
                 RETURNING *
                 """,
-                target_type, target_id, content, reason, description, priority, escalation,
+                target_type, target_id, content, reason, description, priority, escalation, source,
             )
         return {
             **self._record_to_dict(row),
@@ -258,6 +259,8 @@ class ModerationModel(DBModel):
             if target_type == "comment":
                 post_id = await self.conn.fetchval("SELECT post_id FROM comments WHERE comment_id = $1", target_id)
                 await self.recount_replies(str(post_id))
+            else:
+                await self.recount_posts(target_id)
         return bool(flagged)
 
     # ------------------------------------------------------------------
@@ -335,6 +338,29 @@ class ModerationModel(DBModel):
             WHERE post_id = $1
             """,
             post_id,
+        )
+
+    async def recount_posts(self, post_id: str) -> None:
+        """The post's forum: post_count counts only the posts everyone can see."""
+        await self.conn.execute(
+            """
+            UPDATE communities c SET updated_at = NOW(), post_count = (
+                SELECT COUNT(*) FROM forum_posts p
+                WHERE p.community_id = c.community_id AND NOT COALESCE(p.is_deleted, FALSE) AND p.moderation_status = 'approved'
+            )
+            WHERE c.community_id = (SELECT community_id FROM forum_posts WHERE post_id = $1)
+            """,
+            post_id,
+        )
+
+    async def close_approval(self, post_id: str) -> None:
+        """The post was deleted, so nobody has to approve it any more."""
+        await self.conn.execute(
+            """
+            UPDATE content_reports SET status = 'resolved', resolved_at = NOW(), resolution_notes = 'The post was deleted'
+            WHERE target_type = 'post' AND target_id = $1 AND source = 'approval' AND status = ANY($2::text[])
+            """,
+            post_id, list(OPEN_REPORT_STATUSES),
         )
 
     async def suspend_user(self, user_id: str, until: Optional[datetime], reason: Optional[str]) -> None:
@@ -482,7 +508,7 @@ class ModerationModel(DBModel):
                 (
                     SELECT COUNT(*) FROM content_reports o
                     WHERE o.target_type = cr.target_type AND o.target_id = cr.target_id
-                      AND o.status IN ('pending', 'under_review')
+                      AND o.status IN ('pending', 'under_review') AND o.source <> 'approval'
                 ) AS open_reports_on_target
             FROM content_reports cr
             LEFT JOIN users ru ON ru.id = cr.reporter_id
@@ -582,7 +608,7 @@ class ModerationModel(DBModel):
             LEFT JOIN forum_posts p ON cr.target_type = 'post' AND p.post_id = cr.target_id
             LEFT JOIN comments c ON cr.target_type = 'comment' AND c.comment_id = cr.target_id
             LEFT JOIN users u ON cr.target_type = 'user' AND u.id = cr.target_id
-            WHERE COALESCE(p.user_id, c.user_id, u.id) = ANY($1::uuid[])
+            WHERE COALESCE(p.user_id, c.user_id, u.id) = ANY($1::uuid[]) AND cr.source <> 'approval'
             GROUP BY 1
             """,
             ids,

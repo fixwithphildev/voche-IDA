@@ -61,7 +61,8 @@ async def admin_overview(conn) -> Dict[str, Any]:
     queues = await conn.fetchrow(
         """
         SELECT
-            (SELECT COUNT(*) FROM content_reports WHERE status = ANY($1::text[])) AS open_reports,
+            (SELECT COUNT(*) FROM content_reports
+              WHERE status = ANY($1::text[]) AND source <> 'approval') AS open_reports,
             (SELECT COUNT(*) FROM content_reports
               WHERE status = ANY($1::text[]) AND priority = 'critical') AS critical_reports,
             (SELECT COUNT(*) FROM content_reports
@@ -77,6 +78,8 @@ async def admin_overview(conn) -> Dict[str, Any]:
             (SELECT COUNT(*) FROM verifications
               WHERE status = 'pending' AND target_type = 'health_worker') AS pending_licences,
             (SELECT COUNT(*) FROM verifications WHERE status = 'pending') AS pending_verifications,
+            (SELECT COUNT(*) FROM content_reports
+              WHERE status = ANY($1::text[]) AND source = 'approval') AS pending_posts,
             (SELECT COUNT(*) FROM resources WHERE approval_status = 'pending') AS pending_resources,
             (SELECT COUNT(*) FROM events WHERE approval_status = 'pending') AS pending_events,
             (SELECT COUNT(*) FROM requests WHERE status = 'pending_security_check') AS pending_requests

@@ -84,6 +84,8 @@ CREATE TABLE users (
     is_active BOOLEAN DEFAULT TRUE,
     profile_completed BOOLEAN DEFAULT FALSE,
     consent_given BOOLEAN DEFAULT FALSE,
+    conduct_version VARCHAR(20),                  -- the Code of Conduct they accepted last, see app/core/conduct.py
+    conduct_accepted_at TIMESTAMPTZ,
     
     -- Profile
     avatar TEXT,
@@ -507,7 +509,7 @@ CREATE TABLE communities (
     icon VARCHAR(255),
     
     -- Moderation
-    moderation_level VARCHAR(50) DEFAULT 'open',  -- open, pre_moderated, restricted
+    moderation_level VARCHAR(50) DEFAULT 'pre_moderated',  -- open: posts appear at once. pre_moderated, restricted: the VOCHE Team approves each post
     
     -- Statistics
     member_count INTEGER DEFAULT 0,
@@ -648,7 +650,7 @@ CREATE TABLE content_reports (
     -- Report Details
     reason VARCHAR(100) NOT NULL,                  -- misinformation, harassment, spam, medical_advice, side_effect, other, self_harm, inappropriate_content
     description TEXT,
-    source VARCHAR(20) DEFAULT 'user',             -- user, auto_filter (no reporter)
+    source VARCHAR(20) DEFAULT 'user',             -- user, auto_filter (the automatic checks), approval (a new post that waits, nothing is wrong with it)
     priority VARCHAR(20) DEFAULT 'normal',         -- normal, high, critical
 
     -- Status
@@ -677,7 +679,7 @@ CREATE TABLE content_reports (
     )),
     CONSTRAINT check_report_reason CHECK (reason IN ('misinformation', 'harassment', 'spam', 'medical_advice', 'other', 'self_harm', 'inappropriate_content', 'side_effect')),
     CONSTRAINT check_report_status CHECK (status IN ('pending', 'reviewed', 'resolved', 'under_review', 'actioned', 'dismissed')),
-    CONSTRAINT check_report_source CHECK (source IN ('user', 'auto_filter')),
+    CONSTRAINT check_report_source CHECK (source IN ('user', 'auto_filter', 'approval')),
     CONSTRAINT check_report_priority CHECK (priority IN ('normal', 'high', 'critical')),
     CONSTRAINT check_report_escalation CHECK (escalation IS NULL OR escalation IN ('pharmacovigilance', 'legal'))
 );

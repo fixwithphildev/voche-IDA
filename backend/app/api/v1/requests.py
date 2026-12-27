@@ -8,7 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
 
 from app.api.dependencies.connections import get_connection
-from app.api.middleware.auth_middleware import auth_middleware
+from app.api.middleware.auth_middleware import auth_middleware, member_middleware
 from app.core.roles import is_security
 from app.models.request_model import RequestModel, ResponseModel
 from app.schemas.blocks import Language
@@ -97,7 +97,7 @@ async def get_request(request_id: UUID, current_user: dict = Depends(auth_middle
 # The author
 # ----------------------------------------------------------------------
 @router.post("", response_model=RequestOut, status_code=status.HTTP_201_CREATED)
-async def create_request(data: RequestCreate, current_user: dict = Depends(auth_middleware), conn=Depends(get_connection)):
+async def create_request(data: RequestCreate, current_user: dict = Depends(member_middleware), conn=Depends(get_connection)):
     """Save a draft. Nobody else sees it until it is submitted."""
     return service.to_out(await service.create_request(conn, current_user, data), current_user)
 
@@ -116,7 +116,7 @@ async def delete_draft(request_id: UUID, current_user: dict = Depends(auth_middl
 
 
 @router.post("/{request_id}/submit", response_model=RequestOut)
-async def submit_request(request_id: UUID, current_user: dict = Depends(auth_middleware), conn=Depends(get_connection)):
+async def submit_request(request_id: UUID, current_user: dict = Depends(member_middleware), conn=Depends(get_connection)):
     """Corporate Requests, any payment, and Requests for patients or caregivers go to the Security check first."""
     return service.to_out(await service.submit_request(conn, current_user, str(request_id)), current_user)
 
@@ -152,7 +152,7 @@ async def answer_request(
     pitch_text: str = Form(..., description="What you can bring, 20 to 5000 characters"),
     availability: Optional[str] = Form(None, description="When you are available"),
     files: Optional[List[UploadFile]] = File(None, description="Up to 3 files: PDF, JPG, PNG or WEBP, 5 MB each"),
-    current_user: dict = Depends(auth_middleware),
+    current_user: dict = Depends(member_middleware),
     conn=Depends(get_connection),
 ):
     """Answer a Request. Who can answer is checked here: audience, verification, company gate."""
@@ -205,6 +205,6 @@ async def request_feedback(request_id: UUID, current_user: dict = Depends(auth_m
 
 @router.post("/{request_id}/feedback", response_model=FeedbackSummary, status_code=status.HTTP_201_CREATED)
 async def rate(request_id: UUID, data: FeedbackCreate,
-               current_user: dict = Depends(auth_middleware), conn=Depends(get_connection)):
+               current_user: dict = Depends(member_middleware), conn=Depends(get_connection)):
     """Once a Request has closed, the author and each matched person rate each other (1 to 5)."""
     return await answers.give_feedback(conn, current_user, str(request_id), data)

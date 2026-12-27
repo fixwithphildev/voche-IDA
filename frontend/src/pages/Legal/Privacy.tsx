@@ -33,7 +33,8 @@ const SECTIONS: LegalSection[] = [
           <li><strong>What you write and share:</strong> posts, comments, reviews, Requests, answers to Requests and the files you attach, messages, surveys, reports and feedback.</li>
           <li><strong>What you do with trials and events:</strong> trials you save, alerts you set, trials you say you are interested in, referrals from your doctor, consent forms you sign and events you register for.</li>
           <li><strong>Questions you ask the VOCHE Assistant,</strong> and its answers.</li>
-          <li><strong>Technical information:</strong> when you last signed in, and the internet address and browser used when you send feedback or when a member of our team takes an action.</li>
+          <li><strong>What you agreed to:</strong> which version of the <Link to="/code-of-conduct">Code of Conduct</Link> you accepted, and when.</li>
+          <li><strong>Technical information:</strong> when you last signed in, when you downloaded your data, and the internet address and browser used when you send feedback or when a member of our team takes an action.</li>
         </ul>
       </>
     ),
@@ -88,7 +89,7 @@ const SECTIONS: LegalSection[] = [
           <li>To run your account and show you trials, resources, events, communities and Requests.</li>
           <li>To check licences and companies, so members can trust the labels they see.</li>
           <li>To let you contact other members, and to apply the limits you set on who can contact you.</li>
-          <li>To keep VOCHE safe: posts, comments and Requests are checked automatically for harmful content, and a member of our team looks at what is flagged or reported.</li>
+          <li>To keep VOCHE safe: a member of our team reads new posts, events and resources before they appear. Posts, comments and Requests are also checked automatically for harmful content, and the team looks at what is flagged or reported.</li>
           <li>To send you notifications you can switch on or off, and messages about your account.</li>
           <li>To improve VOCHE, based on your feedback.</li>
         </ul>
@@ -257,6 +258,11 @@ const SECTIONS: LegalSection[] = [
           correct or delete it. You can also object to how we use it, ask us to limit that use, and take back a
           consent you gave. Taking back consent does not affect what was done before. You can change most of your
           details yourself on your dashboard, and choose which notifications you get.
+        </p>
+        <p>
+          You can download a copy of your information yourself, at any time: on your dashboard, open "Privacy &
+          Security" and choose "Download my data". The file also says what is not in it, such as files you
+          uploaded or your staff records. Write to us if you need those.
         </p>
         <p>
           To use these rights, write to <ContactEmail />. You can also complain to the data protection authority

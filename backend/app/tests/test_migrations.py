@@ -149,5 +149,11 @@ async def test_the_sample_data_loads_on_a_new_database(setup_test_db):
         assert await conn.fetchval("SELECT COUNT(*) FROM marketplace_demand_logs WHERE event_type = 'submitted'") == 3
         assert await conn.fetchval("SELECT COUNT(*) FROM direct_messages") == 2
         assert await conn.fetchval("SELECT COUNT(*) FROM user_connections WHERE status = 'accepted'") == 1
-        reports = await conn.fetch("SELECT source, escalation, escalation_sent_at IS NOT NULL AS sent FROM content_reports ORDER BY source")
-        assert [tuple(r) for r in reports] == [("auto_filter", "pharmacovigilance", False), ("user", "legal", True)]
+        reports = await conn.fetch(
+            "SELECT source, escalation, escalation_sent_at IS NOT NULL AS sent FROM content_reports WHERE status = 'pending' ORDER BY source")
+        assert [tuple(r) for r in reports] == [
+            ("approval", None, False), ("auto_filter", "pharmacovigilance", False), ("user", "legal", True),
+        ]
+        # The team approved one post; the flagged one and the new one wait
+        assert sorted(await conn.fetchval("SELECT array_agg(moderation_status) FROM forum_posts")) == ["approved", "pending", "pending"]
+        assert await conn.fetchval("SELECT SUM(post_count) FROM communities") == 1

@@ -8,8 +8,8 @@ type Tone = 'amber' | 'red';
 
 const STATUS_LABELS: Partial<Record<ModerationStatus, { label: string; hint: string; tone: Tone }>> = {
   pending: {
-    label: 'Pending review',
-    hint: 'Only you can see this until a moderator reviews it.',
+    label: 'Waiting for approval',
+    hint: 'Only you can see this until the VOCHE Team approves it.',
     tone: 'amber',
   },
   flagged: {

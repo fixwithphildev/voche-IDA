@@ -31,6 +31,9 @@ export function useErrorHandler() {
       return;
     }
 
+    // The Code of Conduct dialog opens by itself (see apiClient), and says what to do
+    if (error?.code === 'conduct_required') return;
+
     if (status === 403) {
       toast.error("Access Forbidden", {
         description: message || "You do not have permission to perform this action.",

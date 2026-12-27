@@ -1,12 +1,13 @@
 import Navigation from './Navigation';
 import Footer from './Footer.tsx'
+import ConductDialog from './ConductDialog';
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import FeedbackModal from './FeedbackModal';
 import { useAuth } from '../contexts/AuthContext';
 import { useLiveNotifications } from '../hooks/useNotifications';
 
 // Someone still finishing sign-up can read what they are agreeing to
-const OPEN_DURING_ONBOARDING = ['/privacy', '/terms'];
+const OPEN_DURING_ONBOARDING = ['/privacy', '/terms', '/code-of-conduct'];
 
 export default function Layout() {
   const { user } = useAuth();
@@ -27,6 +28,7 @@ export default function Layout() {
       </main>
       <Footer />
       <FeedbackModal />
+      <ConductDialog quiet={isStaffPage || OPEN_DURING_ONBOARDING.includes(pathname)} />
     </div>
   );
 }

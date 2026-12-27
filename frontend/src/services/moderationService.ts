@@ -55,7 +55,7 @@ export interface QueueItem {
   target_link?: string | null;
   reason: string;
   description?: string | null;
-  source: 'user' | 'auto_filter';
+  source: ReportSource;
   priority: ReportPriority;
   status: string;
   created_at?: string | null;
@@ -92,12 +92,14 @@ export interface QueuePage {
   meta: { total: number; page: number; limit: number; pages: number };
 }
 
+/** user: reports from members. auto_filter: flagged by the automatic checks. approval: new posts, nothing is wrong with them. */
+export type ReportSource = 'user' | 'auto_filter' | 'approval';
+
 export interface QueueFilters {
   status?: 'open' | 'closed' | 'all';
   priority?: ReportPriority;
   target_type?: ReportTargetType;
-  /** user: reports from members. auto_filter: flagged by the automatic checks. */
-  source?: 'user' | 'auto_filter';
+  source?: ReportSource;
   escalation?: EscalationFilter;
   page?: number;
   limit?: number;

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { Card } from '../../components/ui/card';
 import { Skeleton } from '../../components/ui/skeleton';
 import { Button } from '../../components/ui/button';
@@ -513,14 +513,15 @@ export default function PostDetail() {
         </div>
       </Card>
 
-      {/* Community Guidelines */}
+      {/* Code of Conduct */}
       <div className="flex items-start gap-4 p-4 rounded-xl bg-info/10 border border-info/20">
         <ShieldAlert className="text-info shrink-0 mt-0.5" size={20} />
         <div>
-          <h4 className="font-semibold text-info mb-1 text-sm">Community Guidelines</h4>
+          <h4 className="font-semibold text-info mb-1 text-sm">Code of Conduct</h4>
           <p className="text-xs text-muted-foreground leading-relaxed">
             VOCHE is a safe space for support and information. Please be respectful and constructive.
-            Medical advice should only come from qualified professionals.
+            Medical advice should only come from qualified professionals.{' '}
+            <Link to="/code-of-conduct" className="text-info underline">Read the Code of Conduct</Link>
           </p>
         </div>
       </div>

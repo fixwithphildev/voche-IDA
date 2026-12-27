@@ -1,5 +1,6 @@
 import { apiClient } from "../lib/apiClient";
 import { USERS } from "../lib/api";
+import { saveFile } from "../lib/saveFile";
 import type { User } from "../types/db";
 
 export interface OnboardingDetails {
@@ -72,6 +73,22 @@ export const userService = {
    */
   cancelDeletion: async (): Promise<{ success: boolean; message: string }> => {
     const response = await apiClient.post<{ success: boolean; message: string }>(USERS.ME_CANCEL_DELETION);
+    return response.data;
+  },
+
+  /**
+   * Save everything VOCHE keeps about me as a ZIP
+   */
+  downloadMyData: async (): Promise<void> => {
+    const response = await apiClient.get(USERS.ME_EXPORT, { responseType: 'blob' });
+    saveFile(response.data, `voche-my-data-${new Date().toISOString().slice(0, 10)}.zip`);
+  },
+
+  /**
+   * I read the Code of Conduct and will follow it
+   */
+  acceptConduct: async (version: string): Promise<User> => {
+    const response = await apiClient.post<User>(USERS.ME_CONDUCT, { version });
     return response.data;
   },
 

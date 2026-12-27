@@ -52,6 +52,8 @@ async def register(data: RegisterRequest, conn=Depends(get_transaction)):
             last_name=data.last_name, 
             display_name=display_name
         )
+        if data.conduct_version:
+            await user_model.accept_conduct(str(user["id"]), data.conduct_version)
     except Exception as e:
         logging.error(f"Registration error: {e}")
         raise HTTPException(status_code=500, detail="Registration failed")

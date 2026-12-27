@@ -76,8 +76,8 @@ export function useCreatePost(communityId: string) {
       // The API wraps the post as { success, data }
       const post = (result as any)?.data ?? result;
       if (post?.moderation_status === 'pending') {
-        toast.info('Your post is waiting for review', {
-          description: 'A moderator will check it before other members can see it. You can still see it in the feed.',
+        toast.info('Your post is waiting for approval', {
+          description: 'The VOCHE Team checks every post before others can see it. We will tell you when yours is published.',
           duration: 8000,
         });
         return;

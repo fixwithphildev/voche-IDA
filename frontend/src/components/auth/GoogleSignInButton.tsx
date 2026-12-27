@@ -137,8 +137,9 @@ export function GoogleSignInButton({ text = 'continue_with', onCredential, disab
       />
       <p className="text-xs text-center text-muted-foreground leading-snug">
         By continuing with Google, you agree to the{' '}
-        <Link to="/terms" target="_blank" rel="noreferrer" className="text-primary-color hover:underline">Terms of Service</Link> and{' '}
-        <Link to="/privacy" target="_blank" rel="noreferrer" className="text-primary-color hover:underline">Privacy Policy</Link>, and consent to data processing.
+        <Link to="/terms" target="_blank" rel="noreferrer" className="text-primary-color hover:underline">Terms of Service</Link>, the{' '}
+        <Link to="/privacy" target="_blank" rel="noreferrer" className="text-primary-color hover:underline">Privacy Policy</Link> and the{' '}
+        <Link to="/code-of-conduct" target="_blank" rel="noreferrer" className="text-primary-color hover:underline">Code of Conduct</Link>, and consent to data processing.
       </p>
     </div>
   );

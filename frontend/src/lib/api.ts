@@ -25,6 +25,8 @@ export const USERS = {
   NOTIFICATION_PREFERENCES: `${API_BASE}/users/me/preferences/notifications`,
   ME_CANCEL_DELETION: `${API_BASE}/users/me/cancel-deletion`,
   ONBOARDING_COMPLETE: `${API_BASE}/users/onboarding/complete`,
+  ME_EXPORT: `${API_BASE}/users/me/export`,
+  ME_CONDUCT: `${API_BASE}/users/me/code-of-conduct`,
 };
 
 export const DOCTORS = {

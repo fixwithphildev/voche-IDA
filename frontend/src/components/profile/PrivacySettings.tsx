@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { Download, Loader2 } from 'lucide-react';
+import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import { Skeleton } from '../ui/skeleton';
 import { Switch } from '../ui/switch';
@@ -25,6 +27,12 @@ export function PrivacySettings() {
             toast.success('Saved');
         },
         onError: (error) => handleError(error, 'Your choice could not be saved.'),
+    });
+
+    const download = useMutation({
+        mutationFn: userService.downloadMyData,
+        onSuccess: () => toast.success('Your data is in your downloads.', { description: 'Open my-data.html in the ZIP file to read it.' }),
+        onError: (error) => handleError(error, 'Your data could not be downloaded. Please try again.'),
     });
 
     const permission = messaging.data && MESSAGE_PERMISSIONS[messaging.data.message_permission];
@@ -71,6 +79,20 @@ export function PrivacySettings() {
                     >
                         Change
                     </Link>
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                    <div className="space-y-0.5">
+                        <div className="font-medium">Download my data</div>
+                        <div className="text-sm text-muted-foreground">
+                            A copy of what VOCHE keeps about you, such as your profile, posts and messages. Keep the file in a
+                            safe place.
+                        </div>
+                    </div>
+                    <Button variant="outline" size="sm" className="gap-2 shrink-0 self-start" disabled={download.isPending} onClick={() => download.mutate()}>
+                        {download.isPending ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
+                        {download.isPending ? 'Preparing...' : 'Download'}
+                    </Button>
                 </div>
             </div>
         </Card>

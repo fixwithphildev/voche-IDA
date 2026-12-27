@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from app.core.roles import is_admin
 
 from app.api.dependencies.connections import get_connection
-from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_optional
+from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_optional, member_middleware
 from app.models.community_model import CommunityModel, can_view_content
 from app.models.user_model import UserModel
 from app.services.audit_service import AuditService
@@ -186,9 +186,9 @@ async def create_post(
     community_id: UUID,
     request: CreatePostRequest,
     conn=Depends(get_connection),
-    current_user: dict = Depends(auth_middleware),
+    current_user: dict = Depends(member_middleware),
 ):
-    """Create a new forum post in a community. Auth required."""
+    """Create a new forum post. It appears once the VOCHE Team approved it (an admin's own post at once)."""
     model = CommunityModel(conn)
     try:
         payload = request.model_dump()
@@ -196,6 +196,7 @@ async def create_post(
         post = await model.create_post(
             user_id=current_user["id"],
             payload=payload,
+            by_admin=_is_admin(current_user),
         )
         return {"success": True, "data": post}
     except ValueError as e:
@@ -246,7 +247,7 @@ async def edit_post(
     post_id: UUID,
     request: EditPostRequest,
     conn=Depends(get_connection),
-    current_user: dict = Depends(auth_middleware),
+    current_user: dict = Depends(member_middleware),
 ):
     """Edit a post. Only author or admin. Auth required."""
     model = CommunityModel(conn)
@@ -343,7 +344,7 @@ async def reply_to_post(
     post_id: UUID,
     request: CreateCommentRequest,
     conn=Depends(get_connection),
-    current_user: dict = Depends(auth_middleware),
+    current_user: dict = Depends(member_middleware),
 ):
     """Reply to a post. Auth required."""
     model = CommunityModel(conn)
@@ -400,7 +401,7 @@ async def edit_reply(
     comment_id: UUID,
     request: EditCommentRequest,
     conn=Depends(get_connection),
-    current_user: dict = Depends(auth_middleware),
+    current_user: dict = Depends(member_middleware),
 ):
     """Edit a reply/comment. Only author or admin. Auth required."""
     model = CommunityModel(conn)

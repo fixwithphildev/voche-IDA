@@ -74,6 +74,7 @@ class ReportPriority(str, Enum):
 class ReportSource(str, Enum):
     user = "user"                 # a member reported it
     auto_filter = "auto_filter"   # the automatic checks flagged it
+    approval = "approval"         # a new post that waits for approval, nothing is wrong with it
 
 
 class Escalation(str, Enum):
@@ -194,7 +195,7 @@ class QueueItem(BaseModel):
     moderation_score: Optional[float] = None
     flagged_reason: Optional[str] = None
     content_deleted: Optional[bool] = None
-    open_reports_on_target: int = 0
+    open_reports_on_target: int = 0  # without the wait for approval, which is no report
 
     # Its author and their record
     author_id: Optional[UUID] = None

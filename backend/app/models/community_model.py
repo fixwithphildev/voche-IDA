@@ -1,10 +1,12 @@
 import json
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
-from app.core.roles import HEALTH_WORKER, is_admin
+from app.core.roles import HEALTH_WORKER, is_security
 from app.models.base_model import DBModel
 from app.models.moderation_model import ModerationModel, VISIBLE_STATUSES_FOR_AUTHOR
-from app.services.moderation_service import FilterResult, flag_for_review, score_content
+from app.services.moderation_service import (
+    FilterResult, flag_for_review, score_content, send_for_approval, tell_team_post_waiting,
+)
 
 # Shown next to a verified doctor's name
 VERIFIED_HCP_SQL = "(u.user_type = 'healthcare_professional' AND u.is_verified = TRUE) AS author_is_verified_hcp"
@@ -14,13 +16,13 @@ LOCKED_BY_MODERATOR = ("hidden", "removed")
 
 
 def can_view_content(item: Dict[str, Any], viewer: Optional[Dict[str, Any]]) -> bool:
-    """Everyone sees approved content. Authors also see their own held or flagged content; admins see all."""
+    """Everyone sees approved content. Authors also see their own held or flagged content; the VOCHE Team sees all."""
     status = item.get("moderation_status") or "approved"
     if status == "approved":
         return True
     if not viewer:
         return False
-    if is_admin(viewer):
+    if is_security(viewer):
         return True
     return str(item.get("user_id")) == str(viewer.get("id")) and status in VISIBLE_STATUSES_FOR_AUTHOR
 
@@ -349,8 +351,9 @@ class CommunityModel(DBModel):
     # 4. CREATE POST
     # ------------------------------------------------------------------
     async def create_post(
-        self, user_id: str, payload: Dict[str, Any]
+        self, user_id: str, payload: Dict[str, Any], by_admin: bool = False
     ) -> Dict[str, Any]:
+        """The VOCHE Team approves each post, unless the forum is open or an admin writes it."""
         community_id = str(payload["community_id"])
 
         # Validate community exists
@@ -364,11 +367,11 @@ class CommunityModel(DBModel):
         title = payload["title"]
         content = payload["content"]
 
-        # Automatic filter: held posts wait for a moderator, borderline ones go to the queue
+        # The automatic filter can hold any post, and sends borderline ones to the queue
         check = score_content(title, content)
-        moderation_status = "approved"
-        if check.held or community["moderation_level"] == "pre_moderated":
-            moderation_status = "pending"
+        needs_approval = community["moderation_level"] != "open" and not by_admin
+        moderation_status = "pending" if check.held or needs_approval else "approved"
+        only_waits = needs_approval and not check.needs_review
 
         post_type = payload.get("post_type", "discussion")
         tags = json.dumps(payload.get("tags", []))
@@ -401,24 +404,13 @@ class CommunityModel(DBModel):
                 check.reason,
             )
             await self._report_if_needed("post", str(row["post_id"]), content, check)
-            if moderation_status == "pending" and not check.needs_review:
-                # Held only because the community approves every post: it still needs to reach the queue
-                await ModerationModel(self.conn).save_auto_report(
-                    target_type="post",
-                    target_id=str(row["post_id"]),
-                    content=content,
-                    reason="other",
-                    description="Waiting for approval: this community checks every post before it appears",
-                    priority="normal",
-                )
-
-            # Update community post_count
-            await self.conn.execute(
-                "UPDATE communities SET post_count = post_count + 1, updated_at = NOW() WHERE community_id = $1",
-                community_id,
-            )
+            if only_waits:
+                await send_for_approval(self.conn, str(row["post_id"]), content)
+            await ModerationModel(self.conn).recount_posts(str(row["post_id"]))
 
         data = self._record_to_dict(row)
+        if only_waits:
+            await tell_team_post_waiting(self.conn, data)
         if isinstance(data.get("tags"), str):
             try:
                 data["tags"] = json.loads(data["tags"])
@@ -438,7 +430,8 @@ class CommunityModel(DBModel):
     ) -> Optional[Dict[str, Any]]:
         # Verify ownership or admin
         post = await self.conn.fetchrow(
-            "SELECT user_id, title, content, moderation_status FROM forum_posts WHERE post_id = $1 AND is_deleted = FALSE",
+            "SELECT p.user_id, p.title, p.content, p.moderation_status, c.moderation_level "
+            "FROM forum_posts p JOIN communities c USING (community_id) WHERE p.post_id = $1 AND p.is_deleted = FALSE",
             post_id,
         )
         if not post:
@@ -464,8 +457,10 @@ class CommunityModel(DBModel):
 
         set_parts.append("updated_at = NOW()")
 
-        # An author's edit is checked again; it can be held, but an edit never releases held content
+        # An author's edit is checked again, also by the VOCHE Team where it approves each post.
+        # It can be held, but an edit never releases held content
         check = FilterResult()
+        waits_again = False
         if not is_admin:
             new_title = payload.get("title") or post["title"]
             new_content = payload.get("content") or post["content"]
@@ -474,8 +469,10 @@ class CommunityModel(DBModel):
             set_parts.append(f"moderation_score = ${len(vals) - 1}")
             set_parts.append(f"flagged_reason = ${len(vals)}")
             set_parts.append("edited_at = NOW()")
-            if check.held and post["moderation_status"] == "approved":
+            waits_again = post["moderation_status"] == "approved" and (check.held or post["moderation_level"] != "open")
+            if waits_again:
                 set_parts.append("moderation_status = 'pending'")
+        only_waits = waits_again and not check.needs_review
 
         query = f"""
             UPDATE forum_posts
@@ -491,9 +488,15 @@ class CommunityModel(DBModel):
             row = await self.conn.fetchrow(query, *vals)
             if row:
                 await self._report_if_needed("post", post_id, row["content"], check)
+                if only_waits:
+                    await send_for_approval(self.conn, post_id, row["content"])
+                if waits_again:
+                    await ModerationModel(self.conn).recount_posts(post_id)
         if not row:
             return None
         data = self._record_to_dict(row)
+        if only_waits:
+            await tell_team_post_waiting(self.conn, data)
         if isinstance(data.get("tags"), str):
             try:
                 data["tags"] = json.loads(data["tags"])
@@ -508,7 +511,7 @@ class CommunityModel(DBModel):
         self, post_id: str, user_id: str, is_admin: bool = False
     ) -> bool:
         post = await self.conn.fetchrow(
-            "SELECT user_id, community_id FROM forum_posts WHERE post_id = $1 AND is_deleted = FALSE",
+            "SELECT user_id FROM forum_posts WHERE post_id = $1 AND is_deleted = FALSE",
             post_id,
         )
         if not post:
@@ -521,11 +524,8 @@ class CommunityModel(DBModel):
                 "UPDATE forum_posts SET is_deleted = TRUE, updated_at = NOW() WHERE post_id = $1",
                 post_id,
             )
-            # Decrement community post_count
-            await self.conn.execute(
-                "UPDATE communities SET post_count = GREATEST(post_count - 1, 0), updated_at = NOW() WHERE community_id = $1",
-                post["community_id"],
-            )
+            await ModerationModel(self.conn).recount_posts(post_id)
+            await ModerationModel(self.conn).close_approval(post_id)
         return True
 
     # ------------------------------------------------------------------

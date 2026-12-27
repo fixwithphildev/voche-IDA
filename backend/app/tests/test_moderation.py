@@ -220,24 +220,125 @@ async def test_held_post_is_only_visible_to_its_author_and_admins(client, setup)
     assert items[0]["content_status"] == "pending"
 
 
-async def test_posts_in_a_premoderated_community_reach_the_queue(client, setup):
-    community_id = await make_community()
+# ----------------------------------------------------------------------
+# New posts wait for approval
+# ----------------------------------------------------------------------
+async def new_forum() -> str:
+    """A forum as the database makes it: the VOCHE Team approves each post."""
     async with PostgresDB.get_pool().acquire() as conn:
-        await conn.execute(
-            "UPDATE communities SET moderation_level = 'pre_moderated' WHERE community_id = $1", community_id
-        )
-    post = await make_post(client, community_id, setup["author"])
+        return str(await conn.fetchval(
+            "INSERT INTO communities (name, description, type) VALUES ($1, 'Test', 'general') RETURNING community_id", f"Forum {uuid.uuid4()}",
+        ))
+
+
+async def post_count(community_id) -> int:
+    return (await fetchrow("SELECT post_count FROM communities WHERE community_id = $1", community_id))["post_count"]
+
+
+async def told(user, title) -> int:
+    return len(await fetch("SELECT 1 FROM notifications WHERE user_id = $1 AND title = $2", user["id"], title))
+
+
+async def test_a_new_post_appears_once_the_team_publishes_it(client, setup):
+    community_id, admin, author = await new_forum(), setup["admin"], setup["author"]
+    post = await make_post(client, community_id, author)
+    post_id, url = post["post_id"], f"{BASE}/community/{community_id}/posts/{post['post_id']}"
     assert post["moderation_status"] == "pending"
+    assert post_id not in await feed_ids(client, setup["other"]) and post_id in await feed_ids(client, author)
+    assert (await client.get(url)).status_code == 404
+    assert await post_count(community_id) == 0
+    assert await told(admin, "New post to review") == 1
 
-    items = await queue(client, setup["admin"])
-    assert len(items) == 1
-    assert items[0]["post_id"] == post["post_id"]
-    assert items[0]["description"].startswith("Waiting for approval")
+    # It is listed apart from what the automatic checks flagged
+    assert await queue(client, admin, source="auto_filter") == []
+    [item] = await queue(client, admin, source="approval")
+    assert item["post_id"] == post_id and item["priority"] == "normal"
+    overview = (await client.get(f"{BASE}/system/admin/overview", headers=admin["headers"])).json()["queues"]
+    assert overview["pending_posts"] == 1 and overview["open_flags"] == 0 and overview["open_member_reports"] == 0
 
-    res = await decide(client, setup["admin"], items[0]["report_id"], action="approve_content")
+    assert (await decide(client, admin, item["report_id"], action="approve_content")).status_code == 200
+    assert post_id in await feed_ids(client)
+    assert await post_count(community_id) == 1
+    assert await told(author, "Your post is now visible") == 1
+    assert await queue(client, admin, source="approval") == []
+
+    # Waiting for approval is not a report: it never counts against the author
+    assert overview["open_reports"] == 0 and item["open_reports_on_target"] == 0
+    await make_post(client, community_id, author, title="A second one")
+    [item] = await queue(client, admin, source="approval")
+    assert item["author_history"]["reports_received"] == 0
+
+
+async def test_a_post_that_is_not_published(client, setup):
+    community_id, admin, author = await new_forum(), setup["admin"], setup["author"]
+    await make_post(client, community_id, author)
+    [item] = await queue(client, admin, source="approval")
+    await decide(client, admin, item["report_id"], action="delete_content", reason="Please write this as an event")
+    assert await feed_ids(client, author) == {}
+    assert await post_count(community_id) == 0
+    note = await fetchrow("SELECT message FROM notifications WHERE user_id = $1 AND title = 'Your post was not published'", author["id"])
+    assert note["message"].endswith("Reason: Please write this as an event")
+
+
+async def test_what_does_not_wait(client, setup):
+    community_id = await new_forum()
+    assert (await make_post(client, community_id, setup["admin"]))["moderation_status"] == "approved"
+    assert await post_count(community_id) == 1
+
+    # A single forum can be opened by the team, and replies only wait when the automatic checks hold them
+    opened = await make_community()
+    post = await make_post(client, opened, setup["author"])
+    assert post["moderation_status"] == "approved"
+    assert (await make_reply(client, opened, post["post_id"], setup["other"]))["moderation_status"] == "approved"
+
+
+async def test_a_flagged_post_is_only_in_the_flagged_list(client, setup):
+    community_id, admin = await new_forum(), setup["admin"]
+    await make_post(client, community_id, setup["author"], QUESTION_TEXT)
+    assert await queue(client, admin, source="approval") == []
+    [item] = await queue(client, admin, source="auto_filter")
+    assert item["content_status"] == "pending"
+
+
+async def test_an_edit_waits_again(client, setup):
+    community_id, admin, author = await new_forum(), setup["admin"], setup["author"]
+    post = await make_post(client, community_id, author)
+    url = f"{BASE}/community/{community_id}/posts/{post['post_id']}"
+    [item] = await queue(client, admin, source="approval")
+    await decide(client, admin, item["report_id"], action="approve_content")
+
+    res = await client.patch(url, json={"content": CLEAN_TEXT + " It went well."}, headers=author["headers"])
+    assert res.json()["data"]["moderation_status"] == "pending"
+    assert (await client.get(url)).status_code == 404 and await post_count(community_id) == 0
+    [item] = await queue(client, admin, source="approval")
+
+    # A second edit that the automatic checks flag moves it to the flagged list: one open report, not two
+    await client.patch(url, json={"content": QUESTION_TEXT}, headers=author["headers"])
+    assert await queue(client, admin, source="approval") == []
+    [flagged] = await queue(client, admin, source="auto_filter")
+    assert flagged["report_id"] == item["report_id"] and flagged["open_reports_on_target"] == 1
+
+    # An admin's own correction doesn't hide a post
+    await decide(client, admin, flagged["report_id"], action="approve_content")
+    res = await client.patch(url, json={"title": "Sharing how it went"}, headers=admin["headers"])
+    assert res.json()["data"]["moderation_status"] == "approved"
+
+
+async def test_a_deleted_post_leaves_the_queue(client, setup):
+    community_id, author = await new_forum(), setup["author"]
+    post = await make_post(client, community_id, author)
+    res = await client.delete(f"{BASE}/community/{community_id}/posts/{post['post_id']}", headers=author["headers"])
     assert res.status_code == 200
-    assert post["post_id"] in await feed_ids(client, setup["other"])
-    assert (await notifications_for(setup["author"]))[0]["title"] == "Your post is now visible"
+    assert await queue(client, setup["admin"], source="approval") == []
+
+
+async def test_reports_that_hide_a_post_lower_the_count(client, setup):
+    community_id = await make_community()
+    post = await make_post(client, community_id, setup["author"])
+    assert await post_count(community_id) == 1
+    for name in ("r1", "r2", "r3"):
+        await report(client, community_id, await make_user(client, f"{name}@example.com"), post["post_id"])
+    assert await post_count(community_id) == 0
 
 
 async def test_held_reply_is_not_counted_or_announced(client, setup):

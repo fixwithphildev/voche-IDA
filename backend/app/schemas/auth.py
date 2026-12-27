@@ -9,6 +9,7 @@ class RegisterRequest(BaseModel):
     first_name: str
     last_name: str
     user_type: str = Field(..., pattern="^(patient|caregiver|healthcare_professional|researcher|student|civil_society|policymaker|industry|other)$")  # admins are never created by signup: see app/scripts/make_admin.py
+    conduct_version: Optional[str] = Field(None, max_length=20)  # the Code of Conduct they accepted on the form
 
 class LoginRequest(BaseModel):
     email: EmailStr

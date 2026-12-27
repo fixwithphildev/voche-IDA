@@ -20,6 +20,7 @@ import { GoogleSignInButton, isGoogleSignInEnabled } from '../../components/auth
 import { VocheLogo } from '../../components/ui/VocheLogo';
 
 import { useErrorHandler } from '../../hooks/useErrorHandler';
+import { CONDUCT_VERSION } from '../Legal/conduct';
 
 export default function Register() {
   const [firstName, setFirstName] = useState('');
@@ -55,7 +56,7 @@ export default function Register() {
     }
 
     if (!consent) {
-      toast.error('You must agree to the Terms of Service and Privacy Policy');
+      toast.error('Please agree to the Terms of Service, the Privacy Policy and the Code of Conduct');
       return;
     }
 
@@ -65,7 +66,8 @@ export default function Register() {
         password,
         first_name: firstName,
         last_name: lastName,
-        user_type: userType
+        user_type: userType,
+        conduct_version: CONDUCT_VERSION,
       });
       
       toast.success('Registration successful!');
@@ -242,7 +244,7 @@ export default function Register() {
                 required
               />
               <Label htmlFor="consent" className="text-sm font-normal text-muted-foreground leading-snug cursor-pointer">
-                I agree to the <Link to="/terms" target="_blank" rel="noreferrer" className="text-primary-color hover:underline">Terms of Service</Link> and <Link to="/privacy" target="_blank" rel="noreferrer" className="text-primary-color hover:underline">Privacy Policy</Link>, and consent to data processing.
+                I agree to the <Link to="/terms" target="_blank" rel="noreferrer" className="text-primary-color hover:underline">Terms of Service</Link>, the <Link to="/privacy" target="_blank" rel="noreferrer" className="text-primary-color hover:underline">Privacy Policy</Link> and the <Link to="/code-of-conduct" target="_blank" rel="noreferrer" className="text-primary-color hover:underline">Code of Conduct</Link>, and consent to data processing.
               </Label>
             </div>
 
