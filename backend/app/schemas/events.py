@@ -98,6 +98,7 @@ class EventDetailResponse(BaseModel):
     registration_status: Optional[str] = None
     recording_link: Optional[str] = None
     recording_added_at: Optional[datetime] = None
+    starts_at: Optional[datetime] = None  # the moment itself, from the date, the time and the time zone
     approval_status: str = "approved"
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None

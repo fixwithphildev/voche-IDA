@@ -40,6 +40,9 @@ export const eventService = {
     return response.data;
   },
 
+  /** The address of its calendar file. The phone or computer opens it itself, so it is a link and not a request. */
+  calendarFile: (id: string): string => apiClient.getUri({ url: EVENTS.CALENDAR_FILE(id) }),
+
   removeRecording: async (id: string): Promise<void> => {
     await apiClient.delete(EVENTS.RECORDING(id));
   },

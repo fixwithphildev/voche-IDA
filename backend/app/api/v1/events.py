@@ -9,7 +9,7 @@ from datetime import date
 from typing import Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status as http_status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status as http_status
 from app.core.roles import is_admin
 
 from app.api.dependencies.connections import get_connection
@@ -33,7 +33,9 @@ from app.schemas.events import (
 )
 from app.schemas.resources import ApprovalDecisionRequest, ApprovalDecisionResponse
 from app.services.approval_service import ApprovalError, decide_event, tell_admins_event_suggested
+from app.services.event_calendar_service import calendar_file, file_name, starts_at
 from app.services.event_recording_service import remove_recording, set_recording
+from app.services.storage_service import content_disposition
 
 router = APIRouter(prefix="/events", tags=["Events"])
 
@@ -194,7 +196,22 @@ async def get_event_details(
                 },
             },
         )
-    return event
+    return {**event, "starts_at": await starts_at(conn, event)}
+
+
+@router.get("/{event_id}/calendar.ics", response_class=Response)
+async def event_for_a_calendar(event_id: UUID, conn=Depends(get_connection)):
+    """A published event as a calendar file. Public, because phones and calendar programs open it without a sign-in."""
+    event = await EventModel(conn).get_event_details(str(event_id))
+    listed = event and event["approval_status"] == "approved" and event["status"] != "cancelled"
+    start = await starts_at(conn, event) if listed else None
+    if not start:
+        raise HTTPException(status_code=404, detail="Event not found")
+    # "inline", or an iPhone saves a file instead of asking to add the event
+    return Response(calendar_file(event, start), media_type="text/calendar; charset=utf-8", headers={
+        "Content-Disposition": content_disposition(file_name(event), download=False),
+        "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff",
+    })
 
 
 # ─── 3. Register for Event (Auth required) ──────────────────────────────────

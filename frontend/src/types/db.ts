@@ -366,6 +366,7 @@ export interface Event {
   registration_status?: string | null; // yours, only on the event's own page
   recording_link?: string | null;
   recording_added_at?: string | null;
+  starts_at?: string | null; // the moment itself, only on the event's own page. Null: its time zone is unknown
   is_registered?: boolean; // UI Convenience
 }
 

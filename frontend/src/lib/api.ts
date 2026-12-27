@@ -263,6 +263,7 @@ export const EVENTS = {
   PENDING: `${API_BASE}/events/pending`,
   APPROVAL: (id: string) => `${API_BASE}/events/${id}/approval`,
   RECORDING: (id: string) => `${API_BASE}/events/${id}/recording`,
+  CALENDAR_FILE: (id: string) => `${API_BASE}/events/${id}/calendar.ics`,
 };
 
 export const RESOURCES = {

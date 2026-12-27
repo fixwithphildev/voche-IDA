@@ -12,18 +12,17 @@ import {
   Building,
   ArrowLeft,
   Share2,
-  CalendarPlus,
   CheckCircle2,
-  Video,
   PlayCircle,
   Plus
 } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { toast } from 'sonner';
 import { useAuthContext } from '../../contexts/AuthContext';
+import { AddToCalendar } from '../../components/events/AddToCalendar';
 import { RecordingModal } from '../../components/events/RecordingModal';
 import { WatchRecording } from '../../components/events/WatchRecording';
-import { canHaveRecording, isEventOver, isEventPassed, siteName } from '../../utils/events';
+import { canBePlanned, canHaveRecording, isEventOver, isEventPassed, siteName } from '../../utils/events';
 import { isSecurity } from '../../utils/userTypes';
 import type { Event } from '../../types/db';
 
@@ -164,16 +163,6 @@ export default function EventDetail() {
     });
   };
 
-  const handleAddToCalendar = () => {
-    if (!isAuthenticated) {
-      openAuthModal("Sign in to your Voche account to add events to your calendar.");
-      return;
-    }
-    toast.success('Added to Calendar', {
-      description: 'Event has been added to your calendar.'
-    });
-  };
-
   const locationText =
     event.location || (event.type === 'webinar' ? 'Online' : 'Global');
 
@@ -194,20 +183,7 @@ export default function EventDetail() {
         title={event.title}
         description={event.description}
         badgeText={`${event.type} • ${distanceText}`}
-        action={over ? undefined : (
-          <div className="flex gap-3">
-            <Button
-              variant="hero"
-              size="lg"
-              className="font-semibold gap-2 cursor-pointer"
-              onClick={handleAddToCalendar}
-            >
-              <CalendarPlus size={20} />
-              Add to Calendar
-            </Button>
-
-          </div>
-        )}
+        action={canBePlanned(event) ? <AddToCalendar event={event} /> : undefined}
       />
 
       <div className="grid lg:grid-cols-3 gap-8">
@@ -311,17 +287,9 @@ export default function EventDetail() {
               </Button>
             )}
 
-            <div className="space-y-3">
-              <Button variant="outline" className="w-full cursor-pointer gap-2" onClick={handleShare}>
-                <Share2 size={16} /> Share
-              </Button>
-
-              {event.type === 'webinar' && !over && (
-                <Button variant="outline" className="w-full cursor-pointer gap-2">
-                  <Video size={16} /> Test Video Access
-                </Button>
-              )}
-            </div>
+            <Button variant="outline" className="w-full cursor-pointer gap-2" onClick={handleShare}>
+              <Share2 size={16} /> Share
+            </Button>
           </Card>
         </div>
       </div>
