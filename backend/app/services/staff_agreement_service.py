@@ -227,9 +227,10 @@ async def sign(conn, staff: Staff, agreement_id: str, signature: str) -> Dict[st
         if not row["lead_id"]:
             raise _refuse(409, "You don't have a lead yet, so nobody can sign after you. Ask HR to add one in the staff directory.")
         name = _check_signature(signature, row["full_name"])
+        # A draft from HR's old list is one of ours from here on: all three sign in VOCHE, and it gets a PDF
         await conn.execute(
             "UPDATE staff_agreements SET status = 'waiting_for_lead', round = round + 1, person_signature = $2, "
-            "person_signed_at = NOW(), updated_at = NOW() WHERE id = $1", agreement_id, name,
+            "person_signed_at = NOW(), imported_at = NULL, updated_at = NOW() WHERE id = $1", agreement_id, name,
         )
         await _log(conn, staff, "staff.agreement_signed", row)
     return await agreement(conn, staff, agreement_id)

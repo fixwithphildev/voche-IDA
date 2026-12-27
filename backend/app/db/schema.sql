@@ -910,7 +910,8 @@ CREATE TABLE IF NOT EXISTS staff_agreements (
     -- Kept on approval: the person's details of that day, and the signed PDF
     details JSONB,
     pdf BYTEA,
-    -- Signed in HR's old system: the names and days come from HR's list, and the signed PDF is at old_link
+    -- From HR's old list. Signed there: the names and days come from the list, and the signed PDF is at old_link.
+    -- A draft loses imported_at when the person signs it in VOCHE
     imported_at TIMESTAMPTZ,
     old_link VARCHAR(500),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),

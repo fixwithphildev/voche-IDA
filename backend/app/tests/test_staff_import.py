@@ -352,6 +352,27 @@ async def test_drafts(client, team, bodies, policy):  # noqa: F811
     assert (await call(client, team["writer"], "GET", f"/agreements/{writer['id']}"))["deliverables"] == []
 
 
+async def test_a_draft_from_the_list_is_signed_in_voche(client, team, bodies):  # noqa: F811
+    """From the first signature on it is like every other agreement: signed here, with a PDF."""
+    hr = team["hr"]
+    await bring_in(client, hr, bodies["ghfc"], people=PEOPLE, departments=DEPARTMENTS,
+                   agreements="ID,Person,Contract type,Status\n1,Ada Obi,Internship,Draft\n", deliverables=f"Agreement ID,Deliverable,Target date\n1,Map the partners,{day(30)}\n")
+    ada, bo = await staff_login("ada"), await staff_login("bo")
+    [draft] = await call(client, ada, "GET", "/agreements")
+    path = f"/agreements/{draft['id']}"
+    assert (await call(client, ada, "GET", path))["imported_at"]
+    await call(client, ada, "PUT", path, {
+        "summary": "Helps the team", "learning_goals": [{"goal": "Speak in public", "type": "on_the_job"}],
+        "deliverables": [{"what": what, "done_when": "It is online", "target_date": day(30)} for what in ("Map the partners", "Policy brief")]})
+    sent = await call(client, ada, "POST", f"{path}/sign", {"signature": "Ada Obi"})
+    assert sent["status"] == "waiting_for_lead" and not sent["imported_at"]
+    await call(client, bo, "POST", f"{path}/decision", {"approve": True, "round": sent["round"], "signature": "Bo Lind"})
+    done = await call(client, hr, "POST", f"{path}/decision", {"approve": True, "round": sent["round"], "signature": "Test Person"})
+    assert done["status"] == "approved" and not done["imported_at"]
+    res = await client.get(f"{STAFF}{path}/pdf", headers=ada["headers"])
+    assert res.status_code == 200 and res.content.startswith(b"%PDF")
+
+
 async def test_dates_are_read_the_same_way_in_all_lists(client, team, bodies):  # noqa: F811
     people = "Name,Email,Start date\nAda Obi,ada@example.com,03/04/2026\nBo Lind,bo@example.com,25/04/2026\n"
     await bring_in(client, team["hr"], bodies["ghfc"], people=people)

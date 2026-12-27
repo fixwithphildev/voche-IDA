@@ -385,7 +385,8 @@ class StaffAgreement(StaffAgreementRow):
     changes_at: Optional[datetime] = None
     step: Optional[Literal["person", "lead", "hr"]] = None  # what I can do now: write it, or sign it as the lead or HR
     sign_as: Optional[str] = None  # the name I type to sign
-    imported_at: Optional[datetime] = None  # it comes from HR's list. If it is approved, it was signed before VOCHE and has no PDF here
+    # It comes from HR's list, until they sign it here. If it is approved, it was signed before VOCHE and has no PDF here
+    imported_at: Optional[datetime] = None
     old_link: Optional[str] = None  # where the signed PDF is then
     missing: List[str]  # what I still have to write before I can sign
 
