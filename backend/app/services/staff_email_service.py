@@ -14,7 +14,7 @@ after a week. Those who prefer it get it on Mondays, or never, and choose what i
 
 What is in it comes from the same places as the numbers on the tabs, so nobody reads in an email
 what they can't see in the staff area. An email can end up with someone else, so it doesn't say
-who is leaving, and nothing about contracts, surveys or what was written in a check-in or handover.
+who is leaving or what is in the board room, and nothing about contracts, surveys or what was written in a check-in or handover.
 
 Only people who have chosen a password get one. There is no clock here: cron_manager asks every
 hour the server is awake, and the website wakes it up in the morning (frontend/api/morning.js).
@@ -30,12 +30,14 @@ from fastapi import HTTPException
 
 from app.core.config import settings
 from app.services import staff_agreement_service as agreements
+from app.services import staff_board_service as board
 from app.services import staff_calendar_service as calendars
 from app.services import staff_funding_service as funding
 from app.services import staff_leaving_service as leaving
 from app.services import staff_login_service as logins
 from app.services import staff_news_service as news
 from app.services import staff_onboarding_service as onboarding
+from app.services import staff_poll_service as polls
 from app.services import staff_project_service as projects
 from app.services import staff_service as area
 from app.services import staff_task_service as tasks
@@ -132,6 +134,21 @@ async def _projects(conn, staff: Staff, today: date, until: date) -> List[Line]:
     return lines
 
 
+async def _polls(conn, staff: Staff, today: date, until: date) -> List[Line]:
+    lines = []
+    for poll in await polls.for_me(conn, staff):
+        day = poll["closes_on"]
+        # It counts as new again when it is about to close
+        near = "near" if day <= max(today + SOON, until) else "ahead"
+        lines.append(Line(WAITING, f"poll:{poll['id']}:{near}", f"A short poll asks for your answers: “{poll['title']}”. The last day is {_day(day, today).removeprefix('on ')}."))
+    return lines
+
+
+async def _board(conn, staff: Staff) -> List[Line]:
+    what = {"paper": "There is a new paper", "minutes": "There are new minutes", "resolution": "There is a new resolution"}
+    return [Line(INFO, f"board:{item['id']}", f"{what[item['kind']]} in the board room.", once=True) for item in await board.new_items(conn, staff)]
+
+
 async def _lists(conn, staff: Staff, today: date) -> List[Line]:
     lines = []
     for agreement in await agreements.overview(conn, staff):
@@ -201,10 +218,12 @@ async def _all(conn, staff: Staff, left_out: List[str], now: datetime, until: da
         lines += await _projects(conn, staff, now.date(), until)
     if "lists" not in left_out:
         lines += await _lists(conn, staff, now.date())
+        lines += await _polls(conn, staff, now.date(), until)
     if "calendar" not in left_out:
         lines += await _calendar(conn, staff, now, until)
     if "news" not in left_out:
         lines += await _news(conn, staff)
+        lines += await _board(conn, staff)
     return lines
 
 

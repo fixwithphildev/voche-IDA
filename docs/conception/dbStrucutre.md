@@ -415,6 +415,7 @@
 | 👤 `full_name`       | `VARCHAR(255)`    | `NOT NULL`        | Name shown in the staff area              |
 | 🏢 `org_id`          | `UUID`            | `FOREIGN KEY, NULL`| References `organizations(org_id)`; empty for `superadmin`, `hr` and `management` |
 | 🎭 `role`            | `VARCHAR(20)`     | `NOT NULL`        | `superadmin`, `hr`, `management`, `admin`, `lead`, `editor`, `viewer` |
+| ⚖️ `board`           | `VARCHAR(10)`     | `DEFAULT 'no'`    | The board room: `no`, `reads`, `keeps` (also adds and changes papers) |
 | ✅ `is_active`       | `BOOLEAN`         | `DEFAULT TRUE`    | Switched off when somebody leaves         |
 | 👮 `added_by`        | `UUID`            | `FOREIGN KEY, NULL`| References `users(id)`                   |
 | 👀 `last_seen_at`    | `TIMESTAMP`       | `NULL`            | Last visit to the staff area              |
@@ -440,6 +441,7 @@
 | 🚫 `failed_tries`    | `INTEGER`         | `DEFAULT 0`       | Wrong tries in a row. 5: wait 15 minutes. 10: a new code is needed |
 | ⏸️ `locked_until`    | `TIMESTAMP`       | `NULL`            | End of the 15 minutes                     |
 | 🔢 `session_version` | `INTEGER`         | `DEFAULT 1`       | Raised to end every open session          |
+| 👀 `board_seen_at`   | `TIMESTAMP`       | `NULL`            | Last look at the board room. What came later is new |
 | 📅 `created_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | Record creation timestamp                 |
 | 🔄 `updated_at`      | `TIMESTAMP`       | `DEFAULT NOW()`   | Last update timestamp                     |
 
@@ -673,7 +675,7 @@
 | Field                | Type              | Constraints       | Notes                                     |
 | :------------------- | :---------------- | :---------------- | :---------------------------------------- |
 | 🔑 `id`               | `UUID`            | `PRIMARY KEY`     | Unique identifier                         |
-| 🏷️ `kind`             | `VARCHAR(20)`     | `NOT NULL`        | `policy` (also the handbook), `report`, `template`, `drive`, `slack`, `other` |
+| 🏷️ `kind`             | `VARCHAR(20)`     | `NOT NULL`        | `policy` (also the handbook), `course` (also under Learning), `report`, `template`, `drive`, `slack`, `other` |
 | 🏢 `org_id`           | `UUID`            | `FOREIGN KEY, NULL` | References `organizations(org_id)`: who sees it. Empty: everyone |
 | 👥 `department_id`    | `UUID`            | `FOREIGN KEY, NULL` | References `staff_departments(id)`: only this department of the body |
 | 📝 `title`, `text`, `link` | `VARCHAR(200)`, `VARCHAR(500)`, `VARCHAR(500)` | `NOT NULL`, `NULL`, `NOT NULL` | What it is, a few words about it, and where it is |
@@ -775,6 +777,76 @@
 
 ---
 
+### `staff_board_items`
+*The board room: papers, minutes and resolutions. Only for those with a place on the board (`staff_access.board`), see `staff_board_service.py`.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `id`               | `UUID`            | `PRIMARY KEY`     | Unique identifier                         |
+| 🏷️ `kind`             | `VARCHAR(20)`     | `NOT NULL`        | `paper`, `minutes`, `resolution`          |
+| 📝 `title`            | `VARCHAR(200)`    | `NOT NULL`        |                                           |
+| 📅 `dated`            | `DATE`            | `NOT NULL`        | The day of the meeting, or of the decision |
+| 📝 `text`, `link`     | `VARCHAR`         | One of the two    | The file itself stays in Google Drive     |
+| ⚖️ `outcome`          | `VARCHAR(20)`     | `NULL`            | `proposed`, `adopted`, `rejected`. Only for a resolution |
+| 👤 `author_id`        | `UUID`            | `FOREIGN KEY, NULL` | References `staff_access(id)`. Empty: someone who is gone |
+| 📅 `created_at`, `edited_at` | `TIMESTAMP` | `DEFAULT NOW()`, `NULL` | When it was added, and last changed |
+
+---
+
+### `staff_polls`
+*Short polls from HR and management. Who sees the answers, and when: `staff_poll_service.py`.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `id`               | `UUID`            | `PRIMARY KEY`     | Unique identifier                         |
+| 🏢 `org_id`, `department_id` | `UUID`     | `FOREIGN KEY, NULL` | Who is asked. Both empty: everyone      |
+| 📝 `title`, `text`    | `VARCHAR`         | Only `title` is `NOT NULL` | `text`: why they ask             |
+| ❓ `questions`        | `JSONB`           | `NOT NULL`        | A list of `{kind, question, choices}`. `kind`: `choice`, `rating` (1 to 5) or `text`. They never change |
+| 🙈 `anonymous`        | `BOOLEAN`         | `NOT NULL`        | The answers are kept without a name       |
+| 📅 `closes_on`        | `DATE`            | `NOT NULL`        | The last day to answer                    |
+| 📅 `closed_at`        | `TIMESTAMP`       | `NULL`            | Someone closed it before that             |
+| 👤 `author_id`        | `UUID`            | `FOREIGN KEY, NULL` | References `staff_access(id)`           |
+| 📅 `created_at`       | `TIMESTAMP`       | `DEFAULT NOW()`   |                                           |
+
+---
+
+### `staff_poll_people`
+*Who has answered a poll, so that nobody answers twice. Not what, and not when.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `poll_id`, `staff_id` | `UUID`         | `PRIMARY KEY, FOREIGN KEY` | References `staff_polls(id)` and `staff_access(id)` |
+
+---
+
+### `staff_poll_answers`
+*What was answered. There is no time on purpose: with one, the answers to an anonymous poll could be matched to people.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `id`               | `UUID`            | `PRIMARY KEY`     | Unique identifier                         |
+| 📊 `poll_id`          | `UUID`            | `FOREIGN KEY, NOT NULL` | References `staff_polls(id)`        |
+| 👤 `staff_id`         | `UUID`            | `FOREIGN KEY, NULL` | References `staff_access(id)`. Always empty in an anonymous poll |
+| 💬 `answers`          | `JSONB`           | `NOT NULL`        | One for each question, in the same order: the number of the choice (from 0), 1 to 5, a text, or `null` |
+
+---
+
+### `staff_learning`
+*What people have finished: a learning goal of their agreement, a course, or a training of their own. The person writes it; their lead, HR and management read it.*
+
+| Field                | Type              | Constraints       | Notes                                     |
+| :------------------- | :---------------- | :---------------- | :---------------------------------------- |
+| 🔑 `id`               | `UUID`            | `PRIMARY KEY`     | Unique identifier                         |
+| 👤 `staff_id`         | `UUID`            | `FOREIGN KEY, NOT NULL` | References `staff_access(id)`       |
+| 🎯 `agreement_id`, `goal` | `UUID`, `SMALLINT` | `FOREIGN KEY, UNIQUE, NULL` | Which goal of which `staff_agreements(id)`, from 0. Each one once |
+| 🎓 `course_id`        | `UUID`            | `FOREIGN KEY, NULL` | References `staff_links(id)`. Empty once the course is off the list |
+| 📝 `title`            | `VARCHAR`         | `NOT NULL`        | As the goal or the course was called then |
+| 📅 `finished_on`      | `DATE`            | `NOT NULL`        |                                           |
+| 📝 `text`, `link`     | `VARCHAR`         | `NULL`            | What they take from it, and a certificate |
+| 📅 `created_at`       | `TIMESTAMP`       | `DEFAULT NOW()`   |                                           |
+
+---
+
 ### `staff_emails`
 *The morning email to the staff: what someone chose, and what they have been told. Without a row: every working day, about everything. What is in it and when it goes out: `staff_email_service.py`.*
 
@@ -782,7 +854,7 @@
 | :------------------- | :---------------- | :---------------- | :---------------------------------------- |
 | 🔑 `login_id`         | `UUID`            | `PRIMARY KEY, FOREIGN KEY` | References `staff_logins(id)`    |
 | 🔁 `how_often`        | `VARCHAR(10)`     | `DEFAULT 'daily'` | `daily` (working days), `weekly` (Mondays), `never` |
-| 🚫 `left_out`         | `TEXT[]`          | `DEFAULT '{}'`    | What they don't want to hear about: `tasks`, `lists` (agreements, onboarding, leaving), `calendar`, `news` |
+| 🚫 `left_out`         | `TEXT[]`          | `DEFAULT '{}'`    | What they don't want to hear about: `tasks`, `lists` (agreements, polls, onboarding, leaving), `calendar`, `news` (also the board room) |
 | 📨 `told`             | `JSONB`           | `DEFAULT '{}'`    | What still waits and was in an email, with the day of that email. No texts, only what it was about |
 | 📅 `checked_on`       | `DATE`            | `NULL`            | The last morning VOCHE looked if there was something to say |
 

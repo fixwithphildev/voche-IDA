@@ -12,7 +12,7 @@ import { DecisionDialog, EmptyState, LoadingCards, ToneBadge } from '../Admin/Ad
 import { timeAgo, useDialogClasses } from '../Admin/adminUtils';
 import CodeDialog from './CodeDialog';
 import PersonDialog from './PersonDialog';
-import { LOGIN_STATES, ROLES, STAFF_KEY } from './staffRoles';
+import { BOARD_PLACES, LOGIN_STATES, ROLES, STAFF_KEY } from './staffRoles';
 
 /** What stands behind someone's name for those who manage people. */
 function status(p: StaffPerson): string {
@@ -88,6 +88,7 @@ export default function StaffPeople({ me }: { me: StaffMe }) {
                 </p>
                 {p.email && <p className="text-sm text-muted-foreground break-all">{p.email}</p>}
                 {ledBy(p) && <p className="text-sm text-muted-foreground break-words">Leads {ledBy(p)}</p>}
+                {p.board && p.board !== 'no' && <p className="text-sm text-muted-foreground">{BOARD_PLACES[p.board]}</p>}
               </div>
               <div className="flex flex-wrap items-center gap-2 sm:w-64">
                 <ToneBadge tone={ROLES[p.role].tone}>{ROLES[p.role].label}</ToneBadge>

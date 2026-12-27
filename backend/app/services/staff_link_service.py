@@ -1,6 +1,6 @@
 """
-The handbook and the links of the staff (migration 028): policies, reports, templates, Drive
-folders and Slack channels.
+The handbook and the links of the staff (migration 028): policies, courses, reports, templates, Drive
+folders and Slack channels. Who has finished a course: staff_learning_service.py.
 
 Who sees them, and who can add them for whom: staff_audience_service.py. Only HR and the IT
 department keep the handbook and the policies. A link belongs to those it is for and not to

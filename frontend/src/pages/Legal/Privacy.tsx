@@ -156,6 +156,8 @@ const SECTIONS: LegalSection[] = [
           <li><strong>Your contract details:</strong> the type of contract, weekly hours, and start and end date.</li>
           <li><strong>Your goals and learning agreements:</strong> what you will deliver and learn, comments that ask for changes, and the typed signatures with their dates.</li>
           <li><strong>Your work:</strong> your tasks and deliverables, how far they are, comments on them and your regular check-ins, the projects and calls for funding you look after or work on, and the meeting notes that name you.</li>
+          <li><strong>What you learn:</strong> the learning goals you have reached, the courses and trainings you have finished, and your notes and links about them.</li>
+          <li><strong>Your answers to short polls:</strong> each poll says before you answer whether it is anonymous. For an anonymous poll we keep a list of who has answered, so that nobody answers twice, but not which answers are yours.</li>
           <li><strong>Joining and leaving:</strong> the checklists for your first and last weeks and, when you leave, your handover, your answers to the exit survey and your work certificate.</li>
           <li><strong>Calendar and emails:</strong> the days you say you are away, without a reason, and which emails you want from the staff area.</li>
         </ul>
@@ -170,10 +172,11 @@ const SECTIONS: LegalSection[] = [
         <ul>
           <li><strong>The people of your body:</strong> your name, role, job details and what you add yourself, the days you are away, and the projects and calls for funding you work on. On the day you start, a welcome post shows them your name, job title and department. You can change or remove it.</li>
           <li><strong>The people you work with:</strong> your department, and those who have the same lead, can see your deliverables and the tasks that are shared with the team. Those who work on a project with you can see your tasks in it and the comments on them. Meeting notes, with what you agreed to do, are for everyone the meeting is for.</li>
-          <li><strong>Your lead:</strong> also your email address, contract details, agreements, all your tasks and check-ins, your checklists and your handover.</li>
+          <li><strong>Your lead:</strong> also your email address, contract details, agreements, all your tasks and check-ins, what you learn, your checklists and your handover.</li>
           <li><strong>The admins of your body:</strong> also your email address and when you last used the staff area.</li>
-          <li><strong>HR and management</strong> (the Executive Director): all of this, for every body. They can download lists of people, tasks and projects, and each download is recorded. Only HR can read your answers to the exit survey.</li>
-          <li><strong>The IT department:</strong> what the people of every body can see, your email address and when you last used the staff area, but not your contract details, agreements, check-ins or exit survey.</li>
+          <li><strong>HR and management</strong> (the Executive Director): all of this, for every body. They can download lists of people, tasks and projects, and each download is recorded. They see your answers to a poll with names. The results of an anonymous poll show only once it is closed and at least 5 people have answered. Only HR can read your answers to the exit survey.</li>
+          <li><strong>The IT department:</strong> what the people of every body can see, your email address and when you last used the staff area, but not your contract details, agreements, check-ins, learning, answers to polls or exit survey.</li>
+          <li><strong>The board:</strong> its papers, minutes and resolutions are only for its members. The IT department decides who gets access. HR, management and the admins of a body can see who has it, but only members of the board can open the board room.</li>
         </ul>
         <p>Before you sign an agreement for the first time, only you can open it.</p>
         <p>

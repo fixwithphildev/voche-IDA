@@ -3,6 +3,7 @@ import { STAFF } from '../lib/api';
 import { saveFile } from '../lib/saveFile';
 import { staffSession } from '../lib/staffSession';
 
+export type BoardPlace = 'no' | 'reads' | 'keeps';
 export type StaffRole = 'superadmin' | 'hr' | 'management' | 'admin' | 'lead' | 'editor' | 'viewer';
 
 /** One of the main bodies that run VOCHE together. */
@@ -58,6 +59,11 @@ export interface StaffMe {
   funding_waiting: number;
   /** Projects I lead whose deadline has passed, or without news for a month */
   projects_waiting: number;
+  /** no: the board room is closed to me. keeps: I add and change its papers */
+  board: BoardPlace;
+  board_new: number;
+  /** Polls I haven't answered yet */
+  polls_waiting: number;
   bodies: StaffBody[];
 }
 
@@ -73,6 +79,7 @@ export interface StaffPerson {
   email?: string | null;
   last_seen_at?: string | null;
   login_state?: LoginState | null;
+  board?: BoardPlace | null;
   can_make_code: boolean;
   is_me: boolean;
 }
@@ -98,6 +105,7 @@ export interface NewStaffPerson {
   org_id?: string;
   /** The departments they lead */
   leads?: string[];
+  board?: BoardPlace;
 }
 
 export type ContractType = 'staff' | 'contributor' | 'intern' | 'volunteer' | 'consultant';
@@ -503,7 +511,7 @@ export interface Calendar {
   can_be_away: boolean;
 }
 
-export type LinkKind = 'policy' | 'report' | 'template' | 'drive' | 'slack' | 'other';
+export type LinkKind = 'policy' | 'course' | 'report' | 'template' | 'drive' | 'slack' | 'other';
 /** Only the handbook and the policies have a version and a date. */
 export type LinkValues = { title: string; text: string; link: string; version: string; dated: string | null };
 export interface StaffLink extends NewsAudience {
@@ -522,6 +530,98 @@ export interface StaffLinkList {
   audiences: NewsAudience[];
   can_add_policies: boolean;
 }
+
+/** The board room: only for the members of the board. */
+export type BoardKind = 'paper' | 'minutes' | 'resolution';
+export type BoardOutcome = 'proposed' | 'adopted' | 'rejected';
+export type BoardValues = { title: string; dated: string; text: string; link: string; outcome: BoardOutcome | null };
+export interface BoardItem {
+  id: string;
+  kind: BoardKind;
+  title: string;
+  /** Of the meeting, or of the decision */
+  dated: string;
+  text?: string | null;
+  link?: string | null;
+  outcome?: BoardOutcome | null;
+  /** None: someone who is gone */
+  author_name?: string | null;
+  created_at: string;
+  edited_at?: string | null;
+  is_new: boolean;
+}
+export interface BoardRoom {
+  items: BoardItem[];
+  members: { staff_id: string; full_name: string; keeps: boolean; is_me: boolean }[];
+  can_edit: boolean;
+  as_of: string;
+}
+
+export type QuestionKind = 'choice' | 'rating' | 'text';
+export interface PollQuestion { kind: QuestionKind; question: string; choices: string[] }
+export interface PollValues { title: string; text: string; anonymous: boolean; closes_on: string; questions: PollQuestion[] }
+export interface Poll extends NewsAudience, PollValues {
+  id: string;
+  closed: boolean;
+  author_name?: string | null;
+  created_at: string;
+  /** By me */
+  answered: boolean;
+  my_turn: boolean;
+  /** These two: only for HR and management */
+  people_asked?: number | null;
+  people_answered?: number | null;
+}
+export interface PollList {
+  polls: Poll[];
+  can_make: boolean;
+  /** Whom I can ask */
+  audiences: NewsAudience[];
+}
+/** The number of the choice (0 is the first), 1 to 5, or a text. */
+export type PollAnswer = number | string | null;
+export interface PollResults {
+  poll: Poll;
+  /** An anonymous poll that is still open, or with too few answers */
+  hidden?: 'open' | 'few' | null;
+  questions: (PollQuestion & {
+    answered: number;
+    /** For each choice, or for 1 to 5. The names are empty in an anonymous poll */
+    counts: { count: number; names: string[] }[];
+    average?: number | null;
+    texts: { text: string; full_name?: string | null }[];
+  })[];
+}
+
+export interface LearningRecord {
+  id: string;
+  /** It was a learning goal of an agreement */
+  goal?: number | null;
+  course_id?: string | null;
+  title: string;
+  finished_on: string;
+  text?: string | null;
+  link?: string | null;
+}
+export interface LearningGoal { goal: string; type: LearningType | null; agreement_id: string; number: number; finished_on?: string | null }
+export interface Learner {
+  staff_id: string;
+  full_name: string;
+  body_name?: string | null;
+  department_name?: string | null;
+  is_mine: boolean;
+  goals: LearningGoal[];
+  records: LearningRecord[];
+}
+export interface Learning {
+  /** Me first, then my people, or everyone for HR and management */
+  people: Learner[];
+  courses: StaffLink[];
+  can_record: boolean;
+}
+/** Only a training of my own has a title. */
+export type LearningValues = { title: string; finished_on: string; text: string; link: string };
+export type LearningAbout = { agreement_id?: string; goal?: number; course_id?: string };
 
 export type FundingStage =
   | 'forthcoming' | 'available' | 'pursuing_coordinator' | 'coordinator_found' | 'in_consortium' | 'writing' | 'submitted' | 'awarded' | 'unsuccessful' | 'no_go';
@@ -816,7 +916,7 @@ export const staffService = {
   people: async (): Promise<StaffPerson[]> => (await apiClient.get(STAFF.PEOPLE)).data,
   newCode: async (id: string): Promise<StaffPersonWithCode> => (await apiClient.post(STAFF.NEW_CODE(id))).data,
   addPerson: async (person: NewStaffPerson): Promise<StaffPersonWithCode> => (await apiClient.post(STAFF.PEOPLE, person)).data,
-  updatePerson: async (id: string, changes: Partial<Pick<StaffPerson, 'full_name' | 'role' | 'is_active'> & Pick<NewStaffPerson, 'leads'>>): Promise<StaffPerson> =>
+  updatePerson: async (id: string, changes: Partial<Pick<StaffPerson, 'full_name' | 'role' | 'is_active'> & Pick<NewStaffPerson, 'leads' | 'board'>>): Promise<StaffPerson> =>
     (await apiClient.patch(STAFF.PERSON(id), changes)).data,
   updateBody: async (orgId: string, changes: Partial<BodyDetails>): Promise<StaffBody> =>
     (await apiClient.patch(STAFF.BODY(orgId), changes)).data,
@@ -922,6 +1022,22 @@ export const staffService = {
     (await apiClient.post(STAFF.LINKS, values)).data,
   editLink: async (id: string, values: LinkValues): Promise<StaffLink> => (await apiClient.put(STAFF.LINK(id), values)).data,
   removeLink: async (id: string): Promise<void> => { await apiClient.delete(STAFF.LINK(id)); },
+  boardRoom: async (): Promise<BoardRoom> => (await apiClient.get(STAFF.BOARD)).data,
+  /** I have read the list as it was then. */
+  boardSeen: async (asOf: string): Promise<void> => { await apiClient.put(STAFF.BOARD_SEEN, { as_of: asOf }); },
+  addToBoard: async (values: BoardValues & { kind: BoardKind }): Promise<BoardItem> => (await apiClient.post(STAFF.BOARD, values)).data,
+  editBoardItem: async (id: string, values: BoardValues): Promise<BoardItem> => (await apiClient.put(STAFF.BOARD_ITEM(id), values)).data,
+  removeBoardItem: async (id: string): Promise<void> => { await apiClient.delete(STAFF.BOARD_ITEM(id)); },
+  polls: async (): Promise<PollList> => (await apiClient.get(STAFF.POLLS)).data,
+  startPoll: async (values: PollValues & Pick<NewsAudience, 'org_id' | 'department_id'>): Promise<Poll> => (await apiClient.post(STAFF.POLLS, values)).data,
+  answerPoll: async (id: string, answers: PollAnswer[]): Promise<void> => { await apiClient.post(STAFF.POLL_ANSWERS(id), { answers }); },
+  pollResults: async (id: string): Promise<PollResults> => (await apiClient.get(STAFF.POLL_RESULTS(id))).data,
+  closePoll: async (id: string): Promise<Poll> => (await apiClient.post(STAFF.CLOSE_POLL(id))).data,
+  removePoll: async (id: string): Promise<void> => { await apiClient.delete(STAFF.POLL(id)); },
+  learning: async (): Promise<Learning> => (await apiClient.get(STAFF.LEARNING)).data,
+  addLearning: async (values: LearningValues & LearningAbout): Promise<Learning> => (await apiClient.post(STAFF.LEARNING, values)).data,
+  editLearning: async (id: string, values: LearningValues): Promise<Learning> => (await apiClient.put(STAFF.LEARNING_RECORD(id), values)).data,
+  removeLearning: async (id: string): Promise<void> => { await apiClient.delete(STAFF.LEARNING_RECORD(id)); },
   calendar: async (first: string, last: string): Promise<Calendar> => (await apiClient.get(STAFF.CALENDAR, { params: { first, last } })).data,
   addToCalendar: async (values: CalendarValues & { kind: CalendarKind } & Pick<NewsAudience, 'org_id' | 'department_id'>): Promise<CalendarEntry> =>
     (await apiClient.post(STAFF.CALENDAR, values)).data,

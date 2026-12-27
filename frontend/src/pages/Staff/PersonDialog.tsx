@@ -12,9 +12,10 @@ import { Label } from '../../components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
 import { Switch } from '../../components/ui/switch';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
-import { staffService, type StaffMe, type StaffPerson, type StaffPersonWithCode, type StaffRole } from '../../services/staffService';
+import { staffService, type BoardPlace, type StaffMe, type StaffPerson, type StaffPersonWithCode, type StaffRole } from '../../services/staffService';
 import { useDialogClasses } from '../Admin/adminUtils';
-import { ALL_BODIES_ROLES, BODY_ROLES, ROLES, shortName, STAFF_KEY } from './staffRoles';
+import PickOne from './PickOne';
+import { ALL_BODIES_ROLES, BOARD_PLACES, BODY_ROLES, ROLES, shortName, STAFF_KEY } from './staffRoles';
 
 /** Adds someone (no person), or changes their name, role, the departments they lead and their access. Superadmins only. */
 export default function PersonDialog({ person, me, startBody = '', onCode, onClose }: {
@@ -27,6 +28,7 @@ export default function PersonDialog({ person, me, startBody = '', onCode, onClo
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<StaffRole>(person?.role ?? 'viewer');
   const [orgId, setOrgId] = useState(startBody);
+  const [board, setBoard] = useState<BoardPlace>(person?.board ?? 'no');
   const [active, setActive] = useState(person?.is_active ?? true);
   const [ticked, setTicked] = useState<string[] | null>(null); // null: nothing changed yet
   const departments = useQuery({ queryKey: [...STAFF_KEY, 'departments'], queryFn: staffService.departments });
@@ -45,9 +47,9 @@ export default function PersonDialog({ person, me, startBody = '', onCode, onClo
   const save = useMutation({
     mutationFn: (): Promise<StaffPersonWithCode> => person
       ? staffService.updatePerson(person.id, person.is_me ? { full_name: name } : {
-          full_name: name, role, is_active: active, ...(askLeads && ticked && { leads }),
+          full_name: name, role, is_active: active, board, ...(askLeads && ticked && { leads }),
         })
-      : staffService.addPerson({ full_name: name, email: email.trim(), role, ...(!forAllBodies && { org_id: orgId }), ...(askLeads && { leads }) }),
+      : staffService.addPerson({ full_name: name, email: email.trim(), role, board, ...(!forAllBodies && { org_id: orgId }), ...(askLeads && { leads }) }),
     onSuccess: async (saved) => {
       await queryClient.invalidateQueries({ queryKey: STAFF_KEY });
       onClose();
@@ -138,6 +140,12 @@ export default function PersonDialog({ person, me, startBody = '', onCode, onClo
                   </p>
                 </fieldset>
               )}
+              <PickOne
+                id="person-board" label="Board room" none="Not on the board" value={board === 'no' ? '' : board}
+                onChange={v => setBoard((v || 'no') as BoardPlace)} options={Object.entries(BOARD_PLACES).map(([id, label]) => ({ id, name: label }))}
+                hint={board === 'no' ? 'Only for the members of IDA’s board: its papers, minutes and resolutions.'
+                  : board === 'reads' ? 'They read the papers, minutes and resolutions of the board.' : 'They read everything there, and they add, change and remove it.'}
+              />
               {person && (
                 <div className="flex items-center justify-between gap-4 rounded-lg border border-[hsl(var(--border))] p-3">
                   <div>

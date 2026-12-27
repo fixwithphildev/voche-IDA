@@ -807,6 +807,7 @@ CREATE TABLE IF NOT EXISTS staff_access (
     full_name VARCHAR(255) NOT NULL,
     org_id UUID REFERENCES organizations(org_id) ON DELETE CASCADE,
     role VARCHAR(20) NOT NULL,
+    board VARCHAR(10) NOT NULL DEFAULT 'no',  -- the board room. reads: a member. keeps: also adds and changes
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     added_by UUID REFERENCES users(id) ON DELETE SET NULL,
     last_seen_at TIMESTAMPTZ,
@@ -814,6 +815,7 @@ CREATE TABLE IF NOT EXISTS staff_access (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT check_staff_email CHECK (email = LOWER(email)),
     CONSTRAINT check_staff_role CHECK (role IN ('superadmin', 'hr', 'management', 'admin', 'lead', 'editor', 'viewer')),
+    CONSTRAINT check_staff_board CHECK (board IN ('no', 'reads', 'keeps')),
     CONSTRAINT check_staff_scope CHECK ((role IN ('superadmin', 'hr', 'management')) = (org_id IS NULL))
 );
 
@@ -835,6 +837,7 @@ CREATE TABLE IF NOT EXISTS staff_logins (
     locked_until TIMESTAMPTZ,
     session_version INTEGER NOT NULL DEFAULT 1,  -- raised to end every open session
     news_seen_at TIMESTAMPTZ,            -- what was posted in staff_news after this is new to them
+    board_seen_at TIMESTAMPTZ,           -- the same for staff_board_items
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CONSTRAINT check_staff_login_email CHECK (email = LOWER(email))
@@ -1116,7 +1119,7 @@ CREATE TABLE IF NOT EXISTS staff_links (
     dated DATE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     edited_at TIMESTAMPTZ,
-    CONSTRAINT check_staff_link_kind CHECK (kind IN ('policy', 'report', 'template', 'drive', 'slack', 'other')),
+    CONSTRAINT check_staff_link_kind CHECK (kind IN ('policy', 'course', 'report', 'template', 'drive', 'slack', 'other')),
     CONSTRAINT check_staff_link_department CHECK (department_id IS NULL OR org_id IS NOT NULL),
     CONSTRAINT check_staff_link_dated CHECK ((kind = 'policy') = (dated IS NOT NULL) AND (kind = 'policy' OR version IS NULL))
 );
@@ -1246,6 +1249,72 @@ CREATE INDEX IF NOT EXISTS idx_staff_project_updates_project_id ON staff_project
 ALTER TABLE staff_tasks ADD COLUMN IF NOT EXISTS project_id UUID REFERENCES staff_projects(id) ON DELETE SET NULL
     CONSTRAINT check_staff_task_project CHECK (project_id IS NULL OR kind = 'project');
 CREATE INDEX IF NOT EXISTS idx_staff_tasks_project_id ON staff_tasks (project_id);
+
+-- The board room: papers, minutes and resolutions, only for the members of the board (staff_access.board)
+CREATE TABLE IF NOT EXISTS staff_board_items (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    kind VARCHAR(20) NOT NULL,
+    title VARCHAR(200) NOT NULL,
+    dated DATE NOT NULL,                      -- of the meeting, or of the decision
+    text VARCHAR(10000),
+    link VARCHAR(500),                        -- the file stays where the board keeps it, such as Google Drive
+    outcome VARCHAR(20),                      -- only a resolution
+    author_id UUID REFERENCES staff_access(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    edited_at TIMESTAMPTZ,
+    CONSTRAINT check_staff_board_kind CHECK (kind IN ('paper', 'minutes', 'resolution')),
+    CONSTRAINT check_staff_board_outcome CHECK ((kind = 'resolution') = (outcome IS NOT NULL) AND outcome IN ('proposed', 'adopted', 'rejected')),
+    CONSTRAINT check_staff_board_written CHECK (text IS NOT NULL OR link IS NOT NULL)
+);
+
+-- Short polls for the staff, with or without names. HR and management write them and see the results
+CREATE TABLE IF NOT EXISTS staff_polls (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    org_id UUID REFERENCES organizations(org_id) ON DELETE CASCADE,         -- who is asked. NULL: everyone
+    department_id UUID REFERENCES staff_departments(id) ON DELETE CASCADE,  -- only this department of the body
+    title VARCHAR(200) NOT NULL,
+    text VARCHAR(2000),
+    questions JSONB NOT NULL,                 -- up to 10: kind (choice, rating, text), question, choices. Never changed
+    anonymous BOOLEAN NOT NULL,
+    closes_on DATE NOT NULL,                  -- the last day to answer
+    closed_at TIMESTAMPTZ,                    -- closed before that. It never opens again
+    author_id UUID REFERENCES staff_access(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT check_staff_poll_department CHECK (department_id IS NULL OR org_id IS NOT NULL)
+);
+
+-- Who has answered, so that nobody is asked twice
+CREATE TABLE IF NOT EXISTS staff_poll_people (
+    poll_id UUID NOT NULL REFERENCES staff_polls(id) ON DELETE CASCADE,
+    staff_id UUID NOT NULL REFERENCES staff_access(id) ON DELETE CASCADE,
+    PRIMARY KEY (poll_id, staff_id)
+);
+
+-- What they answered. In an anonymous poll without who it was, and never with a time
+CREATE TABLE IF NOT EXISTS staff_poll_answers (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    poll_id UUID NOT NULL REFERENCES staff_polls(id) ON DELETE CASCADE,
+    staff_id UUID REFERENCES staff_access(id) ON DELETE CASCADE,  -- NULL: anonymous
+    answers JSONB NOT NULL                    -- one for each question, in the same order
+);
+CREATE INDEX IF NOT EXISTS idx_staff_poll_answers_poll_id ON staff_poll_answers (poll_id);
+
+-- What the staff have learned: a goal of their agreement, a course from staff_links, or a training of their own
+CREATE TABLE IF NOT EXISTS staff_learning (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    staff_id UUID NOT NULL REFERENCES staff_access(id) ON DELETE CASCADE,
+    agreement_id UUID REFERENCES staff_agreements(id) ON DELETE CASCADE,  -- with goal: which goal of which agreement
+    goal SMALLINT,                                                        -- 0 is the first one
+    course_id UUID REFERENCES staff_links(id) ON DELETE SET NULL,
+    title VARCHAR(500) NOT NULL,              -- of a goal or a course: as it was on that day
+    finished_on DATE NOT NULL,
+    text VARCHAR(2000),
+    link VARCHAR(500),                        -- such as the certificate
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT check_staff_learning_goal CHECK ((agreement_id IS NULL) = (goal IS NULL) AND (goal IS NULL OR course_id IS NULL)),
+    CONSTRAINT unique_staff_learning_goal UNIQUE (agreement_id, goal)
+);
+CREATE INDEX IF NOT EXISTS idx_staff_learning_staff_id ON staff_learning (staff_id);
 
 -- -----------------------------------------------------------------------------
 -- working_group_members: User membership in working groups

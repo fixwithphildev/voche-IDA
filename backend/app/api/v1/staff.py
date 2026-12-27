@@ -9,6 +9,7 @@ Leaving, and the alumni: services/staff_leaving_service.py.
 News: services/staff_news_service.py. The calendar: services/staff_calendar_service.py.
 The handbook and the links: services/staff_link_service.py. The emails: services/staff_email_service.py.
 Meeting notes: services/staff_meeting_service.py. Projects: services/staff_project_service.py.
+The board room: services/staff_board_service.py. Polls: services/staff_poll_service.py. Learning: services/staff_learning_service.py.
 The fundraising list: services/staff_funding_service.py. The lists from before VOCHE: services/staff_import_service.py.
 The dashboard: services/staff_dashboard_service.py.
 """
@@ -24,28 +25,32 @@ from app.api.middleware.auth_middleware import security_optional
 from app.schemas.staff import (
     CalendarDay,
     StaffAgreement, StaffAgreementDecision, StaffAgreementRow, StaffAgreementSign, StaffAgreementStart, StaffAgreementText,
-    StaffAlumniChoice, StaffAlumnus, StaffBody, StaffBodyUpdate, StaffCalendar, StaffCalendarCreate, StaffCalendarEntry, StaffCalendarValues,
+    StaffAlumniChoice, StaffAlumnus, StaffBoardCreate, StaffBoardItem, StaffBoardRoom, StaffBoardValues, StaffBody, StaffBodyUpdate, StaffCalendar, StaffCalendarCreate, StaffCalendarEntry, StaffCalendarValues,
     StaffCertificateValues, StaffCheckin, StaffCheckinSetting, StaffChecklist, StaffChecklists, StaffChoosePassword, StaffCode,
     StaffDashboard, StaffDepartment, StaffDepartmentCreate, StaffDepartmentUpdate, StaffEmailChoice, StaffEmails,
-    StaffEntry, StaffEntryUpdate, StaffFunding, StaffFundingCall, StaffFundingCreate, StaffFundingStage, StaffFundingValues, StaffHandover, StaffImport, StaffImportList, StaffImportOutcome, StaffImportSave, StaffItemCreate, StaffItemValues, StaffLastDay, StaffLeavingList, StaffLeavingPerson, StaffLink, StaffLinkCreate, StaffLinks, StaffLinkValues, StaffMe,
+    StaffEntry, StaffEntryUpdate, StaffFunding, StaffFundingCall, StaffFundingCreate, StaffFundingStage, StaffFundingValues, StaffHandover, StaffImport, StaffImportList, StaffImportOutcome, StaffImportSave, StaffItemCreate, StaffItemValues, StaffLastDay, StaffLearning, StaffLearningCreate, StaffLearningValues, StaffLeavingList, StaffLeavingPerson, StaffLink, StaffLinkCreate, StaffLinks, StaffLinkValues, StaffMe,
     StaffMeeting, StaffMeetingCreate, StaffMeetingEdit, StaffMeetingReader, StaffMeetings,
     StaffNews, StaffNewsCreate, StaffNewsEdit, StaffNewsPost, StaffNewsSeen, StaffPerson, StaffPersonCreate, StaffPersonUpdate, StaffPersonWithCode,
+    StaffPoll, StaffPollAnswers, StaffPollCreate, StaffPollResults, StaffPolls,
     StaffProject, StaffProjectChoice, StaffProjectCreate, StaffProjects, StaffProjectUpdateCreate, StaffProjectValues, StaffSession,
     StaffSignIn, StaffStep, StaffStepValues, StaffSurvey, StaffTaskComment, StaffTaskCreate, StaffTaskDecision, StaffTaskEdit, StaffTasks, StaffTaskUpdate, StaffTaskWithNotes, StaffTick,
 )
 from app.services import staff_agreement_service as agreements
+from app.services import staff_board_service as board
 from app.services import staff_calendar_service as calendars
 from app.services import staff_dashboard_service as dashboards
 from app.services import staff_directory_service as directory
 from app.services import staff_email_service as emails
 from app.services import staff_funding_service as funding
 from app.services import staff_import_service as imports
+from app.services import staff_learning_service as learning
 from app.services import staff_leaving_service as leaving
 from app.services import staff_link_service as links
 from app.services import staff_login_service as logins
 from app.services import staff_meeting_service as meetings
 from app.services import staff_news_service as news
 from app.services import staff_onboarding_service as onboarding
+from app.services import staff_poll_service as polls
 from app.services import staff_project_service as projects
 from app.services import staff_service as service
 from app.services import staff_task_service as tasks
@@ -101,6 +106,8 @@ async def my_access(staff: service.Staff = Depends(require_staff), conn=Depends(
         "news_unread": await news.unread(conn, staff),
         "funding_waiting": await funding.waiting_for_me(conn, staff),
         "projects_waiting": await projects.waiting_for_me(conn, staff),
+        "board": staff.board, "board_new": len(await board.new_items(conn, staff)),
+        "polls_waiting": len(await polls.for_me(conn, staff)),
         "bodies": await service.bodies(conn, staff),
     }
 
@@ -132,7 +139,7 @@ async def add_person(data: StaffPersonCreate, staff: service.Staff = Depends(req
     """Superadmins only. The answer has the one-time code to give to the person."""
     return await service.add_person(
         conn, staff, full_name=data.full_name, email=data.email, role=data.role,
-        org_id=str(data.org_id) if data.org_id else None, leads=data.leads,
+        org_id=str(data.org_id) if data.org_id else None, leads=data.leads, board=data.board,
     )
 
 
@@ -145,7 +152,7 @@ async def make_code(person_id: UUID, staff: service.Staff = Depends(require_staf
 @router.patch("/people/{person_id}", response_model=StaffPerson)
 async def update_person(person_id: UUID, data: StaffPersonUpdate, staff: service.Staff = Depends(require_staff),
                         conn=Depends(get_connection)):
-    """Superadmins only: change a name, a role or which departments they lead, or switch access off and on."""
+    """Superadmins only: change a name, a role, which departments they lead or if they are on the board, or switch access off and on."""
     return await service.update_person(conn, staff, str(person_id), data.model_dump(exclude_unset=True))
 
 
@@ -614,6 +621,98 @@ async def set_funding_stage(call_id: UUID, data: StaffFundingStage, staff: servi
 async def remove_funding_call(call_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
     """Whoever can change it."""
     await funding.remove(conn, staff, str(call_id))
+
+
+@router.get("/board", response_model=StaffBoardRoom)
+async def read_board_room(staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Only for the members of the board, whatever their role is."""
+    return await board.room(conn, staff)
+
+
+@router.post("/board", response_model=StaffBoardItem, status_code=status.HTTP_201_CREATED)
+async def add_to_board_room(data: StaffBoardCreate, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """The members who keep the papers."""
+    return await board.add(conn, staff, **data.model_dump())
+
+
+@router.put("/board/seen", status_code=status.HTTP_204_NO_CONTENT)
+async def board_room_seen(data: StaffNewsSeen, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """I have read the list as it was then."""
+    await board.seen(conn, staff, data.as_of)
+
+
+@router.put("/board/{item_id}", response_model=StaffBoardItem)
+async def edit_board_item(item_id: UUID, data: StaffBoardValues, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """The members who keep the papers. What kind of thing it is stays the same."""
+    return await board.edit(conn, staff, str(item_id), data.model_dump())
+
+
+@router.delete("/board/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_board_item(item_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """The members who keep the papers."""
+    await board.remove(conn, staff, str(item_id))
+
+
+@router.get("/polls", response_model=StaffPolls)
+async def list_polls(staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """The open polls that ask me. HR and management: every poll."""
+    return await polls.polls(conn, staff)
+
+
+@router.post("/polls", response_model=StaffPoll, status_code=status.HTTP_201_CREATED)
+async def start_poll(data: StaffPollCreate, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """HR and management."""
+    return await polls.add(conn, staff, **data.model_dump())
+
+
+@router.post("/polls/{poll_id}/answers", status_code=status.HTTP_204_NO_CONTENT)
+async def answer_poll(poll_id: UUID, data: StaffPollAnswers, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Whoever is asked, once."""
+    await polls.answer(conn, staff, str(poll_id), data.answers)
+
+
+@router.get("/polls/{poll_id}/results", response_model=StaffPollResults)
+async def poll_results(poll_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """HR and management. Of an anonymous poll only once it is closed, if enough people have answered."""
+    return await polls.results(conn, staff, str(poll_id))
+
+
+@router.post("/polls/{poll_id}/close", response_model=StaffPoll)
+async def close_poll(poll_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """HR and management, before its last day. It never opens again."""
+    return await polls.close(conn, staff, str(poll_id))
+
+
+@router.delete("/polls/{poll_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_poll(poll_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """HR and management. The answers go with it."""
+    await polls.remove(conn, staff, str(poll_id))
+
+
+@router.get("/learning", response_model=StaffLearning)
+async def list_learning(staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """My learning goals, courses and what I have finished. A lead also sees their people, HR and management everyone."""
+    return await learning.learning(conn, staff)
+
+
+@router.post("/learning", response_model=StaffLearning, status_code=status.HTTP_201_CREATED)
+async def add_learning(data: StaffLearningCreate, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Something I have finished myself: a learning goal, a course, or a training of my own."""
+    await learning.add(conn, staff, **data.model_dump())
+    return await learning.learning(conn, staff)
+
+
+@router.put("/learning/{record_id}", response_model=StaffLearning)
+async def edit_learning(record_id: UUID, data: StaffLearningValues, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Only my own. The name of a goal or a course stays as it was."""
+    await learning.edit(conn, staff, str(record_id), **data.model_dump())
+    return await learning.learning(conn, staff)
+
+
+@router.delete("/learning/{record_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_learning(record_id: UUID, staff: service.Staff = Depends(require_staff), conn=Depends(get_connection)):
+    """Only my own."""
+    await learning.remove(conn, staff, str(record_id))
 
 
 @router.get("/import", response_model=List[StaffImportList])

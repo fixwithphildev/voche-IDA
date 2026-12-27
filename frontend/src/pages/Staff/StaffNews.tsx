@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { AlertTriangle, ExternalLink, Newspaper, PartyPopper, Pencil, Pin, PinOff, Plus, Trash2 } from 'lucide-react';
+import { AlertTriangle, Newspaper, PartyPopper, Pencil, Pin, PinOff, Plus, Trash2 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
 import { staffService, type NewsPost, type StaffMe } from '../../services/staffService';
 import { DecisionDialog, EmptyState, LoadingCards, ToneBadge } from '../Admin/AdminParts';
 import { formatDate, timeAgo } from '../Admin/adminUtils';
+import LongText, { OutsideLink } from './LongText';
 import NewsDialog from './NewsDialog';
 import PickOne from './PickOne';
 import { newsFor, shortName, STAFF_KEY } from './staffRoles';
@@ -99,12 +100,9 @@ export default function StaffNews({ me }: { me: StaffMe }) {
   );
 }
 
-const isLong = (text: string) => text.length > 600 || text.split('\n').length > 10;
-
 function Post({ post: p, severalBodies, pinning, onEdit, onPin, onRemove }: {
   post: NewsPost; severalBodies: boolean; pinning: boolean; onEdit: () => void; onPin: () => void; onRemove: () => void;
 }) {
-  const [whole, setWhole] = useState(!isLong(p.text));
   const from = p.welcome ? null : [p.author_name ?? 'The IT department', p.author_title].filter(Boolean).join(', ');
   return (
     <Card className={`p-5 ${p.pinned ? 'border-primary-color/50' : ''}`}>
@@ -128,17 +126,8 @@ function Post({ post: p, severalBodies, pinning, onEdit, onPin, onRemove }: {
               {` · For ${newsFor(p, severalBodies)}`}
             </p>
           </div>
-          <p className={`break-words whitespace-pre-line ${whole ? '' : 'line-clamp-6'}`}>{p.text}</p>
-          {isLong(p.text) && (
-            <button type="button" onClick={() => setWhole(!whole)} aria-expanded={whole} className="block text-sm font-medium text-primary hover:underline cursor-pointer min-h-11 md:min-h-0">
-              {whole ? 'Show less' : 'Read all of it'}
-            </button>
-          )}
-          {p.link && (
-            <a href={p.link} target="_blank" rel="noopener noreferrer" className="text-sm text-primary hover:underline flex w-fit items-center gap-1.5 break-all">
-              <ExternalLink size={14} className="shrink-0" aria-hidden /> {p.link.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '')}
-            </a>
-          )}
+          <LongText text={p.text} />
+          {p.link && <OutsideLink link={p.link} />}
           {(p.can_edit || p.can_pin || p.can_remove) && (
             <div className="flex flex-wrap gap-2 pt-1">
               {p.can_edit && <Button variant="outline" size="sm" onClick={onEdit} aria-label={`Change: ${p.title}`}><Pencil /> Change</Button>}

@@ -1,14 +1,16 @@
 """The staff area: the bodies, who may do what in them, the staff directory, the departments, the agreements, the tasks, the checklists
-for joining and leaving, the news, the calendar, the fundraising list, the lists from before VOCHE, the emails, and the dashboard."""
+for joining and leaving, the news, the calendar, the fundraising list, the board room, the polls, what people learn, the lists from before
+VOCHE, the emails, and the dashboard."""
 from datetime import date, datetime, time
 from decimal import Decimal
-from typing import Annotated, Dict, List, Literal, Optional
+from typing import Annotated, Dict, List, Literal, Optional, Union
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, EmailStr, Field, field_validator, model_validator
+from pydantic import AwareDatetime, BaseModel, EmailStr, Field, StrictInt, StrictStr, field_validator, model_validator
 
 StaffRole = Literal["superadmin", "hr", "management", "admin", "lead", "editor", "viewer"]
 ALL_BODIES_ROLES = ("superadmin", "hr", "management")
+BoardPlace = Literal["no", "reads", "keeps"]  # keeps: adds and changes the papers of the board room
 CheckinEvery = Literal["two_weeks", "month"]  # month: from the 1st
 TaskKind = Literal["deliverable", "assigned", "own", "meeting", "project"]
 
@@ -51,11 +53,14 @@ class StaffMe(BaseModel):
     news_unread: int
     funding_waiting: int  # calls I look after whose deadline has passed, and nobody has said how it went
     projects_waiting: int  # projects I lead whose deadline has passed, or without news for a month
+    board: BoardPlace
+    board_new: int  # added to the board room since I last opened it
+    polls_waiting: int  # that I haven't answered yet
     bodies: List[StaffBody]
 
 
 class StaffPerson(BaseModel):
-    """Email, access and last visit are only there for superadmins, HR, management and the body's admins."""
+    """Email, access, last visit and the board are only there for superadmins, HR, management and the body's admins."""
     id: UUID
     full_name: str
     role: StaffRole
@@ -66,6 +71,7 @@ class StaffPerson(BaseModel):
     last_seen_at: Optional[datetime] = None
     # no_code, code_waiting, code_expired, ready (has a password) or blocked (too many wrong tries)
     login_state: Optional[str] = None
+    board: Optional[BoardPlace] = None
     can_make_code: bool = False
     is_me: bool = False
 
@@ -121,6 +127,7 @@ class StaffPersonCreate(_Address):
     role: StaffRole
     org_id: Optional[UUID] = None
     leads: Optional[List[UUID]] = Field(None, max_length=50)  # the departments they lead
+    board: BoardPlace = "no"
 
     _name = field_validator("full_name")(_clean_name)
 
@@ -138,6 +145,7 @@ class StaffPersonUpdate(BaseModel):
     role: Optional[StaffRole] = None
     is_active: Optional[bool] = None
     leads: Optional[List[UUID]] = Field(None, max_length=50)  # the departments they lead, and no others
+    board: Optional[BoardPlace] = None
 
     _name = field_validator("full_name")(_clean_name)
 
@@ -856,7 +864,7 @@ class StaffCalendar(BaseModel):
 # ----------------------------------------------------------------------
 # The handbook and the links
 # ----------------------------------------------------------------------
-LinkKind = Literal["policy", "report", "template", "drive", "slack", "other"]
+LinkKind = Literal["policy", "course", "report", "template", "drive", "slack", "other"]
 
 
 class StaffLinkValues(_News):
@@ -1171,6 +1179,185 @@ class StaffProjects(BaseModel):
 
 
 # ----------------------------------------------------------------------
+# The board room
+# ----------------------------------------------------------------------
+BoardOutcome = Literal["proposed", "adopted", "rejected"]
+
+
+class StaffBoardValues(_News):
+    title: str = Field(min_length=1, max_length=200)
+    dated: CalendarDay  # of the meeting, or of the decision
+    text: Optional[str] = Field(None, max_length=10000)
+    outcome: Optional[BoardOutcome] = None  # only a resolution
+
+
+class StaffBoardCreate(StaffBoardValues):
+    kind: Literal["paper", "minutes", "resolution"]
+
+
+class StaffBoardItem(BaseModel):
+    id: UUID
+    kind: str
+    title: str
+    dated: date
+    text: Optional[str] = None
+    link: Optional[str] = None
+    outcome: Optional[BoardOutcome] = None
+    author_name: Optional[str] = None  # none: someone who is gone
+    created_at: datetime
+    edited_at: Optional[datetime] = None
+    is_new: bool  # since I last opened the board room
+
+
+class StaffBoardMember(BaseModel):
+    staff_id: UUID
+    full_name: str
+    keeps: bool  # adds and changes the papers
+    is_me: bool
+
+
+class StaffBoardRoom(BaseModel):
+    items: List[StaffBoardItem]
+    members: List[StaffBoardMember]
+    can_edit: bool
+    as_of: datetime  # send it back once the list is on the screen
+
+
+# ----------------------------------------------------------------------
+# Polls
+# ----------------------------------------------------------------------
+class StaffPollQuestion(_Written):
+    kind: Literal["choice", "rating", "text"]  # rating: from 1 to 5
+    question: str = Field(min_length=1, max_length=500)
+    choices: List[Annotated[str, Field(max_length=200)]] = Field(default_factory=list, max_length=10)  # only for a choice
+
+    @field_validator("choices")
+    @classmethod
+    def _without_empty_rows(cls, choices):
+        return [choice.strip() for choice in choices if choice.strip()]
+
+    @model_validator(mode="after")
+    def _has_choices(self):
+        if self.kind != "choice":
+            self.choices = []
+        elif len(self.choices) < 2 or len({choice.casefold() for choice in self.choices}) < len(self.choices):
+            raise ValueError("Give at least two different answers to choose from.")
+        return self
+
+
+class StaffPollCreate(StaffAudience, _Task):
+    title: str = Field(min_length=1, max_length=200)
+    text: Optional[str] = Field(None, max_length=2000)
+    anonymous: bool
+    closes_on: CalendarDay  # the last day to answer
+    questions: List[StaffPollQuestion] = Field(min_length=1, max_length=10)
+
+
+class StaffPollAnswers(BaseModel):
+    """One for each question, in the same order: the number of the choice (0 is the first), 1 to 5, or a text."""
+    answers: List[Optional[Union[StrictInt, Annotated[StrictStr, Field(max_length=2000)]]]] = Field(max_length=10)
+
+
+class StaffPoll(StaffAudienceChoice):
+    id: UUID
+    title: str
+    text: Optional[str] = None
+    anonymous: bool
+    closes_on: date
+    closed: bool
+    questions: List[StaffPollQuestion]
+    author_name: Optional[str] = None
+    created_at: datetime
+    answered: bool  # by me
+    my_turn: bool
+    people_asked: Optional[int] = None  # these two: only for HR and management
+    people_answered: Optional[int] = None
+
+
+class StaffPolls(BaseModel):
+    polls: List[StaffPoll]
+    can_make: bool
+    audiences: List[StaffAudienceChoice]  # whom I can ask
+
+
+class StaffPollCount(BaseModel):
+    count: int
+    names: List[str]  # empty in an anonymous poll
+
+
+class StaffPollText(BaseModel):
+    text: str
+    full_name: Optional[str] = None
+
+
+class StaffPollResult(StaffPollQuestion):
+    answered: int
+    counts: List[StaffPollCount]  # for each choice, or for 1 to 5
+    average: Optional[float] = None  # of a rating
+    texts: List[StaffPollText]
+
+
+class StaffPollResults(BaseModel):
+    poll: StaffPoll
+    hidden: Optional[Literal["open", "few"]] = None  # an anonymous poll that is still open, or with too few answers
+    questions: List[StaffPollResult]
+
+
+# ----------------------------------------------------------------------
+# What people learn
+# ----------------------------------------------------------------------
+class StaffLearningValues(_News):
+    title: Optional[str] = Field(None, max_length=200)  # only a training of their own has one
+    finished_on: CalendarDay
+    text: Optional[str] = Field(None, max_length=2000)
+
+
+class StaffLearningCreate(StaffLearningValues):
+    """A goal of my agreement, a course, or a training of my own."""
+    agreement_id: Optional[UUID] = None
+    goal: Optional[int] = Field(None, ge=0, le=2)  # 0 is the first one
+    course_id: Optional[UUID] = None
+
+    @model_validator(mode="after")
+    def _is_one_thing(self):
+        if (self.agreement_id is None) != (self.goal is None) or [bool(self.agreement_id), bool(self.course_id), bool(self.title)].count(True) != 1:
+            raise ValueError("Say what you finished: a learning goal, a course, or the name of a training.")
+        return self
+
+
+class StaffLearningRecord(BaseModel):
+    id: UUID
+    goal: Optional[int] = None  # it was a learning goal of an agreement
+    course_id: Optional[UUID] = None
+    title: str
+    finished_on: date
+    text: Optional[str] = None
+    link: Optional[str] = None
+
+
+class StaffLearningGoalState(StaffLearningGoal):
+    agreement_id: UUID
+    number: int
+    finished_on: Optional[date] = None
+
+
+class StaffLearner(BaseModel):
+    staff_id: UUID
+    full_name: str
+    body_name: Optional[str] = None
+    department_name: Optional[str] = None
+    is_mine: bool
+    goals: List[StaffLearningGoalState]
+    records: List[StaffLearningRecord]
+
+
+class StaffLearning(BaseModel):
+    people: List[StaffLearner]
+    courses: List[StaffLink]
+    can_record: bool
+
+
+# ----------------------------------------------------------------------
 # The lists from before VOCHE
 # ----------------------------------------------------------------------
 ListName = Literal["people", "departments", "agreements", "deliverables", "fundraising"]
@@ -1230,7 +1417,7 @@ class StaffImportOutcome(BaseModel):
 # ----------------------------------------------------------------------
 # The emails
 # ----------------------------------------------------------------------
-EmailTopic = Literal["tasks", "lists", "calendar", "news"]  # lists: agreements, onboarding and leaving
+EmailTopic = Literal["tasks", "lists", "calendar", "news"]  # lists: agreements, polls, onboarding and leaving
 
 
 class StaffEmailChoice(BaseModel):

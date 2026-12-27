@@ -42,3 +42,6 @@ Each `.sql` file here runs **once** per database, in number order, when the back
 | 031 | Philip (Staff fundraising list) |
 | 032 | Philip (Staff meeting notes) |
 | 033 | Philip (Staff projects) |
+| 034 | Philip (Staff board room) |
+| 035 | Philip (Staff polls) |
+| 036 | Philip (Staff learning) |

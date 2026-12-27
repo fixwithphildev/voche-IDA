@@ -44,14 +44,14 @@ _BODY = """
     WHERE o.is_lead_body
 """
 _PERSON = f"""
-    SELECT s.id, s.full_name, s.role, s.org_id, s.is_active, s.email, s.last_seen_at,
+    SELECT s.id, s.full_name, s.role, s.org_id, s.board, s.is_active, s.email, s.last_seen_at,
            COALESCE(o.short_name, o.org_name) AS body_name,
            CASE WHEN l.failed_tries >= {logins.TRIES_BEFORE_BLOCK} THEN 'blocked'
                 WHEN l.password_hash IS NOT NULL THEN 'ready'
                 WHEN l.code_expires_at > NOW() THEN 'code_waiting'
                 WHEN l.code_expires_at IS NOT NULL THEN 'code_expired'
                 ELSE 'no_code' END AS login_state,
-           EXISTS (SELECT 1 FROM staff_access x WHERE x.email = s.email AND x.org_id IS NULL) AS in_all_bodies
+           EXISTS (SELECT 1 FROM staff_access x WHERE x.email = s.email AND (x.org_id IS NULL OR x.board <> 'no')) AS more_than_hr
     FROM staff_access s
     LEFT JOIN organizations o ON o.org_id = s.org_id
     LEFT JOIN staff_logins l ON l.email = s.email
@@ -73,6 +73,7 @@ class Staff:
     superadmin: bool = False
     hr: bool = False
     management: bool = False
+    board: str = "no"  # reads or keeps: a member of the board (staff_board_service.py)
     bodies: Dict[str, str] = field(default_factory=dict)  # org_id: admin, editor or viewer
 
     @property
@@ -125,11 +126,13 @@ async def staff_for_token(conn, token: Optional[str]) -> Staff:
 
 async def staff_for_login(conn, login) -> Staff:
     """What the person with this staff login may do. login has its id and email."""
-    rows = await conn.fetch("SELECT role, org_id, full_name FROM staff_access WHERE email = $1 AND is_active", login["email"])
+    rows = await conn.fetch("SELECT role, org_id, full_name, board FROM staff_access WHERE email = $1 AND is_active", login["email"])
     if not rows:
         raise logins.access_off()
     staff = Staff(email=login["email"], login_id=str(login["id"]), full_name=rows[0]["full_name"])
     for row in rows:
+        if row["board"] == "keeps" or staff.board == "no":
+            staff.board = row["board"]
         if row["role"] == "superadmin":
             staff.superadmin = True
         elif row["role"] == "hr":
@@ -197,10 +200,10 @@ async def update_body(conn, staff: Staff, org_id: str, changes: Dict[str, Any]) 
 # ----------------------------------------------------------------------
 def _person(row, staff: Staff) -> Dict[str, Any]:
     person = {**dict(row), "is_me": bool(staff.login_id) and row["email"] == staff.email}
-    # HR can't make a code for someone with more rights than HR, or they could sign in as them
-    person["can_make_code"] = row["is_active"] and (staff.superadmin or (staff.hr and not row["in_all_bodies"]))
+    # HR can't make a code for someone who sees more than HR, or they could sign in as them
+    person["can_make_code"] = row["is_active"] and (staff.superadmin or (staff.hr and not row["more_than_hr"]))
     if not staff.sees_details(row["org_id"]):
-        person["email"] = person["last_seen_at"] = person["login_state"] = None
+        person["email"] = person["last_seen_at"] = person["login_state"] = person["board"] = None
     return person
 
 
@@ -239,7 +242,7 @@ async def _set_leads(conn, staff: Staff, person_id: str, org_id: Any, department
 
 
 async def add_person(conn, staff: Staff, *, full_name: str, email: str, role: str,
-                     org_id: Optional[str] = None, leads: Optional[List[Any]] = None) -> Dict[str, Any]:
+                     org_id: Optional[str] = None, leads: Optional[List[Any]] = None, board: str = "no") -> Dict[str, Any]:
     _superadmins_only(staff)
     body_name = None
     if org_id:
@@ -249,12 +252,12 @@ async def add_person(conn, staff: Staff, *, full_name: str, email: str, role: st
     try:
         async with conn.transaction():
             person_id = await conn.fetchval(
-                "INSERT INTO staff_access (email, full_name, org_id, role, added_by) VALUES ($1, $2, $3, $4, $5) RETURNING id",
-                email, full_name, org_id, role, staff.user_id,
+                "INSERT INTO staff_access (email, full_name, org_id, role, added_by, board) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+                email, full_name, org_id, role, staff.user_id, board,
             )
-            # Someone who already works for another body keeps their password. Roles for all bodies always start
+            # Someone who already works for another body keeps their password. Roles for all bodies and the board always start
             # with a new code: whoever knew the old password must not get the bigger rights with it
-            if role in ALL_BODIES_ROLES or not await logins.has_password(conn, email):
+            if role in ALL_BODIES_ROLES or board != "no" or not await logins.has_password(conn, email):
                 code = await logins.new_code(conn, email)
             if leads:
                 await _set_leads(conn, staff, person_id, org_id, leads)
@@ -264,7 +267,7 @@ async def add_person(conn, staff: Staff, *, full_name: str, email: str, role: st
             detail=f"{email} is already on the staff list for {body_name or 'all bodies'}. "
                    "Change their role, or switch their access back on.",
         )
-    await log(conn, staff, "staff.added", {"role": role, "body": body_name or "All bodies"},
+    await log(conn, staff, "staff.added", {"role": role, "body": body_name or "All bodies", **({"board": board} if board != "no" else {})},
                target_type="staff_access", target_id=str(person_id))
     return {**await _get_person(conn, staff, str(person_id)), **code}
 
@@ -277,7 +280,7 @@ async def make_code(conn, staff: Staff, person_id: str) -> Dict[str, Any]:
     if not person["is_active"]:
         raise HTTPException(status_code=400, detail="Switch their access on first.")
     if not person["can_make_code"]:
-        raise HTTPException(status_code=403, detail="Only the IT department can make a code for superadmins, HR and management.")
+        raise HTTPException(status_code=403, detail="Only the IT department can make a code for superadmins, HR, management and the board.")
     code = await logins.new_code(conn, person["email"])
     await log(conn, staff, "staff.code_made", {"body": person["body_name"] or "All bodies", "role": person["role"]},
                target_type="staff_access", target_id=person_id)
@@ -291,7 +294,7 @@ async def update_person(conn, staff: Staff, person_id: str, changes: Dict[str, A
     changes = {k: v for k, v in changes.items() if v is not None and v != before[k]}
     if not changes and leads is None:
         return before
-    if before["is_me"] and ("role" in changes or "is_active" in changes):
+    if before["is_me"] and changes.keys() & {"role", "is_active", "board"}:
         raise HTTPException(status_code=400, detail="You can't change your own access. Ask another superadmin.")
     if "role" in changes and (changes["role"] in ALL_BODIES_ROLES) != (before["role"] in ALL_BODIES_ROLES):
         raise HTTPException(
@@ -315,6 +318,8 @@ async def update_person(conn, staff: Staff, person_id: str, changes: Dict[str, A
     where = before["body_name"] or "All bodies"
     if "role" in changes:
         await log(conn, staff, "staff.role_changed", {"body": where, "from": before["role"], "to": changes["role"]}, **about)
+    if "board" in changes:
+        await log(conn, staff, "staff.board_changed", {"body": where, "from": before["board"], "to": changes["board"]}, **about)
     if "is_active" in changes:
         action = "staff.switched_on" if changes["is_active"] else "staff.switched_off"
         await log(conn, staff, action, {"body": where, "role": changes.get("role", before["role"])}, **about)
