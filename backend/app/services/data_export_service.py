@@ -202,6 +202,7 @@ LEFT_OUT: Dict[str, str] = {
     "content_reports.escalation_sent_by": _TEAM_WORK,
     "moderation_actions.moderator_id": _TEAM_WORK,
     "events.reviewed_by": _TEAM_WORK,
+    "events.recording_added_by": _TEAM_WORK,
     "resources.reviewed_by": _TEAM_WORK,
     "verifications.reviewed_by": _TEAM_WORK,
     "requests.security_reviewed_by": _TEAM_WORK,

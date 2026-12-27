@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
@@ -13,31 +14,102 @@ import {
   Share2,
   CalendarPlus,
   CheckCircle2,
-  Video
+  Video,
+  PlayCircle,
+  Plus
 } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { toast } from 'sonner';
 import { useAuthContext } from '../../contexts/AuthContext';
-import { isEventPassed } from './Events';
+import { RecordingModal } from '../../components/events/RecordingModal';
+import { WatchRecording } from '../../components/events/WatchRecording';
+import { canHaveRecording, isEventOver, isEventPassed, siteName } from '../../utils/events';
+import { isSecurity } from '../../utils/userTypes';
+import type { Event } from '../../types/db';
 
 import {
   useEventById,
   useRegisterEvent,
-  useCancelRegistration
+  useCancelRegistration,
+  useRemoveRecording
 } from '../../hooks/useEvents';
 import { usePageTitle } from '../../utils/pageTitle';
+
+/** Where to watch it. The VOCHE Team adds the link here. */
+function RecordingCard({ event, isTeam }: { event: Event; isTeam: boolean }) {
+  const [sure, setSure] = useState(false);
+  const remove = useRemoveRecording(event.event_id);
+  const link = event.recording_link;
+  const box = useRef<HTMLDivElement>(null);
+  const linkBefore = useRef(link);
+
+  // The button someone just used is replaced by others: keep the keyboard here, not at the top of the page
+  useEffect(() => {
+    if (linkBefore.current === link) return;
+    linkBefore.current = link;
+    setSure(false);
+    const timer = setTimeout(() => {
+      if (document.activeElement === document.body) box.current?.focus({ preventScroll: true });
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [link]);
+
+  if (!link) {
+    if (!isTeam || !canHaveRecording(event)) return null;
+    return (
+      <Card ref={box} tabIndex={-1} className="p-6 border-dashed shadow-none flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="font-bold">Is there a recording?</h2>
+          <p className="text-sm text-muted-foreground">Add the link, and everyone can watch it here. Only the VOCHE Team sees this box.</p>
+        </div>
+        <RecordingModal event={event}>
+          <Button className="gap-2 shrink-0 cursor-pointer"><Plus size={16} /> Add recording</Button>
+        </RecordingModal>
+      </Card>
+    );
+  }
+  return (
+    <Card ref={box} tabIndex={-1} className="p-6 border-border/60 shadow-sm space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h2 className="text-xl font-bold flex items-center gap-2"><PlayCircle className="text-accent" /> Recording</h2>
+          <p className="text-sm text-muted-foreground mt-1">The video opens on {siteName(link)}, in a new tab.</p>
+        </div>
+        <WatchRecording link={link} size="lg" className="gap-2 font-semibold shrink-0" />
+      </div>
+      {isTeam && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
+          <span className="text-sm text-muted-foreground mr-auto">For the VOCHE Team</span>
+          {sure ? (
+            <>
+              <Button size="sm" variant="destructive" className="cursor-pointer" disabled={remove.isPending} onClick={() => remove.mutate()}>Yes, remove it</Button>
+              <Button size="sm" variant="outline" className="cursor-pointer" autoFocus onClick={() => setSure(false)}>Keep it</Button>
+            </>
+          ) : (
+            <>
+              <RecordingModal event={event}>
+                <Button size="sm" variant="outline" className="cursor-pointer">Change link</Button>
+              </RecordingModal>
+              <Button size="sm" variant="ghost" className="cursor-pointer" onClick={() => setSure(true)}>Remove</Button>
+            </>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
 
 export default function EventDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { isAuthenticated, openAuthModal } = useAuthContext();
+  const { isAuthenticated, openAuthModal, user } = useAuthContext();
 
   const { data: event, isLoading, isError } = useEventById(id);
   usePageTitle(event?.title);
   const registerMutation = useRegisterEvent(id);
   const cancelMutation = useCancelRegistration(id);
 
-  const isRegistered = event?.is_registered;
+  const isRegistered = !!event?.registration_status;
 
   // Loading state
   if (isLoading) {
@@ -106,6 +178,7 @@ export default function EventDetail() {
     event.location || (event.type === 'webinar' ? 'Online' : 'Global');
 
   const distanceText = event.timezone ?? 'Online';
+  const over = isEventOver(event);
 
   return (
     <div className="container mx-auto p-4 md:p-8 space-y-8 animate-in fade-in duration-500">
@@ -121,7 +194,7 @@ export default function EventDetail() {
         title={event.title}
         description={event.description}
         badgeText={`${event.type} • ${distanceText}`}
-        action={
+        action={over ? undefined : (
           <div className="flex gap-3">
             <Button
               variant="hero"
@@ -134,11 +207,12 @@ export default function EventDetail() {
             </Button>
 
           </div>
-        }
+        )}
       />
 
       <div className="grid lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2 space-y-8">
+        <div className="lg:col-span-2 space-y-8 min-w-0">
+          <RecordingCard event={event} isTeam={isSecurity(user)} />
           <Card className="p-8 border-border/60 shadow-sm">
             <h2 className="text-xl font-bold mb-6 flex items-center gap-2">
               <Building className="text-accent" />
@@ -204,9 +278,17 @@ export default function EventDetail() {
         {/* Sidebar */}
         <div className="space-y-6">
           <Card className="p-6 border-border/60 shadow-sm sticky top-24">
-            <h3 className="font-bold mb-4">Registration Status</h3>
+            <h2 className="font-bold mb-4">{over ? 'This event is over' : 'Registration Status'}</h2>
 
-            {isRegistered ? (
+            {over ? (
+              <p className="text-sm text-muted-foreground mb-4">
+                {event.recording_link
+                  ? 'You can still watch the recording.'
+                  : isRegistered
+                    ? 'You were registered. If we add a recording, we will tell you.'
+                    : 'There is no recording yet.'}
+              </p>
+            ) : isRegistered ? (
               <div className="text-center p-5 bg-success/5 border border-success/30 rounded-xl mb-4 text-success">
                 <CheckCircle2 className="mx-auto mb-2 text-success" size={28} />
                 <p className="text-sm font-bold">
@@ -218,7 +300,7 @@ export default function EventDetail() {
               </div>
             ) : isEventPassed(event) ? (
               <Button className="w-full mb-4 cursor-pointer bg-secondary text-secondary-foreground hover:bg-secondary font-bold py-6 text-base rounded-xl" disabled>
-                Event Passed
+                Registration closed
               </Button>
             ) : (
               <Button 
@@ -234,7 +316,7 @@ export default function EventDetail() {
                 <Share2 size={16} /> Share
               </Button>
 
-              {event.type === 'webinar' && (
+              {event.type === 'webinar' && !over && (
                 <Button variant="outline" className="w-full cursor-pointer gap-2">
                   <Video size={16} /> Test Video Access
                 </Button>

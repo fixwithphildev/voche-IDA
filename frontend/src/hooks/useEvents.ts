@@ -89,4 +89,37 @@ export function useCancelRegistration(id?: string) {
       handleError(err, 'Could not cancel. Please try again.');
     },
   });
-}
+}
+
+/** The VOCHE Team adds or corrects the link to a recording. */
+export function useSetRecording(id: string) {
+  const queryClient = useQueryClient();
+  const { handleError } = useErrorHandler();
+  return useMutation({
+    mutationFn: (link: string) => eventService.setRecording(id, link),
+    onSuccess: ({ people_told }) => {
+      toast.success('Recording saved', {
+        description: people_told
+          ? `Everyone can watch it now. We told ${people_told} ${people_told === 1 ? 'person' : 'people'} who registered.`
+          : 'Everyone can watch it now.',
+      });
+      queryClient.invalidateQueries({ queryKey: ['events'] });
+      queryClient.invalidateQueries({ queryKey: ['event', id] });
+    },
+    onError: (err) => handleError(err, 'Could not save the recording. Please try again.'),
+  });
+}
+
+export function useRemoveRecording(id: string) {
+  const queryClient = useQueryClient();
+  const { handleError } = useErrorHandler();
+  return useMutation({
+    mutationFn: () => eventService.removeRecording(id),
+    onSuccess: () => {
+      toast.success('Recording removed', { description: 'The link is no longer on VOCHE. The video itself is still where you put it.' });
+      queryClient.invalidateQueries({ queryKey: ['events'] });
+      queryClient.invalidateQueries({ queryKey: ['event', id] });
+    },
+    onError: (err) => handleError(err, 'Could not remove the recording. Please try again.'),
+  });
+}

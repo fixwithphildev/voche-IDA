@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Skeleton } from '../../components/ui/skeleton';
 import { Card } from '../../components/ui/card';
@@ -9,7 +9,7 @@ import { Badge } from '../../components/ui/badge';
 import {
   Calendar, MapPin, Clock, Video, Users, Search, 
   ArrowRight, Plus, Share2, Building,
-  CheckCircle2, Loader2,
+  CheckCircle2, Loader2, PlayCircle, History, type LucideIcon,
 } from 'lucide-react';
 import { Input } from '../../components/ui/input';
 import {
@@ -18,6 +18,7 @@ import {
 } from '../../components/ui/select';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { SuggestEventModal } from '../../components/events/SuggestEventModal';
+import { WatchRecording } from '../../components/events/WatchRecording';
 import { toast } from 'sonner';
 import { apiClient } from '../../lib/apiClient';
 import { EVENTS } from '../../lib/api';
@@ -25,6 +26,7 @@ import type { Event } from '../../types/db';
 import { useAuthContext } from '../../contexts/AuthContext';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
 import { useMyEventIds } from '../../hooks/useEvents';
+import { isEventOver, isEventPassed } from '../../utils/events';
 
 const fetchEvents = async (): Promise<Event[]> => {
   const res = await apiClient.get(EVENTS.LIST);
@@ -39,23 +41,12 @@ const cancelRegistration = async (id: string): Promise<void> => {
   await apiClient.delete(EVENTS.REGISTER(id));
 };
 
-export const isEventPassed = (event: Event) => {
-  if (event.registration_deadline) {
-    if (new Date(event.registration_deadline) < new Date()) {
-      return true;
-    }
-  }
-  if (event.event_date) {
-    const eventDateTime = new Date(`${event.event_date}T${event.event_time || '23:59:59'}`);
-    if (!isNaN(eventDateTime.getTime())) {
-      return eventDateTime < new Date();
-    }
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const evDate = new Date(event.event_date);
-    return evDate < today;
-  }
-  return false;
+type View = 'upcoming' | 'recordings' | 'past';
+
+const VIEWS: Record<View, { label: string; heading: string; icon: LucideIcon; empty: string }> = {
+  upcoming: { label: 'Upcoming', heading: 'All Upcoming Events', icon: Calendar, empty: 'There are no upcoming events right now.' },
+  recordings: { label: 'Recordings', heading: 'Recordings', icon: PlayCircle, empty: 'There are no recordings yet. They appear here after an event.' },
+  past: { label: 'Past events', heading: 'Past Events', icon: History, empty: 'There are no past events yet.' },
 };
 
 export default function Events() {
@@ -67,6 +58,10 @@ export default function Events() {
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
   const [eventType, setEventType] = useState('all');
+  // In the address, so that a link can open the recordings
+  const [params, setParams] = useSearchParams();
+  const asked = params.get('show') ?? '';
+  const view: View = Object.keys(VIEWS).includes(asked) ? asked as View : 'upcoming';
   const [pendingEventId, setPendingEventId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -146,7 +141,13 @@ export default function Events() {
     }
   };
 
-  const filteredEvents = events.filter(event => {
+  const newestFirst = (a: Event, b: Event) => b.event_date.localeCompare(a.event_date);
+  const byView: Record<View, Event[]> = {
+    upcoming: events.filter(event => !isEventOver(event)),
+    recordings: events.filter(event => event.recording_link).sort(newestFirst),
+    past: events.filter(isEventOver).sort(newestFirst),
+  };
+  const filteredEvents = byView[view].filter(event => {
     const matchesSearch =
       event.title.toLowerCase().includes(debouncedSearchQuery.toLowerCase()) ||
       (event.description || '').toLowerCase().includes(debouncedSearchQuery.toLowerCase());
@@ -173,7 +174,7 @@ export default function Events() {
       <PageHeader
         title="Global Events & Training"
         description="Join webinars, conferences, and training sessions from leading experts worldwide."
-        badgeText={`${filteredEvents.length} Upcoming Events`}
+        badgeText={`${byView.upcoming.length} upcoming ${byView.upcoming.length === 1 ? 'event' : 'events'}`}
         action={
           isAuthenticated ? (
             <SuggestEventModal>
@@ -194,6 +195,29 @@ export default function Events() {
           )
         }
       />
+
+      <div className="grid grid-cols-1 min-[400px]:grid-cols-3 gap-3" role="group" aria-label="Which events to show">
+        {(Object.keys(VIEWS) as View[]).map(key => {
+          const { label, icon: Icon } = VIEWS[key];
+          return (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={view === key}
+              onClick={() => setParams(key === 'upcoming' ? {} : { show: key }, { replace: true })}
+              className={`flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border p-4 text-left font-semibold text-sm transition-colors cursor-pointer ${
+                view === key
+                  ? 'bg-primary text-primary-foreground border-primary shadow-md'
+                  : 'bg-card text-card-foreground border-border/60 shadow-sm hover:bg-primary-muted hover:text-primary hover:border-primary/30'
+              }`}
+            >
+              <Icon size={18} className="shrink-0" />
+              {label}
+              {!isLoading && <span className="ml-auto font-normal">{byView[key].length}</span>}
+            </button>
+          );
+        })}
+      </div>
 
       {/* Search and Filter */}
       <Card className="p-6 border-border/60 shadow-sm">
@@ -226,7 +250,7 @@ export default function Events() {
       </Card>
 
       {/* Featured Events */}
-      <div className="space-y-4">
+      {view === 'upcoming' && (isLoading || byView.upcoming.length > 0) && <div className="space-y-4">
         <h2 className="text-xl font-bold flex items-center gap-2">
           <Video className="text-accent" /> Featured Events
         </h2>
@@ -248,7 +272,7 @@ export default function Events() {
               </Card>
             ))
           ) : (
-            events.slice(0, 3).map(event => (
+            byView.upcoming.slice(0, 3).map(event => (
             <Card
               key={event.event_id}
               className="group overflow-hidden cursor-pointer hover:shadow-xl transition-all duration-300 border-border/60"
@@ -292,7 +316,7 @@ export default function Events() {
                     {pendingEventId === event.event_id ? (
                       <><Loader2 className="animate-spin" /> Loading...</>
                     ) : isEventPassed(event) ? (
-                      'Passed'
+                      'Registration closed'
                     ) : event.is_registered ? (
                       <><CheckCircle2 /> Registered</>
                     ) : 'Register Now'}
@@ -306,11 +330,11 @@ export default function Events() {
             ))
           )}
         </div>
-      </div>
+      </div>}
 
       {/* All Events List */}
       <div className="space-y-4 pt-4">
-        <h2 className="text-xl font-bold">All Upcoming Events</h2>
+        <h2 className="text-xl font-bold">{VIEWS[view].heading}</h2>
         <p role="status" className="sr-only">{isLoading ? '' : `${filteredEvents.length} events found`}</p>
         <div className="space-y-4">
           {isLoading ? (
@@ -382,7 +406,9 @@ export default function Events() {
               </div>
 
               <div className="flex flex-col justify-center gap-2 min-w-[140px]">
-                <Button
+                {event.recording_link ? (
+                  <WatchRecording link={event.recording_link} size="sm" className="w-full gap-2 shadow-sm" />
+                ) : !isEventOver(event) && <Button
                   size="sm"
                   className={`w-full shadow-sm cursor-pointer ${event.is_registered ? 'bg-success hover:bg-success/90 text-success-foreground' : ''}`}
                   variant={event.is_registered ? 'default' : 'outline'}
@@ -392,11 +418,11 @@ export default function Events() {
                   {pendingEventId === event.event_id ? (
                     <><Loader2 className="animate-spin" /> Loading...</>
                   ) : isEventPassed(event) ? (
-                    'Passed'
+                    'Registration closed'
                   ) : event.is_registered ? (
                     <><CheckCircle2 /> Registered</>
                   ) : 'Register'}
-                </Button>
+                </Button>}
                 <Button
                   variant="ghost"
                   size="sm"
@@ -413,11 +439,13 @@ export default function Events() {
       </div>
 
       {/* Empty state */}
-      {filteredEvents.length === 0 && (
+      {!isLoading && filteredEvents.length === 0 && (
         <Card className="p-16 text-center">
           <Calendar size={48} className="mx-auto mb-4 text-muted-foreground opacity-20" />
-          <h3 className="text-lg font-bold mb-2">No events found</h3>
-          <p className="text-sm text-muted-foreground">Try adjusting your search or filters.</p>
+          <h3 className="text-lg font-bold mb-2">Nothing to show here</h3>
+          <p className="text-sm text-muted-foreground">
+            {byView[view].length === 0 ? VIEWS[view].empty : 'Try adjusting your search or filters.'}
+          </p>
         </Card>
       )}
     </div>

@@ -26,6 +26,8 @@ import { useTheme } from '../../contexts/ThemeContext';
 import { useAuthContext } from '../../contexts/AuthContext';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
 import { eventService } from '../../services/eventService';
+import { today } from '../../utils/events';
+import { NO_RECORDING, RecordingFields, recordingReady } from './RecordingFields';
 import type { EventType } from '../../types/db';
 
 const EVENT_TYPES: { value: EventType; label: string }[] = [
@@ -47,11 +49,6 @@ const EMPTY = {
     description: '',
 };
 
-function today(): string {
-    const now = new Date();
-    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-}
-
 export function SuggestEventModal({ children }: { children?: React.ReactNode }) {
     const [open, setOpen] = useState(false);
     const { theme } = useTheme();
@@ -62,16 +59,19 @@ export function SuggestEventModal({ children }: { children?: React.ReactNode }) 
     const isAdmin = user?.platform_role === 'admin';
 
     const [formData, setFormData] = useState(EMPTY);
+    const [recording, setRecording] = useState(NO_RECORDING);
     const set = (field: keyof typeof EMPTY) => (value: string) => setFormData(prev => ({ ...prev, [field]: value }));
 
     const link = formData.link.trim();
     const linkError = formData.format === 'online' && link && !/^https?:\/\//i.test(link)
         ? 'The link must start with https://'
         : null;
-    const placeOk = formData.format === 'online' ? !!link && !linkError : formData.location.trim().length > 1;
+    // Admins can also add an event from before VOCHE, when there is a recording of it
+    const isPast = isAdmin && !!formData.date && formData.date < today();
+    const placeOk = formData.format === 'online' ? isPast || (!!link && !linkError) : formData.location.trim().length > 1;
     const isFormValid = formData.title.trim().length >= 5
         && formData.organizer.trim().length >= 2
-        && !!formData.date && formData.date >= today()
+        && !!formData.date && (isPast ? recordingReady(recording) : formData.date >= today())
         && !!formData.time
         && placeOk
         && formData.description.trim().length >= 20;
@@ -86,8 +86,9 @@ export function SuggestEventModal({ children }: { children?: React.ReactNode }) 
             timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
             description: formData.description.trim(),
             ...(formData.format === 'online'
-                ? { virtual_link: link, location: 'Online' }
+                ? { virtual_link: isPast ? undefined : link, location: 'Online' }
                 : { location: formData.location.trim() }),
+            ...(isPast && { recording_link: recording.link.trim(), people_agreed: true }),
         }),
         onSuccess: (event) => {
             queryClient.invalidateQueries({ queryKey: ['events'] });
@@ -101,6 +102,7 @@ export function SuggestEventModal({ children }: { children?: React.ReactNode }) 
             }
             setOpen(false);
             setFormData(EMPTY);
+            setRecording(NO_RECORDING);
         },
         onError: (err) => handleError(err, 'Could not send your suggestion. Please try again.'),
     });
@@ -140,7 +142,7 @@ export function SuggestEventModal({ children }: { children?: React.ReactNode }) 
                     <DialogTitle className={`text-center text-xl font-bold ${!isDark ? 'text-zinc-950' : 'text-white'}`}>Suggest an Event</DialogTitle>
                     <DialogDescription className={`text-center px-4 ${!isDark ? 'text-zinc-650' : 'text-zinc-350'}`}>
                         {isAdmin
-                            ? 'As an admin, your event is published straight away.'
+                            ? 'As an admin, your event is published straight away. You can also add a past event, with its recording.'
                             : 'Know of an upcoming conference, webinar, or workshop? An admin reviews every suggestion before it is listed.'}
                     </DialogDescription>
                 </DialogHeader>
@@ -192,7 +194,7 @@ export function SuggestEventModal({ children }: { children?: React.ReactNode }) 
                             <Input
                                 id="date"
                                 type="date"
-                                min={today()}
+                                min={isAdmin ? undefined : today()}
                                 value={formData.date}
                                 onChange={(e) => set('date')(e.target.value)}
                                 className={fieldClass}
@@ -231,7 +233,7 @@ export function SuggestEventModal({ children }: { children?: React.ReactNode }) 
                                 </button>
                             ))}
                         </div>
-                        {formData.format === 'online' ? (
+                        {formData.format === 'online' ? !isPast && (
                             <div className="space-y-1">
                                 <Label htmlFor="link" className="sr-only">Online link</Label>
                                 <div className="relative">
@@ -278,6 +280,12 @@ export function SuggestEventModal({ children }: { children?: React.ReactNode }) 
                             <p className="text-xs text-muted-foreground">At least 20 characters.</p>
                         )}
                     </div>
+                    {isPast && (
+                        <div className="rounded-lg border border-border p-4 space-y-3">
+                            <p className="text-sm font-medium">This event is over, so it needs a recording.</p>
+                            <RecordingFields value={recording} onChange={setRecording} />
+                        </div>
+                    )}
                     <DialogFooter className="pt-2">
                         <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={suggest.isPending} className={`cursor-pointer ${!isDark ? 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100' : 'text-zinc-400 hover:text-white hover:bg-zinc-800'}`}>Cancel</Button>
                         <Button type="submit" className="gap-2 shadow-md cursor-pointer" disabled={!isFormValid || suggest.isPending}>

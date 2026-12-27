@@ -181,6 +181,8 @@ RECORDED_AS = {
     ("POST", "/api/v1/requests/{request_id}/responses/{response_id}/suggest"): "request.answer_suggested",
     ("PATCH", "/api/v1/resources/{resource_id}/approval"): "resource.<decision>",
     ("PATCH", "/api/v1/events/{event_id}/approval"): "event.<decision>",
+    ("PUT", "/api/v1/events/{event_id}/recording"): "event.recording_added / _changed",
+    ("DELETE", "/api/v1/events/{event_id}/recording"): "event.recording_removed",
 }
 
 

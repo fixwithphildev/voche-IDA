@@ -17,7 +17,8 @@ DETAIL_COLUMNS = """
     timezone, type, organizer, location, virtual_link,
     participants, max_participants, registration_deadline,
     status, tags, banner_image, approval_status, created_by,
-    rejection_reason, reviewed_at, created_at, updated_at
+    rejection_reason, reviewed_at, recording_link, recording_added_at,
+    created_at, updated_at
 """
 
 
@@ -124,7 +125,8 @@ class EventModel(DBModel):
             SELECT
                 e.event_id, e.title, e.event_date, e.event_time,
                 e.type, e.organizer, e.location, e.participants, e.status,
-                e.registration_deadline
+                e.registration_deadline, e.recording_link,
+                LEFT(e.description, 300) AS description
             FROM events e
             {where_clause}
             ORDER BY {order_by}
@@ -431,14 +433,18 @@ class EventModel(DBModel):
                 title, description, type, organizer, event_date, event_time, timezone,
                 location, virtual_link, max_participants, registration_deadline, tags,
                 status, approval_status, created_by,
-                reviewed_by, reviewed_at
+                reviewed_by, reviewed_at,
+                recording_link, recording_added_at, recording_added_by
             )
             VALUES (
                 $1, $2, $3, $4, $5, $6, $7,
                 $8, $9, $10, $11, $12::jsonb,
-                'upcoming', $13::varchar, $14::uuid,
+                CASE WHEN $15::varchar IS NULL THEN 'upcoming' ELSE 'completed' END, $13::varchar, $14::uuid,
                 CASE WHEN $13::varchar = 'approved' THEN $14::uuid ELSE NULL END,
-                CASE WHEN $13::varchar = 'approved' THEN NOW() ELSE NULL END
+                CASE WHEN $13::varchar = 'approved' THEN NOW() ELSE NULL END,
+                $15::varchar,
+                CASE WHEN $15::varchar IS NOT NULL THEN NOW() ELSE NULL END,
+                CASE WHEN $15::varchar IS NOT NULL THEN $14::uuid ELSE NULL END
             )
             RETURNING {DETAIL_COLUMNS}
             """,
@@ -446,7 +452,7 @@ class EventModel(DBModel):
             payload["event_date"], payload["event_time"], payload.get("timezone") or "UTC",
             payload.get("location"), payload.get("virtual_link"), payload.get("max_participants"),
             payload.get("registration_deadline"), json.dumps(payload.get("tags") or []),
-            approval_status, created_by,
+            approval_status, created_by, payload.get("recording_link"),
         )
         data = self._deserialize_tags(self._record_to_dict(row))
         data["registration_status"] = None
@@ -509,3 +515,48 @@ class EventModel(DBModel):
             event_id, status, reviewer_id, reason,
         )
         return self._record_to_dict(row)
+
+    # ──────────────────────────────────────────────────────────────────────
+    # 7. RECORDINGS
+    # ──────────────────────────────────────────────────────────────────────
+    async def get_for_recording(self, event_id: str) -> Optional[Dict[str, Any]]:
+        row = await self.conn.fetchrow(
+            """
+            SELECT event_id, title, event_date, status, approval_status, recording_link, recording_told_at
+            FROM events WHERE event_id = $1 FOR UPDATE
+            """,
+            event_id,
+        )
+        return self._record_to_dict(row) if row else None
+
+    async def set_recording(self, event_id: str, link: str, added_by: str) -> Dict[str, Any]:
+        row = await self.conn.fetchrow(
+            """
+            UPDATE events
+            SET recording_link = $2,
+                recording_added_at = NOW(),
+                recording_added_by = $3,
+                recording_told_at = COALESCE(recording_told_at, NOW()),
+                updated_at = NOW()
+            WHERE event_id = $1
+            RETURNING recording_link, recording_added_at
+            """,
+            event_id, link, added_by,
+        )
+        return self._record_to_dict(row)
+
+    async def clear_recording(self, event_id: str) -> None:
+        await self.conn.execute(
+            """
+            UPDATE events
+            SET recording_link = NULL, recording_added_at = NULL, recording_added_by = NULL, updated_at = NOW()
+            WHERE event_id = $1
+            """,
+            event_id,
+        )
+
+    async def registered_user_ids(self, event_id: str) -> List[str]:
+        rows = await self.conn.fetch(
+            "SELECT user_id FROM event_registrations WHERE event_id = $1 AND status != 'cancelled'", event_id
+        )
+        return [str(r["user_id"]) for r in rows]

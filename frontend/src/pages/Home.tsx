@@ -25,7 +25,7 @@ import { useEvents, useMyEventIds, useToggleRegistration } from '../hooks/useEve
 import { useTrials } from '../hooks/useTrials';
 import { useNotificationFeed } from '../hooks/useNotifications';
 import { useSavedTrials } from '../hooks/useSavedTrials';
-import { isEventPassed } from './Events/Events';
+import { isEventPassed } from '../utils/events';
 import type { ClinicalTrial, Event } from '../types/db';
 import { userTypeLabel } from '../utils/userTypes';
 import { dashboardPathFor } from '../utils/dashboard';

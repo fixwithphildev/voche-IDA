@@ -33,6 +33,16 @@ export const eventService = {
     const response = await apiClient.post<Event>(EVENTS.LIST, suggestion);
     return response.data;
   },
+
+  /** The VOCHE Team only. Tells everyone who registered, the first time. */
+  setRecording: async (id: string, link: string): Promise<{ people_told: number }> => {
+    const response = await apiClient.put(EVENTS.RECORDING(id), { link, people_agreed: true });
+    return response.data;
+  },
+
+  removeRecording: async (id: string): Promise<void> => {
+    await apiClient.delete(EVENTS.RECORDING(id));
+  },
 };
 
 export default eventService;

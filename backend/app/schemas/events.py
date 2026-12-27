@@ -6,6 +6,7 @@ Covers request validation and response serialization.
 from datetime import date, datetime, time
 from enum import Enum
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlsplit
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -25,6 +26,22 @@ class EventStatus(str, Enum):
     ongoing = "ongoing"
     completed = "completed"
     cancelled = "cancelled"
+
+
+PEOPLE_AGREED = "Confirm that the people in the recording know that it is shared"
+
+
+def check_recording_link(value: str) -> str:
+    """A full https address of a website. Everyone can click it, so nothing that looks like one site and opens another."""
+    value = value.strip()
+    try:
+        parts = urlsplit(value)
+        site = parts.hostname or ""
+    except ValueError:
+        parts, site = None, ""
+    if not parts or parts.scheme.lower() != "https" or "." not in site or "@" in parts.netloc or any(c.isspace() for c in value):
+        raise ValueError("The recording needs a full link that starts with https://")
+    return value
 
 
 class RegistrationStatus(str, Enum):
@@ -48,6 +65,8 @@ class EventSummaryResponse(BaseModel):
     status: Optional[str] = None
     registration_status: Optional[str] = None  
     registration_deadline: Optional[datetime] = None
+    description: Optional[str] = None  # the first part: the list is a summary
+    recording_link: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -77,6 +96,8 @@ class EventDetailResponse(BaseModel):
     tags: List[str] = []
     banner_image: Optional[str] = None
     registration_status: Optional[str] = None
+    recording_link: Optional[str] = None
+    recording_added_at: Optional[datetime] = None
     approval_status: str = "approved"
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
@@ -99,6 +120,9 @@ class EventSuggestionRequest(BaseModel):
     max_participants: Optional[int] = Field(None, ge=1, le=100000)
     registration_deadline: Optional[datetime] = None
     tags: List[str] = Field(default_factory=list, max_length=10)
+    # Only for admins: an event that already took place, with its recording
+    recording_link: Optional[str] = Field(None, max_length=500)
+    people_agreed: bool = False
 
     @field_validator("title", "description", "organizer", "location", "virtual_link", "timezone", mode="before")
     @classmethod
@@ -119,6 +143,11 @@ class EventSuggestionRequest(BaseModel):
             raise ValueError("The online link must start with https://")
         return value
 
+    @field_validator("recording_link")
+    @classmethod
+    def check_recording(cls, value: Optional[str]) -> Optional[str]:
+        return check_recording_link(value) if value and value.strip() else None
+
     @field_validator("tags")
     @classmethod
     def clean_tags(cls, tags: List[str]) -> List[str]:
@@ -127,6 +156,12 @@ class EventSuggestionRequest(BaseModel):
 
     @model_validator(mode="after")
     def check_event(self):
+        if self.recording_link:
+            if self.event_date > date.today():
+                raise ValueError("You can add the recording after the event")
+            if not self.people_agreed:
+                raise ValueError(PEOPLE_AGREED)
+            return self  # it is over: no need to know where to join
         if self.event_date < date.today():
             raise ValueError("The event date can't be in the past")
         if not self.location and not self.virtual_link:
@@ -134,6 +169,29 @@ class EventSuggestionRequest(BaseModel):
         if self.registration_deadline and self.registration_deadline.date() > self.event_date:
             raise ValueError("The registration deadline must be on or before the event date")
         return self
+
+
+class RecordingRequest(BaseModel):
+    link: str = Field(..., min_length=1, max_length=500)
+    people_agreed: bool = False
+
+    @field_validator("link")
+    @classmethod
+    def check_link(cls, value: str) -> str:
+        return check_recording_link(value)
+
+    @field_validator("people_agreed")
+    @classmethod
+    def check_agreed(cls, value: bool) -> bool:
+        if not value:
+            raise ValueError(PEOPLE_AGREED)
+        return value
+
+
+class RecordingResponse(BaseModel):
+    recording_link: str
+    recording_added_at: datetime
+    people_told: int
 
 
 class EventSubmissionResponse(EventDetailResponse):

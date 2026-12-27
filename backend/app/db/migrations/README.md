@@ -47,3 +47,4 @@ Each `.sql` file here runs **once** per database, in number order, when the back
 | 036 | Philip (Staff learning) |
 | 037 | Philip (Posts wait for approval) |
 | 038 | Philip (Code of Conduct) |
+| 039 | Philip (Event recordings) |

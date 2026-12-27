@@ -363,6 +363,9 @@ export interface Event {
   rejection_reason?: string | null;
   created_at: string;
   updated_at: string;
+  registration_status?: string | null; // yours, only on the event's own page
+  recording_link?: string | null;
+  recording_added_at?: string | null;
   is_registered?: boolean; // UI Convenience
 }
 
@@ -377,6 +380,9 @@ export interface EventSuggestion {
   location?: string;
   virtual_link?: string;
   tags?: string[];
+  // Only admins: an event that already took place
+  recording_link?: string;
+  people_agreed?: boolean;
 }
 
 export interface EventRegistration {

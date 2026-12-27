@@ -26,13 +26,23 @@ from app.schemas.events import (
     EventSuggestionRequest,
     EventType,
     PendingEventListResponse,
+    RecordingRequest,
+    RecordingResponse,
     RegistrationActionResponse,
     UserEventListResponse,
 )
 from app.schemas.resources import ApprovalDecisionRequest, ApprovalDecisionResponse
 from app.services.approval_service import ApprovalError, decide_event, tell_admins_event_suggested
+from app.services.event_recording_service import remove_recording, set_recording
 
 router = APIRouter(prefix="/events", tags=["Events"])
+
+
+def _refused(e: ApprovalError) -> HTTPException:
+    return HTTPException(
+        status_code=e.status_code,
+        detail={"success": False, "error": {"code": e.code, "message": e.message}},
+    )
 
 
 # ─── 1. List Events (Public, optional auth for registration_status) ─────────
@@ -78,6 +88,8 @@ async def suggest_event(
 ):
     """Suggest an event. Members' suggestions wait for an admin's approval; admins' events go live directly."""
     admin = is_admin(current_user)
+    if request.recording_link and not admin:
+        raise HTTPException(status_code=403, detail="Only admins can add an event with a recording")
     event = await EventModel(conn).create_event(
         created_by=current_user["id"],
         payload=request.model_dump(),
@@ -125,11 +137,36 @@ async def decide_on_event(
     try:
         result = await decide_event(conn, str(event_id), admin, request.decision, request.reason)
     except ApprovalError as e:
-        raise HTTPException(
-            status_code=e.status_code,
-            detail={"success": False, "error": {"code": e.code, "message": e.message}},
-        )
+        raise _refused(e)
     return {"success": True, **result}
+
+
+@router.put("/{event_id}/recording", response_model=RecordingResponse)
+async def add_recording(
+    event_id: UUID,
+    request: RecordingRequest,
+    conn=Depends(get_connection),
+    member: dict = Depends(team_required),
+):
+    """Add or correct the link to an event's recording. The VOCHE Team only. The first time, everyone who
+    registered gets a notification."""
+    try:
+        return await set_recording(conn, str(event_id), member, request.link)
+    except ApprovalError as e:
+        raise _refused(e)
+
+
+@router.delete("/{event_id}/recording", status_code=http_status.HTTP_204_NO_CONTENT)
+async def delete_recording(
+    event_id: UUID,
+    conn=Depends(get_connection),
+    member: dict = Depends(team_required),
+):
+    """Take the link to the recording away. The VOCHE Team only."""
+    try:
+        await remove_recording(conn, str(event_id), member)
+    except ApprovalError as e:
+        raise _refused(e)
 
 
 # ─── 2. Get Event Details (Public, optional auth for registration_status) ───

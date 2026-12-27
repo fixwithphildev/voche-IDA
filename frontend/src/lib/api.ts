@@ -262,6 +262,7 @@ export const EVENTS = {
   MY_SUGGESTIONS: `${API_BASE}/events/my-suggestions`,
   PENDING: `${API_BASE}/events/pending`,
   APPROVAL: (id: string) => `${API_BASE}/events/${id}/approval`,
+  RECORDING: (id: string) => `${API_BASE}/events/${id}/recording`,
 };
 
 export const RESOURCES = {
