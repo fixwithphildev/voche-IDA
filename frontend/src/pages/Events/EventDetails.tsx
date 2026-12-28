@@ -22,6 +22,7 @@ import {
 import { PageHeader } from '../../components/ui/PageHeader';
 import { toast } from 'sonner';
 import { useAuthContext } from '../../contexts/AuthContext';
+import { ShareWithCommunities } from '../../components/community/ShareWithCommunities';
 import { AddToCalendar } from '../../components/events/AddToCalendar';
 import { CancelEventModal } from '../../components/events/CancelEventModal';
 import { ChangeEventModal } from '../../components/events/ChangeEventModal';
@@ -38,6 +39,7 @@ import {
   useCancelRegistration,
   useRemoveRecording
 } from '../../hooks/useEvents';
+import { useBackTo } from '../../hooks/useBackTo';
 import { usePageTitle } from '../../utils/pageTitle';
 
 /** Who runs the event: the VOCHE Team, and in a community also its moderators. */
@@ -182,6 +184,8 @@ export default function EventDetail() {
 
   const { data: event, isLoading, isError } = useEventById(id);
   usePageTitle(event?.title);
+  const back = useBackTo(event?.community_slug
+    ? { path: `/community/${event.community_slug}?tab=events`, name: event.community_name ?? 'the community' } : { path: '/events', name: 'Events' });
   const registerMutation = useRegisterEvent(id);
   const cancelMutation = useCancelRegistration(id);
   const [justCancelled, setJustCancelled] = useState(false);
@@ -249,16 +253,15 @@ export default function EventDetail() {
   const cancelled = event.status === 'cancelled';
   const over = isEventOver(event);
   const myTime = timeForMe(event);
-  const list = event.community_slug ? `/community/${event.community_slug}?tab=events` : '/events';
 
   return (
     <div className="container mx-auto p-4 md:p-8 space-y-8 animate-in fade-in duration-500">
       <Button
         variant="ghost"
-        onClick={() => navigate(list)}
+        onClick={() => navigate(back.path)}
         className="mb-4 h-auto whitespace-normal pl-0 text-left hover:pl-2 transition-all cursor-pointer"
       >
-        <ArrowLeft size={16} className="mr-2 shrink-0" /> Back to {event.community_name ?? 'Events'}
+        <ArrowLeft size={16} className="mr-2 shrink-0" /> Back to {back.name}
       </Button>
 
       <PageHeader
@@ -390,8 +393,13 @@ export default function EventDetail() {
             <JoinOnline event={event} isRegistered={isRegistered} />
 
             <Button variant="outline" className="w-full cursor-pointer gap-2" onClick={handleShare}>
-              <Share2 size={16} /> Share
+              <Share2 size={16} /> {event.can_share ? 'Copy the link' : 'Share'}
             </Button>
+            {event.can_share && event.community_slug && (
+              <ShareWithCommunities
+                kind="event" id={event.event_id} home={{ slug: event.community_slug, name: event.community_name ?? 'its community' }} className="mt-3 w-full"
+              />
+            )}
           </Card>
         </div>
       </div>

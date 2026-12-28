@@ -31,6 +31,8 @@ export interface AdminOverview {
     pending_posts: number;
     pending_resources: number;
     pending_events: number;
+    /** What communities want to share with all of VOCHE */
+    pending_shares: number;
     /** Requests waiting for the Security check */
     pending_requests: number;
   };

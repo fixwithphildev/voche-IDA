@@ -36,8 +36,9 @@ from app.services.approval_service import (
     submitter_organization,
     tell_resource_submitted,
 )
+from app.services.community_share_service import shows_share_button
 from app.services.community_space_service import Access
-from app.services.item_access import access_for, appears_at_once, in_community, moderating
+from app.services.item_access import access_for, access_to_item, appears_at_once, in_community, moderating
 
 router = APIRouter(prefix="/resources", tags=["Resources"])
 
@@ -65,7 +66,7 @@ def _refused(e: ApprovalError) -> HTTPException:
 async def _shown(conn, resource_id: UUID, user: Optional[dict]) -> Tuple[Dict[str, Any], Access]:
     """What is stored about the resource, and what this person may do with it. 404 when they may not see it."""
     info = await ResourceModel(conn).get_file_info(str(resource_id))
-    access = await access_for(conn, user, info["community_id"]) if info else None
+    access = await access_to_item(conn, user, "resource", resource_id, info["community_id"]) if info else None
     if not info or not can_view_resource(info, user, access):
         raise HTTPException(status_code=404, detail=_NOT_FOUND)
     return info, access
@@ -253,12 +254,17 @@ async def get_resource(
 ):
     """A resource with ratings, reviews and related resources.
 
-    An approved one is public, or for the people who can read its community. Pending or rejected ones only show to their
-    submitter and to those who approve them.
+    An approved one is public, or for the people who can read its community or one it was shared with. Pending or rejected
+    ones only show to their submitter and to those who approve them.
     """
     _, access = await _shown(conn, resource_id, current_user)
     resource = await ResourceModel(conn).get_resource_details(str(resource_id))
-    return {**resource, "can_rate": access.can_write or not access.is_space}
+    if access.is_shared:  # the rest of what is in its community stays there
+        resource.update(reviews=[], related_resources=[])
+    return {
+        **resource, "can_rate": access.can_write or not access.is_space,
+        "can_share": await shows_share_button(conn, current_user, "resource", resource_id, access),
+    }
 
 
 @router.get("/{resource_id}/download")

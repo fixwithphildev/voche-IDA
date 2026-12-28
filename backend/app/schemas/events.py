@@ -55,7 +55,7 @@ class RegistrationStatus(str, Enum):
 
 # ─── Response: Event Summary (for list endpoints) ────────────────────────────
 
-class EventSummaryResponse(BaseModel):
+class EventSummaryResponse(InCommunity):
     event_id: UUID
     title: str
     event_date: date
@@ -106,6 +106,7 @@ class EventDetailResponse(InCommunity):
     cancel_reason: Optional[str] = None
     starts_at: Optional[datetime] = None
     can_change: bool = False  # this person may correct it, cancel it and add its recording
+    can_share: bool = False  # this person may share it with other communities, or stop that
     calendar_key: Optional[str] = None  # opens the calendar file of an event of a community
     approval_status: str = "approved"
     created_at: Optional[datetime] = None

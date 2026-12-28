@@ -10,6 +10,8 @@ from app.models.community_model import CommunityModel, can_view_content
 from app.models.user_model import UserModel
 from app.services.audit_service import AuditService
 from app.services.community_space_service import Access, access_to
+from app.services.community_share_service import shows_share_button
+from app.services.item_access import access_to_item
 from app.schemas.community import (
     CommunityListResponse,
     CommunityResponse,
@@ -59,11 +61,12 @@ _POST_NOT_FOUND = {
 
 async def _visible_post(model: CommunityModel, post_id: UUID, current_user: Optional[dict]) -> Tuple[dict, Access]:
     """The post, if this viewer may read its community and the post itself (held and flagged posts only show to their
-    author and the VOCHE Team, and those waiting for approval also to the community's moderators)."""
+    author and the VOCHE Team, and those waiting for approval also to the community's moderators), or if it was shared
+    with a community they can read."""
     user_id = current_user["id"] if current_user else None
     post = await model.get_post_details(str(post_id), user_id=user_id)
-    access = await access_to(model.conn, current_user, community_id=post["community_id"]) if post else None
-    if not access or not access.can_read or not (
+    access = await access_to_item(model.conn, current_user, "post", post_id, post["community_id"]) if post else None
+    if not access or not (
         can_view_content(post, current_user) or (access.can_moderate and post["moderation_status"] == "pending")
     ):
         raise HTTPException(status_code=404, detail=_POST_NOT_FOUND)
@@ -275,16 +278,20 @@ async def get_post(
     model = CommunityModel(conn)
 
     user_id = current_user["id"] if current_user else None
-    post, _ = await _visible_post(model, post_id, current_user)
+    post, access = await _visible_post(model, post_id, current_user)
 
     # Increment views
     await model.increment_post_views(str(post_id))
 
-    comments = await model.get_post_comments(
+    # Who writes a reply writes it for the community of the post, not for everyone it is shared with
+    comments = [] if access.is_shared else await model.get_post_comments(
         str(post_id), user_id=user_id, is_admin=bool(current_user and _is_admin(current_user))
     )
 
-    return {"post": post, "replies": comments}
+    return {
+        "post": post, "replies": comments, "replies_hidden": access.is_shared,
+        "can_share": await shows_share_button(conn, current_user, "post", post_id, access),
+    }
 
 
 # ----------------------------------------------------------------------
@@ -547,7 +554,9 @@ async def get_post_replies(
     """Get all replies for a post. Public endpoint with optional auth."""
     model = CommunityModel(conn)
     user_id = current_user["id"] if current_user else None
-    await _visible_post(model, post_id, current_user)
+    _, access = await _visible_post(model, post_id, current_user)
+    if access.is_shared:
+        return []
     comments = await model.get_post_comments(
         str(post_id), user_id=user_id, is_admin=bool(current_user and _is_admin(current_user))
     )

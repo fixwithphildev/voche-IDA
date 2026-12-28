@@ -9,6 +9,7 @@ import { SubmitResourceModal } from '../resources/SubmitResourceModal';
 import { useSpaceResources } from '../../hooks/useCommunityItems';
 import type { Space } from '../../services/communitySpaceService';
 import { MyWaitingItems } from './MyWaitingItems';
+import { SharedFrom } from './SharedFrom';
 
 /** The files, links and videos of one community. */
 export function SpaceResources({ space }: { space: Space }) {
@@ -43,8 +44,9 @@ export function SpaceResources({ space }: { space: Space }) {
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="outline" className="font-normal capitalize text-muted-foreground">{resource.type}</Badge>
                   <span className="text-xs text-muted-foreground">{resource.category}</span>
+                  <SharedFrom item={resource} here={space.slug} />
                 </div>
-                <h3 className="break-words font-semibold"><CardLink to={`/resources/${resource.resource_id}`}>{resource.title}</CardLink></h3>
+                <h3 className="break-words font-semibold"><CardLink to={`/resources/${resource.resource_id}`} back={{ path: `/community/${space.slug}?tab=resources`, name: space.name }}>{resource.title}</CardLink></h3>
                 <p className="line-clamp-3 break-words text-sm text-muted-foreground">{resource.description}</p>
               </Card>
             </li>

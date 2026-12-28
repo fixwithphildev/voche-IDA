@@ -21,7 +21,7 @@ class ResourceSortOption(str, Enum):
     highest_rated = "highest_rated"
 
 
-class ResourceSummaryResponse(BaseModel):
+class ResourceSummaryResponse(InCommunity):
     resource_id: UUID
     title: str
     type: str
@@ -65,8 +65,9 @@ class ResourceRatingResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class ResourceDetailsResponse(ResourceSummaryResponse, InCommunity):
+class ResourceDetailsResponse(ResourceSummaryResponse):
     can_rate: bool = True  # not for people who can only read its community
+    can_share: bool = False  # this person may share it with other communities, or stop that
     ratings_count: int = 0
     reviews: List[ResourceRatingResponse] = []
     related_resources: List[ResourceSummaryResponse] = []
@@ -97,7 +98,7 @@ class SubmissionAccessResponse(BaseModel):
     reason: Optional[str] = None  # why not, in words the user can act on
 
 
-class ResourceSubmissionResponse(ResourceSummaryResponse, InCommunity):
+class ResourceSubmissionResponse(ResourceSummaryResponse):
     submitted_by: Optional[UUID] = None
     rejection_reason: Optional[str] = None
     reviewed_at: Optional[datetime] = None

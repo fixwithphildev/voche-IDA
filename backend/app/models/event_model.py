@@ -10,8 +10,9 @@ from typing import Any, Dict, List, Optional
 from datetime import date
 
 from app.models.base_model import DBModel
+from app.models.community_share_model import shown_in
 from app.services.community_space_service import Access
-from app.services.item_access import COMMUNITY_COLUMNS, READABLE_ITEM_SQL
+from app.services.item_access import COMMUNITY_COLUMNS, readable_sql
 
 DETAIL_COLUMNS = f"""
     event_id, title, description, event_date, event_time,
@@ -80,7 +81,7 @@ class EventModel(DBModel):
         user_id: Optional[str] = None,
         community_id: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """The events of one community (check first who may read it), or those for all of VOCHE."""
+        """The events of one community (check first who may read it), or those for all of VOCHE. With what others shared."""
         params: list = []
 
         def add_param(value: Any) -> str:
@@ -88,7 +89,7 @@ class EventModel(DBModel):
             return f"${len(params)}"
 
         conditions = ["e.approval_status = 'approved'"]
-        conditions.append(f"e.community_id = {add_param(community_id)}" if community_id else "e.community_id IS NULL")
+        conditions.append(shown_in("event", "e", add_param(community_id) if community_id else None))
 
         if event_type:
             ph = add_param(event_type)
@@ -138,7 +139,7 @@ class EventModel(DBModel):
                 e.event_id, e.title, e.event_date, e.event_time, e.timezone,
                 e.type, e.organizer, e.location, e.participants, e.status,
                 e.registration_deadline, e.recording_link,
-                LEFT(e.description, 300) AS description
+                LEFT(e.description, 300) AS description, {COMMUNITY_COLUMNS.format(table='e')}
             FROM events e
             {where_clause}
             ORDER BY {order_by}
@@ -386,7 +387,7 @@ class EventModel(DBModel):
         where_clause = f"""
             WHERE er.user_id = $1
               AND er.status != 'cancelled'
-              AND {READABLE_ITEM_SQL.format(table='e', me='$1')}
+              AND {readable_sql('event', 'e', '$1')}
         """
 
         # Count
@@ -474,7 +475,7 @@ class EventModel(DBModel):
         return data
 
     async def list_by_creator(self, user_id: str, page: int = 1, limit: int = 20) -> Dict[str, Any]:
-        mine = f"created_by = $1 AND {READABLE_ITEM_SQL.format(table='events', me='$1')}"
+        mine = f"created_by = $1 AND {readable_sql('event', 'events', '$1')}"
         total = await self.conn.fetchval(f"SELECT COUNT(*) FROM events WHERE {mine}", user_id) or 0
         rows = await self.conn.fetch(
             f"""

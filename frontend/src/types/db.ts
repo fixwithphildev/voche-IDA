@@ -287,6 +287,9 @@ export interface ForumPost {
   community_name?: string;
   /** When it is from a community with its own page: /community/<slug> */
   community_slug?: string | null;
+  // Only on the post's own page
+  replies_hidden?: boolean; // it was shared from a community this person can't read
+  can_share?: boolean; // with other communities, or stop that
 }
 
 export interface Comment {
@@ -373,6 +376,7 @@ export interface Event {
   cancel_reason?: string | null; // only on the event's own page
   starts_at?: string | null; // the moment itself. Null: its time zone is unknown
   can_change?: boolean; // you may correct it, cancel it and add its recording. Only on the event's own page
+  can_share?: boolean; // with other communities, or stop that. Only on the event's own page
   calendar_key?: string | null; // opens the calendar file of an event of a community
   community_slug?: string | null; // null: for all of VOCHE
   community_name?: string | null;
@@ -432,6 +436,7 @@ export interface Resource {
   rejection_reason?: string | null;
   reviewed_at?: string | null;
   can_rate?: boolean; // only on the resource's own page
+  can_share?: boolean; // with other communities, or stop that. Only on the resource's own page
   community_slug?: string | null; // null: for all of VOCHE
   community_name?: string | null;
   created_at: string;

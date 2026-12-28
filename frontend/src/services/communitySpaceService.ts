@@ -46,6 +46,10 @@ export interface Space extends SpaceSummary {
   waiting_posts: number;
   /** Events and resources */
   waiting_items: number;
+  /** What other communities want to show here */
+  waiting_shares: number;
+  /** Its members and moderators may share with other communities. Its admins always can */
+  members_can_share: boolean;
   /** The committees and working groups in it that this person may know about */
   committee_count: number;
   group_count: number;
@@ -99,6 +103,7 @@ export interface SpaceSettings {
   colour: SpaceColour;
   visibility: SpaceVisibility;
   joining: SpaceJoining;
+  members_can_share: boolean;
 }
 
 export interface WaitingPost {

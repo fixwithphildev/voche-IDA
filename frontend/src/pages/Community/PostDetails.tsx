@@ -29,6 +29,7 @@ import {
 } from '../../components/ui/dialog';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { ReportModal, type ReportTarget } from '../../components/community/ReportModal';
+import { ShareWithCommunities } from '../../components/community/ShareWithCommunities';
 import {
   ModerationStatusBadge,
   VerifiedHcpBadge,
@@ -47,6 +48,7 @@ import {
   useDeletePost,
   useDeleteReply,
 } from '../../hooks/useCommunity';
+import { useBackTo } from '../../hooks/useBackTo';
 import { useSpace } from '../../hooks/useCommunitySpaces';
 import { usePageTitle } from '../../utils/pageTitle';
 
@@ -62,6 +64,7 @@ export default function PostDetail() {
   // Only for a post from a community with its own members: what this person may do there
   const { data: space } = useSpace(post?.community_slug ?? '');
   const home = post?.community_slug ? `/community/${post.community_slug}` : '/community';
+  const back = useBackTo({ path: home, name: (post?.community_slug && post.community_name) || 'Community' });
   const canModerate = !!space?.can_moderate;
   const mustJoin = !!space && !space.can_write;
   const { data: replies = [], isLoading: isLoadingReplies } = useReplies(communityId, postId);
@@ -268,9 +271,9 @@ export default function PostDetail() {
 
   return (
     <div className="container mx-auto p-4 md:p-8 max-w-4xl space-y-6 animate-in fade-in duration-300">
-      <Button variant="ghost" onClick={() => navigate(home)} className="gap-2 pl-0 hover:bg-transparent hover:text-primary">
-        <ArrowLeft size={16} />
-        Back to {post.community_slug ? post.community_name : 'Community'}
+      <Button variant="ghost" onClick={() => navigate(back.path)} className="h-auto gap-2 whitespace-normal pl-0 text-left hover:bg-transparent hover:text-primary">
+        <ArrowLeft size={16} className="shrink-0" />
+        Back to {back.name}
       </Button>
 
       <PageHeader
@@ -279,6 +282,12 @@ export default function PostDetail() {
         badgeText={post.post_type}
         action={
           <div className="flex flex-wrap items-center gap-2">
+            {post.can_share && post.community_slug && (
+              <ShareWithCommunities
+                kind="post" id={post.post_id} home={{ slug: post.community_slug, name: post.community_name ?? 'its community' }}
+                className="border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white"
+              />
+            )}
             {(post.user_id === user?.id || canModerate) && (
               <Button
                 variant="destructive"
@@ -362,12 +371,12 @@ export default function PostDetail() {
                   <Heart size={18} className={isLiked ? 'fill-current' : ''} />
                   <span className="text-sm font-medium">{likeCount} Likes</span>
                 </Button>
-                <div className="flex items-center gap-2 text-sm text-muted-foreground px-3 py-1.5">
+                {!post.replies_hidden && <div className="flex items-center gap-2 text-sm text-muted-foreground px-3 py-1.5">
                   <Reply size={18} />
                   <span>{replies.length} Replies</span>
-                </div>
+                </div>}
               </div>
-              {!mustJoin && <Button
+              {!mustJoin && !post.replies_hidden && <Button
                 onClick={() => document.getElementById('reply-area')?.focus()}
                 variant="default"
                 size="sm"
@@ -380,7 +389,7 @@ export default function PostDetail() {
         </div>
       </Card>
 
-      <div className="space-y-6">
+      {!post.replies_hidden && <div className="space-y-6">
         <h2 className="text-xl font-bold flex items-center gap-2">
           Replies{' '}
           <span className="text-muted-foreground text-base font-normal">
@@ -498,9 +507,13 @@ export default function PostDetail() {
             );
           })
         )}
-      </div>
+      </div>}
 
-      {mustJoin ? (
+      {post.replies_hidden ? (
+        <Card className="p-6 bg-muted/30 border-muted text-sm">
+          This post is shared by <Link to={home} className="text-primary-color underline">{post.community_name}</Link>. Only the people in that community can read the replies and write one.
+        </Card>
+      ) : mustJoin ? (
         <Card className="p-6 bg-muted/30 border-muted text-sm">
           {space.finished_at ? 'This working group is finished, so nobody can reply any more.'
             : space.my_role ? 'Guests can read this community, but not write in it.'

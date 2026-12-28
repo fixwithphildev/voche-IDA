@@ -19,7 +19,8 @@ from app.core.roles import is_admin, is_security
 from app.models.moderation_model import ModerationModel, OPEN_REPORT_STATUSES, REPORTABLE
 from app.schemas.notification import NotificationType
 from app.services.audit_service import AuditService
-from app.services.community_space_service import access_to, tell_moderators_waiting
+from app.services.community_space_service import tell_moderators_waiting
+from app.services.item_access import access_to_item
 from app.services.notification_service import NotificationService
 
 logger = logging.getLogger(__name__)
@@ -245,8 +246,7 @@ class ModerationService:
             found = target and target["visible"]
         if found and target.get("community_id"):  # what is in a private community doesn't exist for the others
             reporter = await self.model.get_user(reporter_id)
-            access = await access_to(self.conn, reporter, community_id=target["community_id"])
-            found = access and access.can_read
+            found = await access_to_item(self.conn, reporter, target_type, target_id, target["community_id"])
         if not found:
             raise ModerationError(404, "NOT_FOUND", f"{target_type.replace('_', ' ').capitalize()} not found")
         if target_type == "user" and str(target_id) == str(reporter_id):

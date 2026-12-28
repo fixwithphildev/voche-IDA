@@ -325,6 +325,18 @@ CREATE INDEX idx_resources_submitted_by ON resources(submitted_by);
 CREATE INDEX idx_resources_community ON resources(community_id) WHERE community_id IS NOT NULL;
 
 
+-- community_shares table
+-- Purpose: Once with each community and once with all of VOCHE, and what a community received or shared
+CREATE UNIQUE INDEX uq_community_shares_post ON community_shares
+    (post_id, COALESCE(shared_with, '00000000-0000-0000-0000-000000000000')) WHERE post_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_community_shares_event ON community_shares
+    (event_id, COALESCE(shared_with, '00000000-0000-0000-0000-000000000000')) WHERE event_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_community_shares_resource ON community_shares
+    (resource_id, COALESCE(shared_with, '00000000-0000-0000-0000-000000000000')) WHERE resource_id IS NOT NULL;
+CREATE INDEX idx_community_shares_with ON community_shares(shared_with, status);
+CREATE INDEX idx_community_shares_from ON community_shares(shared_from);
+
+
 -- resource_ratings table
 -- Purpose: Average rating calculation, user's ratings
 CREATE INDEX idx_resource_ratings_resource_id ON resource_ratings(resource_id);

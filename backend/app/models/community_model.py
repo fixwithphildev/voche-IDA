@@ -3,8 +3,10 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from app.core.roles import HEALTH_WORKER, is_security
 from app.models.base_model import DBModel
+from app.models.community_share_model import shown_in
 from app.models.moderation_model import ModerationModel, VISIBLE_STATUSES_FOR_AUTHOR
 from app.services.community_space_service import READABLE_SQL
+from app.services.item_access import shared_sql
 from app.services.moderation_service import (
     FilterResult, flag_for_review, score_content, send_for_approval, tell_team_post_waiting,
 )
@@ -133,7 +135,8 @@ class CommunityModel(DBModel):
         sort: str = "recent",
         one_community: bool = False,
     ) -> Dict[str, Any]:
-        """one_community: the caller checked that this person can read `category`. Its pinned posts come first."""
+        """one_community: the caller checked that this person can read `category`. Its pinned posts come first, and what
+        others shared with it is there too."""
         params: list = []
 
         def add_param(value: Any) -> str:
@@ -153,10 +156,16 @@ class CommunityModel(DBModel):
         else:
             conditions.append("fp.moderation_status = 'approved'")
 
-        if not one_community:
-            conditions.append(READABLE_SQL.format(me=viewer_ph if user_id else "NULL"))
+        pinned = "fp.is_pinned"
+        if one_community:
+            place = f"{add_param(category)}::uuid"
+            conditions.append(shown_in("post", "fp", place))
+            pinned = f"(fp.is_pinned AND fp.community_id = {place})"  # not what is pinned where it comes from
+        else:
+            me = viewer_ph if user_id else "NULL"
+            conditions.append(f"({READABLE_SQL.format(me=me)} OR {shared_sql('post', 'fp', me)})")
 
-        if category:
+        if category and not one_community:
             # Support both community_id (UUID) and community name
             cat_ph = add_param(category)
             conditions.append(
@@ -173,7 +182,7 @@ class CommunityModel(DBModel):
         }
         order_by = sort_map.get(sort, "fp.created_at DESC")
         if one_community:
-            order_by = f"fp.is_pinned DESC, {order_by}"
+            order_by = f"{pinned} DESC, {order_by}"
 
         count_sql = f"""
             SELECT COUNT(*)
@@ -209,7 +218,7 @@ class CommunityModel(DBModel):
                 {VERIFIED_HCP_SQL},
                 c.name AS community_name,
                 c.slug AS community_slug,
-                fp.is_pinned,
+                {pinned} AS is_pinned,
                 fp.created_at,
                 fp.likes_count,
                 fp.replies_count,

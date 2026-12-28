@@ -71,7 +71,7 @@ export default function CommunitySpace() {
   }
 
   const isIn = space.my_status === 'active';
-  const waiting = space.waiting_posts + space.waiting_items + space.waiting_requests;
+  const waiting = space.waiting_posts + space.waiting_items + space.waiting_shares + space.waiting_requests;
   const canHold = space.can_manage && space.visibility !== 'hidden'; // committees and working groups
   const views: View<Tab>[] = [
     ...(space.can_read ? [
@@ -171,6 +171,7 @@ function About({ space }: { space: Space }) {
       <p className="text-sm text-muted-foreground">
         {whoSees(space.visibility, namesAbove(space.parent_name, space.top_name))} The <Link to="/code-of-conduct" className="text-primary-color underline">Code of Conduct</Link> of VOCHE applies here too.
         {space.visibility !== 'public' && ' The VOCHE Team can also read it, to keep it safe.'}
+        {space.visibility !== 'hidden' && ' A post, event or resource can be shared with other communities. Only the person who wrote a post can share it.'}
         {space.is_group && ' Only the people in the working group can read its chat.'}
       </p>
     </Card>
@@ -222,9 +223,9 @@ function Discussions({ space }: { space: Space }) {
         </Card>
       ) : posts.map(post => (
         <PostCard
-          key={post.post_id} post={post}
+          key={post.post_id} post={post} space={space}
           onReport={reported.includes(post.post_id) ? undefined : () => report(post.post_id)}
-          onPin={space.can_moderate && post.moderation_status === 'approved' ? () => pin.mutate({ postId: post.post_id, pinned: !post.is_pinned }) : undefined}
+          onPin={space.can_moderate && post.community_slug === space.slug && post.moderation_status === 'approved' ? () => pin.mutate({ postId: post.post_id, pinned: !post.is_pinned }) : undefined}
         />
       ))}
 

@@ -17,6 +17,7 @@ from app.api.v1.auth import router as auth_router
 from app.api.v1.users import router as users_router
 from app.api.v1.clinical import router as clinical_router
 from app.api.v1.community import router as community_router
+from app.api.v1.community_shares import router as community_shares_router
 from app.api.v1.community_spaces import router as community_spaces_router
 from app.api.v1.moderation import router as moderation_router
 from app.api.v1.doctors import router as doctor_verification_router
@@ -122,7 +123,8 @@ app.add_middleware(
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(users_router, prefix="/api/v1")
 app.include_router(clinical_router, prefix="/api/v1")
-app.include_router(community_spaces_router, prefix="/api/v1")  # before /community/{community_id}
+app.include_router(community_spaces_router, prefix="/api/v1")  # before /community/{community_id}, like the next
+app.include_router(community_shares_router, prefix="/api/v1")
 app.include_router(community_router, prefix="/api/v1")
 app.include_router(moderation_router, prefix="/api/v1")
 app.include_router(doctor_verification_router, prefix="/api/v1")

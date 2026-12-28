@@ -48,7 +48,8 @@ export const communityService = {
     const response = await apiClient.get(
       COMMUNITY.POST_DETAILS(communityId, postId),
     );
-    return response.data?.post ?? response.data;
+    const { post, replies_hidden, can_share } = response.data;
+    return { ...post, replies_hidden, can_share };
   },
 
   async createPost(

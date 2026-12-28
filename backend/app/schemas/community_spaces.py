@@ -45,6 +45,8 @@ class SpaceDetails(SpaceSummary):
     waiting_requests: int
     waiting_posts: int
     waiting_items: int  # events and resources
+    waiting_shares: int  # what other communities want to share with this one
+    members_can_share: bool  # outside this community. Its admins always can
     committee_count: int  # the ones this person may know about
     group_count: int  # working groups, in the same way
     top_name: Optional[str] = None  # for a working group in a committee: the community the committee is in
@@ -120,6 +122,7 @@ class SpaceSettings(BaseModel):
     colour: Colour
     visibility: Visibility
     joining: Joining
+    members_can_share: Optional[bool] = None  # empty: as it is
 
 
 class NewCommittee(BaseModel):

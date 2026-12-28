@@ -34,7 +34,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "../../components/ui/dialog";
+import { ShareWithCommunities } from "../../components/community/ShareWithCommunities";
 import { PageHeader } from "../../components/ui/PageHeader";
+import { useBackTo } from "../../hooks/useBackTo";
 import { useErrorHandler } from "../../hooks/useErrorHandler";
 import { StarRating } from "../../components/ui/StarRating";
 import { usePageTitle } from "../../utils/pageTitle";
@@ -65,6 +67,9 @@ export default function ResourceDetail() {
     enabled: !!id,
   });
   usePageTitle(resource?.title);
+  const back = useBackTo(resource?.community_slug
+    ? { path: `/community/${resource.community_slug}?tab=resources`, name: resource.community_name ?? "the community" }
+    : { path: "/resources", name: "Resources" });
 
   const canAccess = resource
     ? resourceService.canAccess(
@@ -322,11 +327,11 @@ export default function ResourceDetail() {
     <div className="container mx-auto p-4 max-w-4xl space-y-6 animate-in fade-in duration-300">
       <Button
         variant="ghost"
-        onClick={() => navigate(resource.community_slug ? `/community/${resource.community_slug}?tab=resources` : "/resources")}
+        onClick={() => navigate(back.path)}
         className="h-auto gap-2 whitespace-normal pl-0 text-left hover:bg-transparent hover:text-primary-color cursor-pointer"
       >
         <ArrowLeft size={16} className="shrink-0" />
-        Back to {resource.community_name ?? "Resources"}
+        Back to {back.name}
       </Button>
 
       {approval !== "approved" && (
@@ -458,6 +463,12 @@ export default function ResourceDetail() {
                   <Eye size={16} />
                   Preview Resource
                 </Button>
+              )}
+              {resource.can_share && resource.community_slug && (
+                <ShareWithCommunities
+                  kind="resource" id={resource.resource_id} className="w-full"
+                  home={{ slug: resource.community_slug, name: resource.community_name ?? "its community" }}
+                />
               )}
             </div>
           </Card>

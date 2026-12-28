@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { useAuthContext } from "../../contexts/AuthContext";
 import { useTheme } from "../../contexts/ThemeContext";
+import { SharedFrom } from "../../components/community/SharedFrom";
 import { SubmitResourceModal } from "../../components/resources/SubmitResourceModal";
 import { Input } from "../../components/ui/input";
 import {
@@ -51,6 +52,8 @@ const resourceTypes = [
   { id: "toolkit", name: "Toolkits", icon: Download, color: "bg-teal-color" },
   { id: "course", name: "Courses", icon: Award, color: "bg-purple-color" },
 ];
+
+const BACK = { path: "/resources", name: "Resources" }; // also from one that a community shared with everyone
 
 const categories = ["All", ...RESOURCE_CATEGORIES];
 
@@ -460,7 +463,7 @@ export default function ResourceLibrary() {
                       size="sm"
                       className="w-full shadow-md group-hover:scale-[1.02] transition-transform cursor-pointer"
                       onClick={() =>
-                        navigate(`/resources/${resource.resource_id}`)
+                        navigate(`/resources/${resource.resource_id}`, { state: { back: BACK } })
                       }
                     >
                       Access Resource
@@ -507,7 +510,7 @@ export default function ResourceLibrary() {
               <Card
                 key={resource.resource_id}
                 className="p-5 hover:shadow-xl transition-all duration-300 cursor-pointer border-transparent hover:border-border/80 group flex flex-col h-full bg-card"
-                onClick={() => navigate(`/resources/${resource.resource_id}`)}
+                onClick={() => navigate(`/resources/${resource.resource_id}`, { state: { back: BACK } })}
               >
                 <div className="flex items-start justify-between mb-4">
                   <div className="bg-muted p-2.5 rounded-xl group-hover:bg-primary/10 transition-colors">
@@ -522,8 +525,9 @@ export default function ResourceLibrary() {
                 </div>
 
                 <h3 className="font-bold text-lg mb-2 group-hover:text-primary transition-colors line-clamp-2">
-                  <CardLink to={`/resources/${resource.resource_id}`}>{resource.title}</CardLink>
+                  <CardLink to={`/resources/${resource.resource_id}`} back={BACK}>{resource.title}</CardLink>
                 </h3>
+                <SharedFrom item={resource} className="mb-2" />
                 <p className="text-sm text-muted-foreground mb-4 line-clamp-3 flex-grow">
                   {resource.description}
                 </p>
@@ -564,7 +568,7 @@ export default function ResourceLibrary() {
                       className="flex-1 gap-2 shadow-sm cursor-pointer"
                       onClick={(e) => {
                         e.stopPropagation();
-                        navigate(`/resources/${resource.resource_id}`);
+                        navigate(`/resources/${resource.resource_id}`, { state: { back: BACK } });
                       }}
                     >
                       <Play size={14} />
@@ -576,7 +580,7 @@ export default function ResourceLibrary() {
                       className="flex-1 gap-2 shadow-sm cursor-pointer"
                       onClick={(e) => {
                         e.stopPropagation();
-                        navigate(`/resources/${resource.resource_id}`);
+                        navigate(`/resources/${resource.resource_id}`, { state: { back: BACK } });
                       }}
                     >
                       <Award size={14} />
@@ -588,7 +592,7 @@ export default function ResourceLibrary() {
                       className="flex-1 gap-2 shadow-sm cursor-pointer"
                       onClick={(e) => {
                         e.stopPropagation();
-                        navigate(`/resources/${resource.resource_id}`);
+                        navigate(`/resources/${resource.resource_id}`, { state: { back: BACK } });
                       }}
                     >
                       <Download size={14} />
@@ -601,7 +605,7 @@ export default function ResourceLibrary() {
                     className="px-3 cursor-pointer"
                     onClick={(e) => {
                       e.stopPropagation();
-                      navigate(`/resources/${resource.resource_id}`);
+                      navigate(`/resources/${resource.resource_id}`, { state: { back: BACK } });
                     }}
                   >
                     Details

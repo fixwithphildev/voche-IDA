@@ -9,6 +9,7 @@ import { Card } from '../ui/card';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Skeleton } from '../ui/skeleton';
+import { Switch } from '../ui/switch';
 import { Textarea } from '../ui/textarea';
 import {
   useChangeSettings, useCloseCommittee, useDecidePost, useDecideRequest, useFinishGroup, useNewInvite, useResumeGroup, useSetLogo, useSpaceRequests, useStopInvite, useWaitingPosts,
@@ -18,6 +19,7 @@ import { pictureUrl } from '../../utils/pictureUrl';
 import { ConfirmDialog } from './ConfirmDialog';
 import { VerifiedHcpBadge } from './ModerationBadges';
 import { PublishOrNot } from './PublishOrNot';
+import { ReceivedShares } from './ReceivedShares';
 import { SpaceAccessFields } from './SpaceAccessFields';
 import { COLOURS, kindOf, namesAbove, today } from './spaceInfo';
 import { SpaceLogo } from './SpaceLogo';
@@ -42,6 +44,11 @@ export function SpaceManage({ space }: { space: Space }) {
     <div className="space-y-6">
       <WaitingPosts space={space} />
       <Section title="Events and resources to check" text="They appear once one of you publishes them. The member gets a notification."><WaitingItems space={space} /></Section>
+      {space.visibility !== 'hidden' && (
+        <Section title="Shared by other communities" text="They want to show something here. Your members can then open it, but it stays in the community it comes from, with its replies.">
+          <ReceivedShares community={space.slug} back={{ path: `/community/${space.slug}?tab=manage`, name: space.name }} />
+        </Section>
+      )}
       {space.can_manage && <><Requests space={space} /><Settings space={space} /></>}
       {space.can_manage && space.is_group && <Finish space={space} />}
       {space.can_name_admins && space.parent_slug && <Close space={space} />}
@@ -146,6 +153,7 @@ function Settings({ space }: { space: Space }) {
     name: space.parent_slug ? space.name : undefined,
     due_on: space.is_group ? space.due_on ?? null : undefined,
     description: space.description ?? '', rules: space.rules ?? '', colour: space.colour, visibility: space.visibility, joining: space.joining,
+    members_can_share: space.members_can_share,
   });
   const save = useChangeSettings(space.slug);
   const setLogo = useSetLogo(space.slug);
@@ -201,6 +209,19 @@ function Settings({ space }: { space: Space }) {
           id="space" visibility={form.visibility} joining={form.joining} above={namesAbove(space.parent_name, space.top_name)}
           onChange={access => setForm(old => ({ ...old, ...access }))}
         />
+        {form.visibility === 'hidden' ? space.visibility !== 'hidden' && (
+          <p className="text-sm" role="status">Nothing in a hidden {kindOf(space)} can be shared. When you save this, what it shared with others and what others shared with it is taken out.</p>
+        ) : (
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0 space-y-1">
+              <Label htmlFor="space-sharing">Members can share with other communities</Label>
+              <p id="space-sharing-hint" className="text-xs text-muted-foreground">
+                Their own posts, events and resources. The admins can always share events and resources. A moderator of the other community has to accept each one.
+              </p>
+            </div>
+            <Switch id="space-sharing" aria-describedby="space-sharing-hint" checked={form.members_can_share} onCheckedChange={on => set('members_can_share', on)} />
+          </div>
+        )}
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">Colour</legend>
           <div className="flex flex-wrap gap-2">

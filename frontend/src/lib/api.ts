@@ -181,6 +181,12 @@ export const COMMUNITY_SPACES = {
   PIN: (slug: string, postId: string) => `${API_BASE}/community/spaces/${slug}/posts/${postId}/pin`,
 };
 
+export const COMMUNITY_SHARES = {
+  LIST: `${API_BASE}/community/shares`,
+  SHARE: (shareId: string) => `${API_BASE}/community/shares/${shareId}`,
+  ITEM: (kind: string, id: string) => `${API_BASE}/community/shares/${kind}/${id}`,
+};
+
 export const ORGANIZATIONS = {
   LIST: `${API_BASE}/organizations`,
   DETAILS: (id: string) => `${API_BASE}/organizations/${id}`,

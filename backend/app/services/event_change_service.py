@@ -12,9 +12,8 @@ from app.core.errors import ApprovalError
 from app.models.event_model import EventModel
 from app.schemas.notification import NotificationType
 from app.services.audit_service import AuditService
-from app.services.community_space_service import readers
 from app.services.event_calendar_service import add_start_times
-from app.services.item_access import in_community, moderating
+from app.services.item_access import in_community, moderating, who_can_read_event
 from app.services.notification_service import NotificationService
 
 logger = logging.getLogger(__name__)
@@ -72,8 +71,7 @@ async def tell_people(conn, event: Dict[str, Any], done_by: str, title: str, mes
         people = set(await EventModel(conn).registered_user_ids(event["event_id"]))
         if event.get("created_by"):
             people.add(str(event["created_by"]))
-        if event["community_id"]:
-            people = set(await readers(conn, event["community_id"], list(people)))
+        people = set(await who_can_read_event(conn, event["event_id"], list(people)))
         return await NotificationService(conn).notify_bulk(sorted(people - {done_by}), NotificationType.EVENT_UPDATE, {
             "title": title, "message": message, "link": f"/events/{event['event_id']}",
         })

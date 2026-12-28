@@ -12,7 +12,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, NamedTuple, Tuple
 
-from app.services.item_access import READABLE_ITEM_SQL
+from app.services.item_access import readable_sql
 
 
 class Section(NamedTuple):
@@ -137,13 +137,20 @@ SECTIONS: List[Section] = [
         FROM event_registrations r JOIN events e USING (event_id) WHERE r.user_id = $1 ORDER BY r.registered_at"""),
     Section("Events you sent in", f"""
         SELECT title, description AS text, type, organizer AS organiser, event_date AS date, location,
-               CASE WHEN {READABLE_ITEM_SQL.format(table='events', me='$1')} THEN virtual_link END AS link,
+               CASE WHEN {readable_sql('event', 'events', '$1')} THEN virtual_link END AS link,
                approval_status AS status, rejection_reason, created_at AS sent
         FROM events WHERE created_by = $1 ORDER BY created_at"""),
     Section("Resources you sent in", """
         SELECT title, description AS text, type, category, url AS link, author, tags, file_name AS file, approval_status AS status,
                rejection_reason, created_at AS sent
         FROM resources WHERE submitted_by = $1 ORDER BY created_at"""),
+    Section("What you shared with other communities", """
+        SELECT COALESCE(p.title, e.title, r.title) AS title, home.name AS from_community,
+               COALESCE(target.name, 'All of VOCHE') AS shared_with, s.status, s.created_at AS shared
+        FROM community_shares s JOIN communities home ON home.community_id = s.shared_from
+        LEFT JOIN communities target ON target.community_id = s.shared_with
+        LEFT JOIN forum_posts p USING (post_id) LEFT JOIN events e USING (event_id) LEFT JOIN resources r USING (resource_id)
+        WHERE s.shared_by = $1 ORDER BY s.created_at"""),
     Section("Your reviews of resources", """
         SELECT r.title AS resource, a.rating, a.review, a.created_at AS written
         FROM resource_ratings a JOIN resources r USING (resource_id) WHERE a.user_id = $1 ORDER BY a.created_at"""),
@@ -211,6 +218,7 @@ LEFT_OUT: Dict[str, str] = {
     "events.reviewed_by": _TEAM_WORK,
     "events.recording_added_by": _TEAM_WORK,
     "resources.reviewed_by": _TEAM_WORK,
+    "community_shares.decided_by": "what a moderator accepted or not is their work, listed for them in the audit log",
     "verifications.reviewed_by": _TEAM_WORK,
     "requests.security_reviewed_by": _TEAM_WORK,
     "staff_access.added_by": "the staff area is separate from VOCHE accounts: HR gives staff their information",

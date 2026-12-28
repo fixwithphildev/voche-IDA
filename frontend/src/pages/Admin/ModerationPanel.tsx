@@ -1,17 +1,19 @@
 import { useSearchParams } from 'react-router-dom';
+import { ReceivedShares } from '../../components/community/ReceivedShares';
+import { Card } from '../../components/ui/card';
 import ApprovalsQueue from './ApprovalsQueue';
 import ModerationQueue from './ModerationQueue';
 
-type View = 'flags' | 'posts' | 'approvals';
+type View = 'flags' | 'posts' | 'approvals' | 'shares';
 
 /** The Moderation queue tab: what the automatic checks flagged or held, and the posts, resources and events that
- * wait for approval. Reports from members are in the Reports tab. */
-export default function ModerationPanel({ flags, postCount, resourceCount, eventCount }: {
-  flags?: number; postCount?: number; resourceCount?: number; eventCount?: number;
+ * wait for approval, also what communities want to share with all of VOCHE. Reports from members are in the Reports tab. */
+export default function ModerationPanel({ flags, postCount, resourceCount, eventCount, shareCount }: {
+  flags?: number; postCount?: number; resourceCount?: number; eventCount?: number; shareCount?: number;
 }) {
   const [params, setParams] = useSearchParams();
   const asked = params.get('view');
-  const view: View = asked === 'approvals' || asked === 'posts' ? asked : 'flags';
+  const view: View = asked === 'approvals' || asked === 'posts' || asked === 'shares' ? asked : 'flags';
   const submissions = (resourceCount ?? 0) + (eventCount ?? 0);
   const pill = (active: boolean) => `px-4 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer ${
     active ? 'bg-primary-color text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`;
@@ -29,8 +31,19 @@ export default function ModerationPanel({ flags, postCount, resourceCount, event
         <button role="tab" aria-selected={view === 'approvals'} onClick={() => show('approvals')} className={pill(view === 'approvals')}>
           Resources & events{submissions ? ` (${submissions})` : ''}
         </button>
+        <button role="tab" aria-selected={view === 'shares'} onClick={() => show('shares')} className={pill(view === 'shares')}>
+          Shared by communities{shareCount ? ` (${shareCount})` : ''}
+        </button>
       </div>
-      {view === 'approvals'
+      {view === 'shares' ? (
+        <Card className="space-y-4 p-6">
+          <div>
+            <h2 className="text-lg font-semibold">Shared with all of VOCHE</h2>
+            <p className="text-sm text-muted-foreground">What you accept can be read by everyone, also people without an account. It stays in the community it comes from.</p>
+          </div>
+          <ReceivedShares back={{ path: '/admin?tab=moderation&view=shares', name: 'the moderation queue' }} />
+        </Card>
+      ) : view === 'approvals'
         ? <ApprovalsQueue resourceCount={resourceCount} eventCount={eventCount} />
         : <ModerationQueue key={view} source={view === 'posts' ? 'approval' : 'auto_filter'} />}
     </div>

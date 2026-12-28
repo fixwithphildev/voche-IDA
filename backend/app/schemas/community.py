@@ -162,6 +162,8 @@ class PostDetailsResponse(BaseModel):
 class PostDetailsWithReplies(BaseModel):
     post: PostDetailsResponse
     replies: List[CommentResponse]
+    replies_hidden: bool = False  # the post is shared from a community this person can't read
+    can_share: bool = False  # this person may share it, or stop that
 
 
 # ----------------------------------------------------------------------

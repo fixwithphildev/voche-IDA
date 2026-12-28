@@ -62,6 +62,11 @@ const SECTIONS: LegalSection[] = [
           they are in, unless they are hidden. A working group also has a chat, which only its members can read. Please
           don't put anything there that you want to keep private.
         </p>
+        <p>
+          Your post in a community can only be shared with another community, or with everyone, if you share it
+          yourself. The people there then see it with your name, but not the replies. An event or a resource can also
+          be shared by the moderators of its community. Nothing in a hidden community can be shared.
+        </p>
       </>
     ),
   },
@@ -109,7 +114,7 @@ const SECTIONS: LegalSection[] = [
     title: 'Who can see your information on VOCHE',
     body: (
       <ul>
-        <li><strong>Everyone:</strong> your posts and comments in the open forum and in public communities, with your display name and picture. If you are a member of an organisation or working group on VOCHE, its member list shows your display name, your role and when you joined, but not your email address. You can leave these lists under "Privacy & Security" on your dashboard.</li>
+        <li><strong>Everyone:</strong> your posts and comments in the open forum and in public communities, and a post that you share with everyone, with your display name and picture. If you are a member of an organisation or working group on VOCHE, its member list shows your display name, your role and when you joined, but not your email address. You can leave these lists under "Privacy & Security" on your dashboard.</li>
         <li><strong>The members of a community, committee or working group you join:</strong> your display name, picture and role there, when you joined, whether you are a verified health worker, and what you write in it. Its moderators also see your name on the events and resources you send in. Its admins also see what you write to them when you ask to join. In a committee or working group that isn't hidden, the admins of the community and the committee it is in can see all this too. So can the VOCHE Team, everywhere.</li>
         <li><strong>Signed-in members:</strong> the Requests you publish. Answers to a Request are seen by the person who posted it and the VOCHE Team.</li>
         <li><strong>People you chat with:</strong> the messages in that chat. In the chat of a working group these are all its members, also those who join later, and its moderators can delete a message. The VOCHE Team does not read chats, but if someone reports a message, the team sees that message.</li>

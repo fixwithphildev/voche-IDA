@@ -17,6 +17,7 @@ import {
   SelectTrigger, SelectValue,
 } from '../../components/ui/select';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { SharedFrom } from '../../components/community/SharedFrom';
 import { SuggestEventModal } from '../../components/events/SuggestEventModal';
 import { WatchRecording } from '../../components/events/WatchRecording';
 import { toast } from 'sonner';
@@ -40,6 +41,8 @@ const registerForEvent = async (id: string): Promise<void> => {
 const cancelRegistration = async (id: string): Promise<void> => {
   await apiClient.delete(EVENTS.REGISTER(id));
 };
+
+const BACK = { path: '/events', name: 'Events' }; // also from an event that a community shared with everyone
 
 const isCancelled = (event: Event) => event.status === 'cancelled';
 
@@ -281,7 +284,7 @@ export default function Events() {
             <Card
               key={event.event_id}
               className="group overflow-hidden cursor-pointer hover:shadow-xl transition-all duration-300 border-border/60"
-              onClick={() => navigate(`/events/${event.event_id}`)}
+              onClick={() => navigate(`/events/${event.event_id}`, { state: { back: BACK } })}
             >
               <div className="h-32 bg-muted/50 relative overflow-hidden">
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent z-10" />
@@ -295,8 +298,9 @@ export default function Events() {
                 </div>
               </div>
               <div className="p-5">
+                <SharedFrom item={event} className="mb-2" />
                 <h3 className="font-bold text-lg mb-2 line-clamp-2 group-hover:text-primary transition-colors">
-                  <CardLink to={`/events/${event.event_id}`}>{event.title}</CardLink>
+                  <CardLink to={`/events/${event.event_id}`} back={BACK}>{event.title}</CardLink>
                 </h3>
                 <div className="space-y-2 text-sm text-muted-foreground mb-4">
                   <div className="flex items-center gap-2">
@@ -369,7 +373,7 @@ export default function Events() {
             <div
               key={event.event_id}
               className="flex flex-col md:flex-row gap-4 p-4 rounded-xl bg-card shadow-md hover:border-primary/20 transition-all cursor-pointer group"
-              onClick={() => navigate(`/events/${event.event_id}`)}
+              onClick={() => navigate(`/events/${event.event_id}`, { state: { back: BACK } })}
             >
               <div className="flex-shrink-0 w-full md:w-48 bg-muted/30 rounded-lg flex flex-col items-center justify-center p-4">
                 <span className="text-2xl font-bold text-foreground">
@@ -391,13 +395,14 @@ export default function Events() {
                         {event.type}
                       </Badge>
                       {isCancelled(event) && <Badge variant="destructive">Cancelled</Badge>}
+                      <SharedFrom item={event} />
                     </span>
                     <span className="text-xs text-muted-foreground flex items-center gap-1">
                       <Clock size={12} /> {eventTime(event)}
                     </span>
                   </div>
                   <h3 className="font-bold text-lg mb-1 group-hover:text-primary transition-colors">
-                    <CardLink to={`/events/${event.event_id}`}>{event.title}</CardLink>
+                    <CardLink to={`/events/${event.event_id}`} back={BACK}>{event.title}</CardLink>
                   </h3>
                   <p className="text-muted-foreground text-sm line-clamp-2">
                     {event.description || 'No description available.'}
@@ -435,7 +440,7 @@ export default function Events() {
                   variant="ghost"
                   size="sm"
                   className="w-full text-muted-foreground cursor-pointer"
-                  onClick={(e) => { e.stopPropagation(); navigate(`/events/${event.event_id}`); }}
+                  onClick={(e) => { e.stopPropagation(); navigate(`/events/${event.event_id}`, { state: { back: BACK } }); }}
                 >
                   Details <ArrowRight size={14} className="ml-1" />
                 </Button>

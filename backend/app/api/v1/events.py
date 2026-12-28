@@ -36,11 +36,12 @@ from app.schemas.events import (
 )
 from app.schemas.resources import ApprovalDecisionRequest, ApprovalDecisionResponse
 from app.services.approval_service import decide_event, tell_event_suggested
+from app.services.community_share_service import shows_share_button
 from app.services.community_space_service import Access
 from app.services.event_calendar_service import add_start_times, calendar_file, calendar_key, file_name, key_opens
 from app.services.event_change_service import cancel_event, change_event
 from app.services.event_recording_service import remove_recording, set_recording
-from app.services.item_access import access_for, appears_at_once, in_community, moderating
+from app.services.item_access import access_for, access_to_item, appears_at_once, in_community, moderating
 from app.services.storage_service import content_disposition
 
 router = APIRouter(prefix="/events", tags=["Events"])
@@ -56,7 +57,7 @@ def _refused(e: ApprovalError) -> HTTPException:
 async def _shown(conn, event_id: UUID, user: Optional[dict]) -> Tuple[Dict[str, Any], Access]:
     """The event, and what this person may do with it. 404 when they may not see it."""
     event = await EventModel(conn).get_event_details(str(event_id), user_id=user["id"] if user else None)
-    access = await access_for(conn, user, event["community_id"]) if event else None
+    access = await access_to_item(conn, user, "event", event_id, event["community_id"]) if event else None
     if not event or not can_view_event(event, user, access):
         raise _refused(ApprovalError(404, "NOT_FOUND", "Event not found"))
     return event, access
@@ -246,7 +247,8 @@ async def get_event_details(
     conn=Depends(get_connection),
     current_user: Optional[dict] = Depends(auth_middleware_optional),
 ):
-    """Get full details for a single event. An approved one is public, or for the people who can read its community.
+    """Get full details for a single event. An approved one is public, or for the people who can read its community or
+    one it was shared with.
     A pending one only shows to the person who suggested it and to those who approve it."""
     event, access = await _shown(conn, event_id, current_user)
     await add_start_times(conn, [event])
@@ -254,6 +256,7 @@ async def get_event_details(
     if not can_join_event(event, current_user, access):
         event["virtual_link"] = None
     event["can_change"] = access.can_moderate
+    event["can_share"] = await shows_share_button(conn, current_user, "event", event_id, access)
     event["calendar_key"] = calendar_key(event_id) if event["community_id"] else None
     return event
 

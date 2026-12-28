@@ -524,6 +524,8 @@ CREATE TABLE communities (
     due_on DATE,                                  -- its target date
     finished_at TIMESTAMPTZ,                      -- the work is done: it can only be read
     outcome VARCHAR(1000),                        -- what came out of it
+
+    members_can_share BOOLEAN NOT NULL DEFAULT FALSE, -- outside it, in community_shares. Its admins always can
     
     -- Moderation
     moderation_level VARCHAR(50) DEFAULT 'pre_moderated',  -- open: posts appear at once. pre_moderated, restricted: the VOCHE Team approves each post
@@ -1576,6 +1578,31 @@ CREATE TABLE resources (
 
 COMMENT ON TABLE resources IS 'Educational materials, videos, documents, and toolkits';
 COMMENT ON COLUMN resources.rating IS 'Calculated average rating from resource_ratings table';
+
+
+-- -----------------------------------------------------------------------------
+-- community_shares: What a community shares with another one, or with all of VOCHE (migration 045)
+-- -----------------------------------------------------------------------------
+-- The item still belongs to the community it comes from. It shows on the other side once a moderator there said yes,
+-- or the VOCHE Team when it is for all of VOCHE. Nothing leaves a hidden community or gets into one.
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE community_shares (
+    share_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    post_id UUID REFERENCES forum_posts(post_id) ON DELETE CASCADE, -- one of these three
+    event_id UUID REFERENCES events(event_id) ON DELETE CASCADE,
+    resource_id UUID REFERENCES resources(resource_id) ON DELETE CASCADE,
+    shared_from UUID NOT NULL REFERENCES communities(community_id) ON DELETE CASCADE,
+    shared_with UUID REFERENCES communities(community_id) ON DELETE CASCADE, -- NULL: all of VOCHE
+    status VARCHAR(20) NOT NULL DEFAULT 'pending', -- pending, accepted, declined
+    shared_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    decided_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    decided_at TIMESTAMPTZ,
+    CONSTRAINT check_community_share_item CHECK (num_nonnulls(post_id, event_id, resource_id) = 1),
+    CONSTRAINT check_community_share_status CHECK (status IN ('pending', 'accepted', 'declined')),
+    CONSTRAINT check_community_share_elsewhere CHECK (shared_with IS DISTINCT FROM shared_from)
+);
 
 
 -- ============================================================================

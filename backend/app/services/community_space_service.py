@@ -20,6 +20,7 @@ from typing import Any, Dict, List, Optional
 
 from app.core.errors import ApprovalError
 from app.core.roles import is_admin, is_security
+from app.models.community_share_model import CommunityShareModel
 from app.models.user_model import UserModel
 from app.schemas.notification import NotificationType
 from app.services import community_chat
@@ -59,6 +60,7 @@ class Access:
     can_name_admins: bool
     is_above: bool = False     # looks after it from above: a VOCHE admin, or an admin of the community it is part of
     was_removed: bool = False  # an admin put them out, here or of the community it is part of
+    is_shared: bool = False    # they don't see the community, only one thing that was shared from it (item_access)
 
     @property
     def is_space(self) -> bool:
@@ -120,18 +122,6 @@ async def access_to(
     )
 
 
-async def readers(conn, community_id: Any, user_ids: List[Any]) -> List[str]:
-    """Which of these people can read it. Someone who left a private community no longer hears what happens there."""
-    rows = await conn.fetch(
-        f"""
-        SELECT u.id FROM users u JOIN communities c ON c.community_id = $1 AND c.is_active
-        WHERE u.id = ANY($2::uuid[]) AND (u.platform_role IN ('security', 'admin') OR {READABLE_SQL.format(me='u.id')})
-        """,
-        community_id, user_ids,
-    )
-    return [str(row["id"]) for row in rows]
-
-
 def _not_found() -> ApprovalError:
     return ApprovalError(404, "NOT_FOUND", "We couldn't find this community")
 
@@ -185,7 +175,7 @@ async def show_space(conn, slug: str, user: Optional[Dict[str, Any]], invite: Op
         raise _not_found()
     community = access.community
     waiting_requests = 0
-    waiting = {"waiting_posts": 0, "waiting_items": 0}
+    waiting = {"waiting_posts": 0, "waiting_items": 0, "waiting_shares": 0}
     if access.can_manage:
         waiting_requests = await conn.fetchval(
             "SELECT COUNT(*) FROM community_members WHERE community_id = $1 AND status = 'requested'",
@@ -197,6 +187,7 @@ async def show_space(conn, slug: str, user: Optional[Dict[str, Any]], invite: Op
         **{key: community[key] for key in (
             "community_id", "slug", "name", "short_name", "description", "rules", "colour", "visibility", "joining",
             "post_count", "parent_slug", "parent_name", "top_name", "is_group", "due_on", "finished_at", "outcome",
+            "members_can_share",
         )},
         "logo": community["icon"],
         "member_count": await conn.fetchval(
@@ -239,6 +230,7 @@ async def count_waiting(conn, community_id: Any) -> Dict[str, int]:
             """,
             community_id,
         ),
+        "waiting_shares": await CommunityShareModel(conn).count_waiting(community_id),  # from other communities
     }
 
 
@@ -478,12 +470,13 @@ async def stop_invite(conn, slug: str, manager: Dict[str, Any]) -> None:
 
 
 async def change_settings(conn, slug: str, manager: Dict[str, Any], values: Dict[str, Any]) -> None:
-    """description, rules, colour, visibility and joining. name: only for a committee or a working group, and only when it
-    changes. due_on: only for a working group."""
+    """description, rules, colour, visibility, joining and members_can_share. name: only for a committee or a working
+    group, and only when it changes. due_on: only for a working group."""
     async with conn.transaction():
         community = (await managed(conn, slug, manager, lock=True)).community
         values = {field: value for field, value in values.items()
-                  if (field != "name" or value) and (field != "due_on" or community["is_group"])}
+                  if (field not in ("name", "members_can_share") or value is not None)
+                  and (field != "due_on" or community["is_group"])}
         if values.get("name", community["name"]) != community["name"]:
             if community["parent_id"] is None:
                 raise ApprovalError(400, "NAME_IS_FIXED", "The VOCHE Team chooses the name of a community")
@@ -513,7 +506,11 @@ async def change_settings(conn, slug: str, manager: Dict[str, Any], values: Dict
             community["community_id"], *(values[field] for field in changed),
         )
         await community_chat.sync(conn, community["community_id"])
-        who = {f: {"before": community[f], "after": values[f]} for f in ("name", "visibility", "joining") if f in changed}
+        who = {f: {"before": community[f], "after": values[f]}
+               for f in ("name", "visibility", "joining", "members_can_share") if f in changed}
+        # Nothing leaves something hidden or gets into it, and others no longer read that it exists
+        if values["visibility"] == "hidden" and (ended := await CommunityShareModel(conn).end_all(community["community_id"])):
+            who["shares_ended"] = ended
         await record(conn, manager, community, "settings_changed", fields=changed, **who)
 
 
@@ -574,7 +571,7 @@ _WAITING_POSTS = """
 """
 
 
-async def _moderated(conn, slug: str, moderator: Dict[str, Any]) -> Access:
+async def moderated(conn, slug: str, moderator: Dict[str, Any]) -> Access:
     access = await access_to(conn, moderator, slug=slug)
     if not access or not (access.can_read or access.community["visibility"] == "listed"):
         raise _not_found()
@@ -584,7 +581,7 @@ async def _moderated(conn, slug: str, moderator: Dict[str, Any]) -> Access:
 
 
 async def list_waiting_posts(conn, slug: str, moderator: Dict[str, Any]) -> List[Dict[str, Any]]:
-    access = await _moderated(conn, slug, moderator)
+    access = await moderated(conn, slug, moderator)
     rows = await conn.fetch(
         f"""
         SELECT p.post_id, p.community_id, p.title, p.content, p.post_type, p.created_at, p.edited_at IS NOT NULL AS was_edited,
@@ -599,7 +596,7 @@ async def list_waiting_posts(conn, slug: str, moderator: Dict[str, Any]) -> List
 async def decide_post(conn, slug: str, moderator: Dict[str, Any], post_id: str, publish: bool, reason: Optional[str]) -> None:
     from app.services.moderation_service import ModerationError, ModerationService  # it needs access_to from here
 
-    access = await _moderated(conn, slug, moderator)
+    access = await moderated(conn, slug, moderator)
     report_id = await conn.fetchval(
         f"SELECT r.report_id {_WAITING_POSTS} AND p.post_id = $2", access.community["community_id"], post_id
     )
@@ -614,7 +611,7 @@ async def decide_post(conn, slug: str, moderator: Dict[str, Any], post_id: str, 
 
 
 async def pin_post(conn, slug: str, moderator: Dict[str, Any], post_id: str, pinned: bool) -> None:
-    access = await _moderated(conn, slug, moderator)
+    access = await moderated(conn, slug, moderator)
     if not await conn.fetchval(
         """
         UPDATE forum_posts SET is_pinned = $3
@@ -627,7 +624,7 @@ async def pin_post(conn, slug: str, moderator: Dict[str, Any], post_id: str, pin
 
 async def tell_moderators_waiting(conn, community_id: Any, what: str, title: str, author_id: Any) -> bool:
     """what: post, event or resource. False when the community has nobody to approve it, so the VOCHE Team does it."""
-    moderators = await _in_charge(conn, community_id, MODERATORS, leave_out=author_id)
+    moderators = await in_charge(conn, community_id, MODERATORS, leave_out=author_id)
     if not moderators:
         return False
     community = await conn.fetchrow("SELECT name, slug FROM communities WHERE community_id = $1", community_id)
@@ -639,7 +636,7 @@ async def tell_moderators_waiting(conn, community_id: Any, what: str, title: str
     return True
 
 
-async def _in_charge(conn, community_id: Any, roles: Any, leave_out: Any = None) -> List[str]:
+async def in_charge(conn, community_id: Any, roles: Any, leave_out: Any = None) -> List[str]:
     """Who hears that something waits: its people with one of these roles. Where nobody has one: the admins of what it is
     in, and then of the community above that, unless it is hidden. Empty: nobody but the VOCHE Team."""
     for where, roles in (
@@ -684,7 +681,7 @@ async def _tell(conn, user_id: str, community: Dict[str, Any], title: str, messa
 async def _tell_managers(conn, community: Dict[str, Any], title: str, message: str) -> None:
     data = {"title": title, "message": message, "link": f"/community/{community['slug']}?tab=manage"}
     try:
-        managers = await _in_charge(conn, community["community_id"], MANAGERS)
+        managers = await in_charge(conn, community["community_id"], MANAGERS)
         service = NotificationService(conn)
         if managers:
             await service.notify_bulk(managers, NotificationType.COMMUNITY_UPDATE, data)

@@ -2,19 +2,19 @@ import json
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 from app.models.base_model import DBModel
+from app.models.community_share_model import shown_in
 from app.services.community_space_service import Access
-from app.services.item_access import COMMUNITY_COLUMNS, READABLE_ITEM_SQL
+from app.services.item_access import COMMUNITY_COLUMNS, readable_sql
 
 # What any reader may see about a resource (the storage key of its file stays internal)
-PUBLIC_COLUMNS = """
+PUBLIC_COLUMNS = f"""
     resource_id, title, type, category, description,
     url, language, duration, author, tags, published_date,
     downloads, rating, featured, requires_auth,
     approval_status, (file_key IS NOT NULL) AS has_file, file_name, file_type, file_size,
-    created_at, updated_at
+    created_at, updated_at, {COMMUNITY_COLUMNS.format(table='resources')}
 """
-SUBMISSION_COLUMNS = f"""{PUBLIC_COLUMNS}, submitted_by, rejection_reason, reviewed_at,
-    {COMMUNITY_COLUMNS.format(table='resources')}"""
+SUBMISSION_COLUMNS = f"{PUBLIC_COLUMNS}, submitted_by, rejection_reason, reviewed_at"
 
 
 def _clean_tags(item: Dict[str, Any]) -> Dict[str, Any]:
@@ -55,7 +55,7 @@ class ResourceModel(DBModel):
         sort: str = "newest",
         community_id: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """The resources of one community (check first who may read it), or those for all of VOCHE."""
+        """The resources of one community (check first who may read it), or those for all of VOCHE. With what others shared."""
         params: list = []
 
         def add_param(value: Any) -> str:
@@ -63,7 +63,7 @@ class ResourceModel(DBModel):
             return f"${len(params)}"
 
         conditions = ["approval_status = 'approved'"]
-        conditions.append(f"community_id = {add_param(community_id)}" if community_id else "community_id IS NULL")
+        conditions.append(shown_in("resource", "resources", add_param(community_id) if community_id else None))
 
         if resource_type:
             ph = add_param(resource_type)
@@ -220,7 +220,7 @@ class ResourceModel(DBModel):
         return _clean_tags(self._record_to_dict(row))
 
     async def list_by_submitter(self, user_id: str, page: int = 1, limit: int = 20) -> Dict[str, Any]:
-        mine = f"submitted_by = $1 AND {READABLE_ITEM_SQL.format(table='resources', me='$1')}"
+        mine = f"submitted_by = $1 AND {readable_sql('resource', 'resources', '$1')}"
         total = await self.conn.fetchval(f"SELECT COUNT(*) FROM resources WHERE {mine}", user_id) or 0
         rows = await self.conn.fetch(
             f"""

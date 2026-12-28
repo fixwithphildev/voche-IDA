@@ -9,11 +9,15 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { useAuthContext } from '../../contexts/AuthContext';
 import { useLikePost, useUnlikePost } from '../../hooks/useCommunity';
 import type { ForumPost } from '../../types/db';
+import type { Space } from '../../services/communitySpaceService';
 import { ModerationStatusBadge, VerifiedHcpBadge } from './ModerationBadges';
+import { SharedFrom } from './SharedFrom';
 
 /** A post in a list. */
-export function PostCard({ post, showSpace, onReport, onPin }: {
+export function PostCard({ post, space, showSpace, onReport, onPin }: {
   post: ForumPost;
+  /** The community whose list this is. The post can be from another one, which shared it */
+  space?: Space;
   /** Say which community it is from, in a list from several */
   showSpace?: boolean;
   /** Left out once it is reported */
@@ -27,6 +31,8 @@ export function PostCard({ post, showSpace, onReport, onPin }: {
   const unlike = useUnlikePost(post.community_id);
   const isAuthor = post.user_id === user?.id;
   const address = `/community/${post.community_id}/posts/${post.post_id}`;
+  const isShared = !!space && post.community_slug !== space.slug;
+  const back = isShared ? { path: `/community/${space.slug}`, name: space.name } : undefined;
 
   // The new number shows at once, and the server's own number after it
   const changing = like.isPending || unlike.isPending;
@@ -42,7 +48,7 @@ export function PostCard({ post, showSpace, onReport, onPin }: {
   return (
     <Card
       className="group relative cursor-pointer border-transparent p-6 transition-all duration-300 hover:border-primary/10 hover:shadow-lg"
-      onClick={() => navigate(address)}
+      onClick={() => navigate(address, { state: back && { back } })}
     >
       <div className="flex gap-4">
         <Avatar className="h-12 w-12 bg-primary-color shadow-sm">
@@ -54,16 +60,17 @@ export function PostCard({ post, showSpace, onReport, onPin }: {
         <div className="min-w-0 flex-1 space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0 space-y-1">
-              {(post.is_pinned || (showSpace && post.community_slug)) && (
+              {(post.is_pinned || isShared || (showSpace && post.community_slug)) && (
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold">
                   {post.is_pinned && <span className="flex items-center gap-1 text-muted-foreground"><Pin size={12} aria-hidden="true" />Pinned</span>}
                   {showSpace && post.community_slug && (
                     <Link to={`/community/${post.community_slug}`} onClick={e => e.stopPropagation()} className="text-primary-color hover:underline">{post.community_name}</Link>
                   )}
+                  {isShared && <SharedFrom item={post} />}
                 </div>
               )}
               <h2 className="break-words text-lg font-bold text-foreground transition-colors group-hover:text-primary">
-                <CardLink to={address}>{post.title}</CardLink>
+                <CardLink to={address} back={back}>{post.title}</CardLink>
               </h2>
               <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                 <span className="flex flex-wrap items-center gap-1.5 font-medium text-foreground">
