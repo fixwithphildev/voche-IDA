@@ -26,6 +26,7 @@ export function JoinPanel({ space, invite }: { space: Space; invite?: string }) 
       </Card>
     );
   }
+  if (space.finished_at && !space.invited && !space.can_manage) return null; // nobody new comes in
   if (space.joining === 'invite' && !space.invited && !space.can_manage) {
     return (
       <Card className="space-y-2 p-6">

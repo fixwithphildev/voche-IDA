@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAuthContext } from '../contexts/AuthContext';
-import { communitySpaceService as service, type NewCommittee, type SpaceRole, type SpaceSettings } from '../services/communitySpaceService';
+import { communitySpaceService as service, type CommitteeAddress, type NewCommittee, type NewGroup, type SpaceRole, type SpaceSettings } from '../services/communitySpaceService';
 import { useErrorHandler } from './useErrorHandler';
+import { MESSAGING_KEY } from './useMessaging';
 
 // Everything about communities is under 'community', so one invalidation refreshes posts, members and settings together
 const KEY = ['community', 'spaces'];
@@ -59,6 +60,7 @@ function useSpaceChange<Input, Result = void>(
       const isGone = (key: readonly unknown[]) => !err && !!closes && key.includes(closes);
       // Asking for a closed one again would show "not found" for a moment, just before its page is left
       queryClient.invalidateQueries({ queryKey: ['community'], predicate: query => isGone(query.queryKey), refetchType: 'none' });
+      queryClient.invalidateQueries({ queryKey: MESSAGING_KEY }); // the chat of a working group has the same members
       return queryClient.invalidateQueries({ queryKey: ['community'], predicate: query => !isGone(query.queryKey) });
     },
   });
@@ -106,13 +108,25 @@ export const useCreateCommittee = (slug: string) => useSpaceChange(
   (committee: NewCommittee) => service.createCommittee(slug, committee), 'The committee is ready. You are its owner.', 'Could not make the committee. Please try again.',
 );
 
-/** goAway: leaves its page, which no longer exists. */
+export const useCreateGroup = (slug: string) => useSpaceChange(
+  (group: NewGroup) => service.createGroup(slug, group), 'The working group is ready. You are its owner.', 'Could not make the working group. Please try again.',
+);
+
+/** For a committee or a working group. goAway: leaves its page, which no longer exists. */
 export const useCloseCommittee = (slug: string, goAway: () => void) => useSpaceChange(
-  async (_: void) => { await service.closeCommittee(slug); goAway(); }, 'The committee is closed', 'Could not close the committee. Please try again.', slug,
+  async (_: void) => { await service.closeCommittee(slug); goAway(); }, 'It is closed', 'Could not close it. Please try again.', slug,
 );
 
 export const useReopenCommittee = (slug: string) => useSpaceChange(
-  (committee: string) => service.reopenCommittee(slug, committee), 'The committee is open again', 'Could not open it again. Please try again.',
+  (closed: CommitteeAddress) => service.reopenCommittee(slug, closed.slug), (_, closed) => `${closed.name} is open again`, 'Could not open it again. Please try again.',
+);
+
+export const useFinishGroup = (slug: string) => useSpaceChange(
+  (outcome: string) => service.finishGroup(slug, outcome), 'The working group is finished. Well done!', 'Could not finish it. Please try again.',
+);
+
+export const useResumeGroup = (slug: string) => useSpaceChange(
+  (_: void) => service.resumeGroup(slug), 'The working group goes on', 'That did not work. Please try again.',
 );
 
 export const useSetLogo = (slug: string) => useSpaceChange(

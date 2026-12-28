@@ -336,7 +336,7 @@ async def create_rating(
     """Rate a resource. In a community, for those who can write in it."""
     _, access = await _shown(conn, resource_id, current_user)
     if not access.can_write:
-        raise _refused(ApprovalError(403, "MEMBERS_ONLY", "Only members of this community can rate its resources"))
+        raise _refused(ApprovalError(403, "MEMBERS_ONLY", access.why_not("rate its resources")))
     model = ResourceModel(conn)
     try:
         payload = request.model_dump()

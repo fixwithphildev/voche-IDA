@@ -52,3 +52,4 @@ Each `.sql` file here runs **once** per database, in number order, when the back
 | 041 | Philip (Communities with a space of their own) |
 | 042 | Philip (Events and resources of one community) |
 | 043 | Philip (Committees inside a community) |
+| 044 | Philip (Working groups and their chat) |

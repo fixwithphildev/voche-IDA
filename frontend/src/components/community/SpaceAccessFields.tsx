@@ -3,13 +3,13 @@ import { Label } from '../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { JOINING, VISIBILITIES, whoSees } from './spaceInfo';
 
-/** Who can see a community or committee, and how people join it. A hidden one is always by invitation. */
-export function SpaceAccessFields({ id, visibility, joining, parentName, onChange }: {
+/** Who can see a community, committee or working group, and how people join it. A hidden one is always by invitation. */
+export function SpaceAccessFields({ id, visibility, joining, above, onChange }: {
   id: string;
   visibility: SpaceVisibility;
   joining: SpaceJoining;
-  /** For a committee: the community it is in */
-  parentName?: string | null;
+  /** What it is in, if it is in something */
+  above?: string;
   onChange: (values: { visibility: SpaceVisibility; joining: SpaceJoining }) => void;
 }) {
   const hidden = visibility === 'hidden';
@@ -21,7 +21,7 @@ export function SpaceAccessFields({ id, visibility, joining, parentName, onChang
           <SelectTrigger id={`${id}-visibility`} aria-describedby={`${id}-visibility-hint`}><SelectValue /></SelectTrigger>
           <SelectContent>{(Object.keys(VISIBILITIES) as SpaceVisibility[]).map(key => <SelectItem key={key} value={key}>{VISIBILITIES[key].label}</SelectItem>)}</SelectContent>
         </Select>
-        <p id={`${id}-visibility-hint`} className="text-xs text-muted-foreground">{whoSees(visibility, parentName)}</p>
+        <p id={`${id}-visibility-hint`} className="text-xs text-muted-foreground">{whoSees(visibility, above)}</p>
       </div>
       <div className="min-w-0 space-y-2">
         <Label htmlFor={`${id}-joining`}>How people join</Label>

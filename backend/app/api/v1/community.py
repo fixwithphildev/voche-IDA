@@ -82,10 +82,9 @@ async def _readable(conn, community_id: UUID, current_user: Optional[dict]) -> A
 
 def _must_write(access: Access) -> None:
     if not access.can_write:
-        message = "Guests can read this community, but not write in it" if access.role else "Join this community to write in it"
-        raise HTTPException(
-            status_code=403, detail={"success": False, "error": {"code": "MEMBERS_ONLY", "message": message}}
-        )
+        raise HTTPException(status_code=403, detail={
+            "success": False, "error": {"code": "MEMBERS_ONLY", "message": access.why_not("write in it")},
+        })
 
 
 async def _author_reads(conn, author_id, community_id) -> bool:

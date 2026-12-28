@@ -28,7 +28,7 @@ export default function FeedbackModal() {
   const [isLocked, setIsLocked] = useState(false);
   const [loading, setLoading] = useState(false);
   const { theme } = useTheme();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const isDark = theme === 'dark';
   const { handleError } = useErrorHandler();
 
@@ -119,7 +119,7 @@ export default function FeedbackModal() {
       {/* Floating Action Button. Not on Messages, where it would cover the Send button */}
       <button
         onClick={() => setOpen(true)}
-        hidden={pathname.startsWith('/messages')}
+        hidden={pathname.startsWith('/messages') || (pathname.startsWith('/community/') && new URLSearchParams(search).get('tab') === 'chat')}
         className="fixed bottom-6 right-6 z-50 p-4 bg-primary text-primary-foreground hover:bg-primary-hover rounded-full shadow-lg transition-colors cursor-pointer border-0"
         title="Share Feedback"
         aria-label="Share feedback"

@@ -25,11 +25,14 @@ export const VISIBILITIES: Record<SpaceVisibility, { label: string; hint: string
   hidden: { label: 'Hidden', hint: 'Only its members and the VOCHE Team know that it exists.', icon: EyeOff },
 };
 
-/** What a visibility means. In a committee, the admins of the community it is in count too. */
-export const whoSees = (visibility: SpaceVisibility, parentName?: string | null) =>
-  !parentName || visibility === 'public' ? VISIBILITIES[visibility].hint
-    : visibility === 'listed' ? `Everyone sees that it exists. Only its members and the admins of ${parentName} see the discussions, events and resources.`
-      : `Only its members and the VOCHE Team know that it exists. The admins of ${parentName} can't see it.`;
+/** What a visibility means. above: what a committee or working group is in, whose admins count too. */
+export const whoSees = (visibility: SpaceVisibility, above?: string) =>
+  !above || visibility === 'public' ? VISIBILITIES[visibility].hint
+    : visibility === 'listed' ? `Everyone sees that it exists. Only its members and the admins of ${above} see the discussions, events and resources.`
+      : `Only its members and the VOCHE Team know that it exists. The admins of ${above} can't see it.`;
+
+/** "One Health Committee and Infectious Disease Alliance" */
+export const namesAbove = (...names: (string | null | undefined)[]) => names.filter(Boolean).join(' and ');
 
 export const JOINING: Record<SpaceJoining, { label: string; hint: string }> = {
   open: { label: 'Open', hint: 'Anyone can join at once.' },
@@ -38,7 +41,18 @@ export const JOINING: Record<SpaceJoining, { label: string; hint: string }> = {
 };
 
 /** What to call it in a sentence */
-export const kindOf = (space: { parent_slug?: string | null }) => (space.parent_slug ? 'committee' : 'community');
+export const kindOf = (space: { parent_slug?: string | null; is_group?: boolean }) =>
+  space.is_group ? 'working group' : space.parent_slug ? 'committee' : 'community';
+
+const dayText = (moment: string) => new Date(moment).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+
+/** Where a working group stands: "Finished on 30 January 2027", "Until 30 January 2027" */
+export const progressOf = (space: { due_on?: string | null; finished_at?: string | null }) =>
+  space.finished_at ? `Finished on ${dayText(space.finished_at)}`
+    : space.due_on ? `Until ${dayText(`${space.due_on}T00:00`)}` : null;
+
+/** Today where the reader is: YYYY-MM-DD */
+export const today = () => new Date().toLocaleDateString('en-CA');
 
 /** "1 member", "12 members" */
 export const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;

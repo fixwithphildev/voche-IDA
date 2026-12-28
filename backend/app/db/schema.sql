@@ -518,6 +518,12 @@ CREATE TABLE communities (
     invite_token VARCHAR(64),
     invite_expires_at TIMESTAMPTZ,
     parent_id UUID REFERENCES communities(community_id), -- a committee, board or team inside that community (migration 043)
+
+    -- A working group: a small space in a community or a committee to get one thing done (migration 044)
+    is_group BOOLEAN NOT NULL DEFAULT FALSE,
+    due_on DATE,                                  -- its target date
+    finished_at TIMESTAMPTZ,                      -- the work is done: it can only be read
+    outcome VARCHAR(1000),                        -- what came out of it
     
     -- Moderation
     moderation_level VARCHAR(50) DEFAULT 'pre_moderated',  -- open: posts appear at once. pre_moderated, restricted: the VOCHE Team approves each post
@@ -528,6 +534,7 @@ CREATE TABLE communities (
     
     -- Status
     is_active BOOLEAN DEFAULT TRUE,
+    closed_at TIMESTAMPTZ,                        -- the groups with the same moment open again with their committee
     
     -- Timestamps
     created_at TIMESTAMPTZ DEFAULT NOW(),
@@ -541,7 +548,10 @@ CREATE TABLE communities (
     CONSTRAINT check_community_space CHECK (
         (visibility <> 'hidden' OR joining = 'invite') AND (slug IS NOT NULL OR visibility = 'public')
     ),
-    CONSTRAINT check_community_parent CHECK (parent_id IS NULL OR (slug IS NOT NULL AND parent_id <> community_id))
+    CONSTRAINT check_community_parent CHECK (parent_id IS NULL OR (slug IS NOT NULL AND parent_id <> community_id)),
+    CONSTRAINT check_community_group CHECK (
+        CASE WHEN is_group THEN parent_id IS NOT NULL ELSE due_on IS NULL AND finished_at IS NULL AND outcome IS NULL END
+    )
 );
 
 COMMENT ON TABLE communities IS 'Forum categories and discussion groups organized by topic or disease area';
@@ -2234,12 +2244,14 @@ CREATE TABLE IF NOT EXISTS chat_channels (
     channel_type VARCHAR(20) NOT NULL,
     request_id UUID REFERENCES requests(id) ON DELETE SET NULL,
     direct_key VARCHAR(80),                 -- direct chats: the two people's ids, in order
+    community_id UUID REFERENCES communities(community_id), -- the chat of a working group: its members follow the group
     title VARCHAR(150),
     created_by UUID REFERENCES users(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_message_at TIMESTAMPTZ,
     CONSTRAINT check_channel_type CHECK (channel_type IN ('direct', 'group_chat', 'community_chat')),
-    CONSTRAINT check_direct_key CHECK ((channel_type = 'direct') = (direct_key IS NOT NULL))
+    CONSTRAINT check_direct_key CHECK ((channel_type = 'direct') = (direct_key IS NOT NULL)),
+    CONSTRAINT check_community_chat CHECK ((channel_type = 'community_chat') = (community_id IS NOT NULL))
 );
 
 CREATE TABLE IF NOT EXISTS chat_members (

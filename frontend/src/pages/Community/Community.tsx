@@ -35,7 +35,11 @@ export default function Community() {
   const { data: allSpaces = [] } = useSpaces();
   const spaces = allSpaces.filter((space) => !space.parent_slug);
   // The others are on the page of their community
-  const myCommittees = allSpaces.filter((space) => space.parent_slug && ['active', 'requested'].includes(space.my_status ?? ''));
+  const mine = allSpaces.filter((space) => space.parent_slug && ['active', 'requested'].includes(space.my_status ?? ''));
+  const myOwn = [
+    { id: 'committees', title: 'Your committees', spaces: mine.filter((space) => !space.is_group) },
+    { id: 'groups', title: 'Your working groups', spaces: mine.filter((space) => space.is_group && !space.finished_at) },
+  ];
 
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [sortBy, setSortBy] = useState("recent");
@@ -165,14 +169,14 @@ export default function Community() {
         </section>
       )}
 
-      {myCommittees.length > 0 && (
-        <section aria-labelledby="committees-title" className="space-y-4">
-          <h2 id="committees-title" className="text-xl font-semibold">Your committees</h2>
+      {myOwn.map(({ id, title, spaces: own }) => own.length > 0 && (
+        <section key={id} aria-labelledby={`${id}-title`} className="space-y-4">
+          <h2 id={`${id}-title`} className="text-xl font-semibold">{title}</h2>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {myCommittees.map((space) => <SpaceCard key={space.slug} space={space} showParent />)}
+            {own.map((space) => <SpaceCard key={space.slug} space={space} showParent />)}
           </div>
         </section>
-      )}
+      ))}
 
       <div>
         <h2 className="text-xl font-semibold">Open forum</h2>

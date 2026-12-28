@@ -167,6 +167,12 @@ class UserModel(DBModel):
             )
             for table in self._PERSONAL_DATA_TABLES:
                 await self.conn.execute(f"DELETE FROM {table} WHERE user_id = $1", user_id)
+            # Out of the chats of their working groups too, as out of the groups. What they wrote stays
+            await self.conn.execute(
+                "DELETE FROM chat_members m USING chat_channels c "
+                "WHERE c.id = m.channel_id AND c.channel_type = 'community_chat' AND m.user_id = $1",
+                user_id,
+            )
             for table in ("user_activity_log", "platform_feedback"):
                 await self.conn.execute(
                     f"UPDATE {table} SET ip_address = NULL, user_agent = NULL WHERE user_id = $1", user_id

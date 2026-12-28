@@ -7,6 +7,7 @@ Chats and messages (milestone 2.3, step 5b). Who may contact whom is in messagin
 - A group chat belongs to a Request: its author runs it and can add people who answered the Request,
   up to 50 people in all. A company and a patient or caregiver can only be in the same group when the
   company posted the Request and the VOCHE Team approved it.
+- The chat of a working group has the members of that group: community_chat.py. Its moderators can delete a message.
 - Messages are text only (up to 4000 characters). The sender can delete one; nobody can edit.
 - New messages reach the other members' open tabs straight away (live events, through Redis when
   there is more than one instance); unread counts keep the rest in step.
@@ -20,6 +21,8 @@ from app.models.chat_model import ChatModel
 from app.models.request_model import RequestModel
 from app.schemas.messaging import MAX_GROUP, MAX_MESSAGE
 from app.services import messaging_rules as rules
+from app.services.audit_service import AuditService
+from app.services.community_space_service import MODERATORS
 from app.services.connection_manager import manager as live
 from app.services.connection_service import person_out
 
@@ -29,6 +32,9 @@ RATE_MESSAGES, RATE_SECONDS = 30, 60          # at most 30 messages a minute
 MAX_NEW_CHATS_PER_DAY = 30
 _NOT_FOUND = "Chat not found"
 GROUP_CLOSED = "This Request was cancelled or refused, so its group chat is closed."
+GROUP_FINISHED = "This working group is finished, so nobody can write in its chat any more."
+GUESTS_READ = "Guests can read this chat, but not write in it."
+NO_COMPANIES = "Company accounts can't write in the chat of a working group. You can write in its discussions."
 NOT_ADDABLE = ("Some of these people can't be added: everyone in a group chat must have answered the Request, "
                "and companies can only be with patients or caregivers in a Request they posted.")
 
@@ -66,6 +72,8 @@ def chat_out(row: Dict[str, Any], members: List[Dict[str, Any]], viewer_id: Any,
         "title": row["title"],
         "request": {"id": row["request_id"], "title": row["request_title"], "status": row["request_status"]}
         if row["request_id"] else None,
+        "community": {"slug": row["community_slug"], "name": row["community_name"]} if row["community_id"] else None,
+        "can_moderate": row["community_role"] in MODERATORS,
         "members": [
             {"person": person_out(m["id"], m["display_name"], m["user_type"], m["is_verified"]),
              "role": m["role"], "joined_at": m["joined_at"]}
@@ -99,6 +107,12 @@ async def send_refusal(conn, me: Dict[str, Any], chat: Dict[str, Any], members: 
         if chat["request_status"] not in rules.REQUEST_CONTACT_STATUSES:
             return GROUP_CLOSED
         return None
+    if chat["channel_type"] == "community_chat":
+        if chat["community_finished_at"]:
+            return GROUP_FINISHED
+        if rules.is_company(me):
+            return NO_COMPANIES
+        return GUESTS_READ if chat["community_role"] in (None, "guest") else None
 
     other = next((m for m in members if str(m["id"]) != str(me["id"])), None)
     if not other or other["status"] in ("deleted", "suspended", "pending_deletion"):
@@ -234,6 +248,8 @@ async def remove_member(conn, user: Dict[str, Any], channel_id: str, member_id: 
     model = ChatModel(conn)
     chat = await _chat_row(conn, user, channel_id)
     me = str(user["id"])
+    if chat["channel_type"] == "community_chat":
+        raise HTTPException(status_code=409, detail="This chat has the members of the working group. Leave the group to leave its chat.")
     if chat["channel_type"] != "group_chat":
         raise HTTPException(status_code=409, detail="You can't leave a direct chat. Block the person to stop their messages.")
     if member_id == me and chat["my_role"] == "owner":
@@ -293,12 +309,21 @@ async def send(conn, user: Dict[str, Any], channel_id: str, body: str) -> Dict[s
 async def delete_message(conn, user: Dict[str, Any], channel_id: str, message_id: str) -> Dict[str, Any]:
     model = ChatModel(conn)
     row = await model.message(message_id)
-    if not row or str(row["channel_id"]) != channel_id or str(row["sender_id"]) != str(user["id"]):
+    chat = next(iter(await model.for_member(str(user["id"]), channel_id)), None)
+    if not row or not chat or str(row["channel_id"]) != channel_id:
         raise HTTPException(status_code=404, detail="Message not found")
-    if not await model.is_member(channel_id, user["id"]):
+    is_mine = str(row["sender_id"]) == str(user["id"])
+    if not is_mine and chat["community_role"] not in MODERATORS:
         raise HTTPException(status_code=404, detail="Message not found")
     if not row["is_deleted"]:
-        await model.delete_message(message_id)
+        async with conn.transaction():
+            await model.delete_message(message_id)
+            if not is_mine:
+                await AuditService(conn).log_action(
+                    user_id=str(user["id"]), action="community.chat_message_deleted", target_type="community",
+                    target_id=str(chat["community_id"]),
+                    metadata={"community": chat["community_name"], "member_id": str(row["sender_id"])},
+                )
         members = (await model.members([channel_id]))[channel_id]
         await _push(members, lambda _: {"type": "chat_message_deleted", "channel_id": channel_id, "message_id": message_id})
     return message_out(await model.message(message_id), user["id"])

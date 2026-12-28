@@ -10,8 +10,7 @@ import { ChatList } from '../../components/messaging/ChatList';
 import { Conversation } from '../../components/messaging/Conversation';
 import { ConnectionsPanel } from '../../components/messaging/ConnectionsPanel';
 import { useAuthContext } from '../../contexts/AuthContext';
-import { MESSAGING_KEY } from '../../hooks/useMessaging';
-import { useLiveConnected } from '../../hooks/useNotifications';
+import { MESSAGING_KEY, useChats } from '../../hooks/useMessaging';
 import { messagingService } from '../../services/messagingService';
 import { cn } from '../../lib/utils';
 
@@ -21,7 +20,6 @@ type Tab = 'chats' | 'connections';
 export default function Messages() {
   const { user, isAuthenticated, openAuthModal } = useAuthContext();
   const [params, setParams] = useSearchParams();
-  const live = useLiveConnected();
   const tab: Tab = params.get('tab') === 'connections' ? 'connections' : 'chats';
   const chatId = params.get('chat');
 
@@ -30,12 +28,7 @@ export default function Messages() {
     window.scrollTo(0, 0);
   }, []);
 
-  const chats = useQuery({
-    queryKey: [...MESSAGING_KEY, 'list'],
-    queryFn: messagingService.chats,
-    enabled: isAuthenticated,
-    refetchInterval: live ? false : 15_000,
-  });
+  const chats = useChats();
   const incoming = useQuery({
     queryKey: [...MESSAGING_KEY, 'connection-requests'],
     queryFn: messagingService.connectionRequests,
@@ -90,7 +83,7 @@ export default function Messages() {
       </div>
 
       {tab === 'connections' ? <ConnectionsPanel /> : (
-        <Card className="overflow-hidden p-0 grid lg:grid-cols-[340px_1fr] h-[calc(100vh-15rem)] min-h-[480px]">
+        <Card className="overflow-hidden p-0 grid grid-cols-1 lg:grid-cols-[340px_minmax(0,1fr)] h-[calc(100vh-15rem)] min-h-[480px]">
           <div className={cn('border-r border-border overflow-y-auto', chatId && 'hidden lg:block')}>
             {chats.isLoading ? (
               <div className="p-4 space-y-3">{[0, 1, 2].map(i => <Skeleton key={i} className="h-14 w-full" />)}</div>
@@ -98,13 +91,13 @@ export default function Messages() {
               <div className="p-8 text-center space-y-2 text-sm text-muted-foreground">
                 <Inbox className="mx-auto" aria-hidden="true" />
                 <p className="font-semibold text-foreground">No chats yet</p>
-                <p>Message the people you meet through Requests, your organisations and your connections.</p>
+                <p>Message the people you meet through Requests, your organisations, your working groups and your connections.</p>
               </div>
             ) : (
               <ChatList chats={chats.data} selectedId={chatId} myId={user?.id} onSelect={select} />
             )}
           </div>
-          <div className={cn('min-h-0', !chatId && 'hidden lg:flex lg:items-center lg:justify-center')}>
+          <div className={cn('min-h-0 min-w-0', !chatId && 'hidden lg:flex lg:items-center lg:justify-center')}>
             {chatId ? (
               <Conversation key={chatId} chatId={chatId} myId={user?.id} onBack={() => select(null)} />
             ) : (

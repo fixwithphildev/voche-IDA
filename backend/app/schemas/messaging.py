@@ -21,6 +21,12 @@ class ChatRequest(BaseModel):
     status: RequestStatus
 
 
+class ChatCommunity(BaseModel):
+    """The working group a chat belongs to."""
+    slug: str
+    name: str
+
+
 class ChatMember(BaseModel):
     person: Person
     role: Literal["owner", "member"]
@@ -39,6 +45,8 @@ class ChatOut(BaseModel):
     channel_type: Literal["direct", "group_chat", "community_chat"]
     title: Optional[str] = None     # group chats; a direct chat is named after the other person
     request: Optional[ChatRequest] = None
+    community: Optional[ChatCommunity] = None
+    can_moderate: bool = False      # delete what others wrote: only in the chat of a working group
     members: List[ChatMember]
     member_count: int
     my_role: Literal["owner", "member"]

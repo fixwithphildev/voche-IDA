@@ -7,7 +7,8 @@ export type SpaceVisibility = 'public' | 'listed' | 'hidden';
 export type SpaceJoining = 'open' | 'request' | 'invite';
 export type SpaceColour = 'blue' | 'teal' | 'purple' | 'coral' | 'green' | 'ink';
 
-/** A community with its own page, members and admins. A committee, board or team is one inside another community. */
+/** A community with its own page, members and admins. A committee, board or team is one inside another community, and a
+ * working group is a small one inside a community or a committee, to get one thing done. */
 export interface SpaceSummary {
   slug: string;
   name: string;
@@ -21,9 +22,14 @@ export interface SpaceSummary {
   post_count: number;
   my_role?: SpaceRole | null;
   my_status?: 'active' | 'requested' | 'removed' | null;
-  /** Only for a committee: the community it is in */
+  /** What a committee or a working group is in */
   parent_slug?: string | null;
   parent_name?: string | null;
+  is_group: boolean;
+  /** The target date of a working group: YYYY-MM-DD */
+  due_on?: string | null;
+  /** The work is done: it can only be read */
+  finished_at?: string | null;
 }
 
 export interface Space extends SpaceSummary {
@@ -40,8 +46,15 @@ export interface Space extends SpaceSummary {
   waiting_posts: number;
   /** Events and resources */
   waiting_items: number;
-  /** The committees in it that this person may know about */
+  /** The committees and working groups in it that this person may know about */
   committee_count: number;
+  group_count: number;
+  /** For a working group in a committee: the community that the committee is in */
+  top_name?: string | null;
+  /** What came out of a finished working group */
+  outcome?: string | null;
+  /** The chat of a working group, for the people in it */
+  chat_id?: string | null;
 }
 
 export interface SpaceMember {
@@ -71,11 +84,16 @@ export interface NewCommittee {
   joining: SpaceJoining;
 }
 
-export interface CommitteeAddress { slug: string; name: string }
+/** Its description says what it should get done */
+export interface NewGroup extends NewCommittee { due_on: string | null }
+
+export interface CommitteeAddress { slug: string; name: string; is_group: boolean }
 
 export interface SpaceSettings {
-  /** Only the name of a committee can change */
+  /** Only the name of a committee or a working group can change */
   name?: string;
+  /** Only for a working group */
+  due_on?: string | null;
   description: string;
   rules: string;
   colour: SpaceColour;
@@ -134,13 +152,21 @@ export const communitySpaceService = {
   createCommittee: async (slug: string, committee: NewCommittee): Promise<CommitteeAddress> =>
     (await apiClient.post(COMMUNITY_SPACES.COMMITTEES(slug), committee)).data,
 
+  createGroup: async (slug: string, group: NewGroup): Promise<CommitteeAddress> =>
+    (await apiClient.post(COMMUNITY_SPACES.GROUPS(slug), group)).data,
+
+  finishGroup: async (slug: string, outcome: string): Promise<void> => { await apiClient.post(COMMUNITY_SPACES.FINISH(slug), { outcome }); },
+
+  resumeGroup: async (slug: string): Promise<void> => { await apiClient.delete(COMMUNITY_SPACES.FINISH(slug)); },
+
+  /** Closed committees and working groups */
   closedCommittees: async (slug: string): Promise<CommitteeAddress[]> => (await apiClient.get(COMMUNITY_SPACES.CLOSED_COMMITTEES(slug))).data,
 
   reopenCommittee: async (slug: string, committee: string): Promise<void> => {
     await apiClient.post(`${COMMUNITY_SPACES.CLOSED_COMMITTEES(slug)}/${committee}`);
   },
 
-  /** Takes the committee's own address */
+  /** Takes the own address of the committee or working group */
   closeCommittee: async (slug: string): Promise<void> => { await apiClient.post(COMMUNITY_SPACES.CLOSE(slug)); },
 
   setLogo: async (slug: string, file: File): Promise<void> => {

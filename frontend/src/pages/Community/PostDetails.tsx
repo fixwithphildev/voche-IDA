@@ -502,7 +502,8 @@ export default function PostDetail() {
 
       {mustJoin ? (
         <Card className="p-6 bg-muted/30 border-muted text-sm">
-          {space.my_role ? 'Guests can read this community, but not write in it.'
+          {space.finished_at ? 'This working group is finished, so nobody can reply any more.'
+            : space.my_role ? 'Guests can read this community, but not write in it.'
             : <>Only members can reply. <Link to={home} className="text-primary-color underline">Join {space.name}</Link></>}
         </Card>
       ) : <Card className="p-6 bg-muted/30 border-muted">

@@ -23,6 +23,18 @@ export function useUnreadMessages() {
   });
 }
 
+/** Every chat I am in, the latest first. */
+export function useChats(enabled = true) {
+  const { isAuthenticated } = useAuthContext();
+  const live = useLiveConnected();
+  return useQuery({
+    queryKey: [...MESSAGING_KEY, 'list'],
+    queryFn: messagingService.chats,
+    enabled: isAuthenticated && enabled,
+    refetchInterval: live ? false : 15_000,
+  });
+}
+
 /** Opens the chat with someone (about a Request, if given), creating it the first time. */
 export function useOpenChat() {
   const navigate = useNavigate();

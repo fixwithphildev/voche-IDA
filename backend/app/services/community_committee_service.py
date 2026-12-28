@@ -1,18 +1,21 @@
 """
-Committees, boards and teams inside a community: making, closing and opening them again.
+Committees, boards and teams inside a community, and working groups inside a community or a committee: making, closing
+and opening them again, and finishing a working group.
 
 What happens in one, and who may do what there, is the same as in any community: community_space_service.
+Finished: the work is done, everyone in it can still read it. Closed: nobody can open it any more.
 """
 import logging
 import re
 import secrets
 import unicodedata
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from app.core.errors import ApprovalError
 from app.core.roles import is_admin
 from app.schemas.notification import NotificationType
-from app.services.community_space_service import count_waiting, managed, name_is_free, record
+from app.services import community_chat
+from app.services.community_space_service import check_due_on, count_waiting, managed, name_is_free, record
 from app.services.notification_service import NotificationService
 
 logger = logging.getLogger(__name__)
@@ -21,69 +24,101 @@ logger = logging.getLogger(__name__)
 async def _free_address(conn, community: str, name: str) -> str:
     """ "One Health Committee" in ida: ida-one-health-committee. With a few random letters when that is taken."""
     plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
-    words = re.sub(r"[^a-z0-9]+", "-", plain).strip("-") or "committee"  # nothing is left of a name in Arabic
+    words = re.sub(r"[^a-z0-9]+", "-", plain).strip("-") or "space"  # nothing is left of a name in Arabic
     address = f"{community}-{words}"[:50].rstrip("-")
     if await conn.fetchval("SELECT EXISTS (SELECT 1 FROM communities WHERE slug = $1)", address):
         address = f"{address}-{secrets.token_hex(3)}"
     return address
 
 
-async def create(conn, slug: str, manager: Dict[str, Any], values: Dict[str, Any]) -> Dict[str, Any]:
-    """values: name, description, visibility and joining."""
+def _kind(community: Dict[str, Any]) -> str:
+    """For the audit log: group_closed, committee_closed."""
+    return "group" if community["is_group"] else "committee"
+
+
+async def create(conn, slug: str, manager: Dict[str, Any], values: Dict[str, Any], is_group: bool = False) -> Dict[str, Any]:
+    """values: name, description, visibility and joining. A working group also has due_on."""
     async with conn.transaction():
         parent = (await managed(conn, slug, manager, lock=True)).community
-        if parent["parent_id"]:
+        if parent["is_group"]:
+            raise ApprovalError(400, "IS_A_GROUP", "A working group can't have groups or committees of its own")
+        if parent["parent_id"] and not is_group:
             raise ApprovalError(400, "IS_A_COMMITTEE", "A committee can't have committees of its own")
         if parent["visibility"] == "hidden":
-            raise ApprovalError(409, "IS_HIDDEN", "A hidden community can't have committees")
+            raise ApprovalError(409, "IS_HIDDEN", "Something hidden can't have committees or working groups")
         await name_is_free(conn, parent["community_id"], values["name"])
-        committee = dict(await conn.fetchrow(
+        check_due_on(values.get("due_on"))
+        made = dict(await conn.fetchrow(
             """
-            INSERT INTO communities (parent_id, slug, name, description, type, visibility, joining, colour)
-            VALUES ($1, $2, $3, $4, 'general', $5, $6, $7) RETURNING community_id, slug, name
+            INSERT INTO communities (parent_id, slug, name, description, type, visibility, joining, colour, is_group, due_on)
+            VALUES ($1, $2, $3, $4, 'general', $5, $6, $7, $8, $9) RETURNING community_id, slug, name, is_group
             """,
             parent["community_id"], await _free_address(conn, parent["slug"], values["name"]), values["name"],
             values["description"], values["visibility"],
             "invite" if values["visibility"] == "hidden" else values["joining"], parent["colour"],
+            is_group, values.get("due_on") if is_group else None,
         ))
         await conn.execute(
             "INSERT INTO community_members (community_id, user_id, role) VALUES ($1, $2, 'owner')",
-            committee["community_id"], manager["id"],
+            made["community_id"], manager["id"],
         )
-        await record(conn, manager, committee, "committee_created", inside=parent["name"], visibility=values["visibility"])
-    return committee
+        await community_chat.sync(conn, made["community_id"])
+        await record(conn, manager, made, f"{_kind(made)}_created", inside=parent["name"], visibility=values["visibility"])
+    return made
+
+
+async def _nothing_waits(conn, manager: Dict[str, Any], community: Dict[str, Any], *groups: Dict[str, Any]) -> None:
+    """What waits would stay in the lists of the VOCHE Team, and nobody could decide about it any more."""
+    for one in (community, *groups):
+        if any((await count_waiting(conn, one["community_id"])).values()):
+            if one in groups and one["visibility"] == "hidden" and not is_admin(manager):  # they may not know its name
+                raise ApprovalError(409, "SOMETHING_WAITS", "Something in it still waits for approval. Ask the VOCHE Team about it")
+            raise ApprovalError(409, "SOMETHING_WAITS", f"Decide first about what is waiting for approval in {one['name']}")
+
+
+async def _tell_members(conn, community: Dict[str, Any], manager: Dict[str, Any], title: str, message: str, link: str) -> None:
+    """Never fails: what the manager did stands."""
+    try:
+        members = await conn.fetch(
+            "SELECT user_id FROM community_members WHERE community_id = $1 AND status = 'active' AND user_id <> $2",
+            community["community_id"], manager["id"],
+        )
+        await NotificationService(conn).notify_bulk([str(m["user_id"]) for m in members], NotificationType.COMMUNITY_UPDATE, {
+            "title": title, "message": message, "link": f"/community/{link}",
+        })
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"Could not tell the members of {community['name']}: {e}")
 
 
 async def close(conn, slug: str, manager: Dict[str, Any]) -> None:
+    """A committee takes its working groups with it, hidden ones too."""
     async with conn.transaction():
         access = await managed(conn, slug, manager, lock=True)
         committee = access.community
         if not committee["parent_id"]:
-            raise ApprovalError(400, "NOT_A_COMMITTEE", "Only a committee can be closed")
+            raise ApprovalError(400, "NOT_A_COMMITTEE", "Only a committee or a working group can be closed")
         if not access.can_name_admins:
             raise ApprovalError(403, "OWNERS_ONLY", f"Only its owners and the admins of {committee['parent_name']} can close it")
-        # What waits would stay in the lists of the VOCHE Team, and nobody could decide about it any more
-        if any((await count_waiting(conn, committee["community_id"])).values()):
-            raise ApprovalError(409, "SOMETHING_WAITS", "Decide first about what is waiting for approval")
-        await conn.execute(
-            "UPDATE communities SET is_active = FALSE, invite_token = NULL, invite_expires_at = NULL, updated_at = NOW() "
-            "WHERE community_id = $1",
+        groups = [dict(row) for row in await conn.fetch(
+            "SELECT community_id, name, visibility FROM communities WHERE parent_id = $1 AND is_active ORDER BY LOWER(name) FOR UPDATE",
             committee["community_id"],
+        )]
+        await _nothing_waits(conn, manager, committee, *groups)
+        closing = [committee, *groups]
+        await conn.execute(
+            "UPDATE communities SET is_active = FALSE, closed_at = NOW(), invite_token = NULL, invite_expires_at = NULL, "
+            "updated_at = NOW() WHERE community_id = ANY($1::uuid[])",
+            [community["community_id"] for community in closing],
         )
-        await record(conn, manager, committee, "committee_closed", inside=committee["parent_name"])
-    try:
-        members = await conn.fetch(
-            "SELECT user_id FROM community_members WHERE community_id = $1 AND status = 'active' AND user_id <> $2",
-            committee["community_id"], manager["id"],
+        for community in closing:
+            await community_chat.sync(conn, community["community_id"])
+        also = {"with_groups": [group["name"] for group in groups]} if groups else {}
+        await record(conn, manager, committee, f"{_kind(committee)}_closed", inside=committee["parent_name"], **also)
+    for community in closing:
+        await _tell_members(
+            conn, community, manager, f"{community['name']} is closed",
+            f"What was shared in {community['name']} can't be opened any more.", link=committee["parent_slug"],
         )
-        await NotificationService(conn).notify_bulk([str(m["user_id"]) for m in members], NotificationType.COMMUNITY_UPDATE, {
-            "title": f"{committee['name']} is closed",
-            "message": f"The {committee['name']} of {committee['parent_name']} was closed. Its discussions, events and "
-                       "resources can't be opened any more.",
-            "link": f"/community/{committee['parent_slug']}",
-        })
-    except Exception as e:  # noqa: BLE001
-        logger.warning(f"Could not tell the members of {committee['name']} that it is closed: {e}")
 
 
 # A hidden one that was closed is still a secret: only VOCHE admins see it ($2) here
@@ -93,19 +128,72 @@ _CLOSED = "parent_id = $1 AND NOT is_active AND (visibility <> 'hidden' OR $2)"
 async def list_closed(conn, slug: str, manager: Dict[str, Any]) -> List[Dict[str, Any]]:
     parent = (await managed(conn, slug, manager)).community
     rows = await conn.fetch(
-        f"SELECT slug, name FROM communities WHERE {_CLOSED} ORDER BY LOWER(name)", parent["community_id"], is_admin(manager)
+        f"SELECT slug, name, is_group FROM communities WHERE {_CLOSED} ORDER BY LOWER(name)", parent["community_id"], is_admin(manager)
     )
     return [dict(row) for row in rows]
 
 
 async def reopen(conn, slug: str, committee: str, manager: Dict[str, Any]) -> None:
-    """With the same members and everything that was in it."""
+    """With the same members, everything that was in it, and the working groups that were closed with it."""
     async with conn.transaction():
         parent = (await managed(conn, slug, manager, lock=True)).community
         row = await conn.fetchrow(
-            f"UPDATE communities SET is_active = TRUE, updated_at = NOW() WHERE {_CLOSED} AND slug = $3 RETURNING community_id, name",
+            f"SELECT community_id, name, is_group, closed_at FROM communities WHERE {_CLOSED} AND slug = $3 FOR UPDATE",
             parent["community_id"], is_admin(manager), committee,
         )
         if not row:
-            raise ApprovalError(404, "NOT_FOUND", "We couldn't find this committee")
-        await record(conn, manager, dict(row), "committee_reopened", inside=parent["name"])
+            raise ApprovalError(404, "NOT_FOUND", "We couldn't find what you want to open again")
+        opened = await conn.fetch(
+            """
+            UPDATE communities SET is_active = TRUE, closed_at = NULL, updated_at = NOW()
+            WHERE community_id = $1 OR (parent_id = $1 AND NOT is_active AND closed_at = $2)
+            RETURNING community_id, name, slug, finished_at
+            """,
+            row["community_id"], row["closed_at"],
+        )
+        for community in opened:
+            await community_chat.sync(conn, community["community_id"])
+        await record(conn, manager, dict(row), f"{_kind(row)}_reopened", inside=parent["name"])
+    for community in opened:
+        await _tell_members(
+            conn, community, manager, f"{community['name']} is open again",
+            "You can read what was shared in it again." if community["finished_at"] else "Everything that was in it is there again.",
+            link=community["slug"],
+        )
+
+
+async def finish(conn, slug: str, manager: Dict[str, Any], outcome: Optional[str]) -> None:
+    """The work of a group is done. outcome: what came out of it, for everyone who can see that the group exists."""
+    async with conn.transaction():
+        group = await _group(conn, slug, manager)
+        if group["finished_at"]:
+            raise ApprovalError(409, "ALREADY_FINISHED", "This working group is already finished")
+        await _nothing_waits(conn, manager, group)
+        await conn.execute(
+            "UPDATE communities SET finished_at = NOW(), outcome = $2, updated_at = NOW() WHERE community_id = $1",
+            group["community_id"], outcome,
+        )
+        await record(conn, manager, group, "group_finished", inside=group["parent_name"])
+    await _tell_members(
+        conn, group, manager, f"{group['name']} is finished",
+        f"{outcome or 'The work is done.'} You can still read everything in it."[:500], link=group["slug"],
+    )
+
+
+async def resume(conn, slug: str, manager: Dict[str, Any]) -> None:
+    async with conn.transaction():
+        group = await _group(conn, slug, manager)
+        if not group["finished_at"]:
+            raise ApprovalError(409, "NOT_FINISHED", "This working group is not finished")
+        await conn.execute(
+            "UPDATE communities SET finished_at = NULL, outcome = NULL, updated_at = NOW() WHERE community_id = $1", group["community_id"]
+        )
+        await record(conn, manager, group, "group_resumed", inside=group["parent_name"])
+    await _tell_members(conn, group, manager, f"{group['name']} goes on", "You can write in it again.", link=group["slug"])
+
+
+async def _group(conn, slug: str, manager: Dict[str, Any]) -> Dict[str, Any]:
+    community = (await managed(conn, slug, manager, lock=True)).community
+    if not community["is_group"]:
+        raise ApprovalError(400, "NOT_A_GROUP", "Only a working group can be finished")
+    return community

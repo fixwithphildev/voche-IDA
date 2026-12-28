@@ -480,6 +480,7 @@ CREATE INDEX IF NOT EXISTS idx_user_connections_addressee ON user_connections(ad
 CREATE INDEX IF NOT EXISTS idx_user_connections_requester ON user_connections(requester_id, status);
 CREATE INDEX IF NOT EXISTS idx_user_blocks_blocked ON user_blocks(blocked_id);
 CREATE INDEX IF NOT EXISTS idx_chat_channels_request ON chat_channels(request_id);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_chat_channels_community ON chat_channels(community_id) WHERE community_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_chat_members_user ON chat_members(user_id);
 CREATE INDEX IF NOT EXISTS idx_direct_messages_channel ON direct_messages(channel_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_direct_messages_sender ON direct_messages(sender_id, created_at DESC);

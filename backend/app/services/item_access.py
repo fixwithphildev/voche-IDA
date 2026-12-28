@@ -55,8 +55,7 @@ async def appears_at_once(conn, user: Dict[str, Any], community_id: Any) -> bool
     if not access:
         raise ApprovalError(404, "NOT_FOUND", "We couldn't find this community")
     if not access.can_write:
-        raise ApprovalError(403, "MEMBERS_ONLY", "Guests can read this community, but not add anything to it"
-                            if access.role else "Join this community to add something to it")
+        raise ApprovalError(403, "MEMBERS_ONLY", access.why_not("add anything to it"))
     return access.can_moderate
 
 

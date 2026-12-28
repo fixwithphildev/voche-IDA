@@ -11,7 +11,7 @@ import { Label } from '../ui/label';
 import { Skeleton } from '../ui/skeleton';
 import { Textarea } from '../ui/textarea';
 import {
-  useChangeSettings, useCloseCommittee, useDecidePost, useDecideRequest, useNewInvite, useSetLogo, useSpaceRequests, useStopInvite, useWaitingPosts,
+  useChangeSettings, useCloseCommittee, useDecidePost, useDecideRequest, useFinishGroup, useNewInvite, useResumeGroup, useSetLogo, useSpaceRequests, useStopInvite, useWaitingPosts,
 } from '../../hooks/useCommunitySpaces';
 import type { Space, SpaceColour, SpaceSettings, WaitingPost } from '../../services/communitySpaceService';
 import { pictureUrl } from '../../utils/pictureUrl';
@@ -19,7 +19,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { VerifiedHcpBadge } from './ModerationBadges';
 import { PublishOrNot } from './PublishOrNot';
 import { SpaceAccessFields } from './SpaceAccessFields';
-import { COLOURS } from './spaceInfo';
+import { COLOURS, kindOf, namesAbove, today } from './spaceInfo';
 import { SpaceLogo } from './SpaceLogo';
 import { initials } from './SpaceMembers';
 import { WaitingItems } from './WaitingItems';
@@ -43,6 +43,7 @@ export function SpaceManage({ space }: { space: Space }) {
       <WaitingPosts space={space} />
       <Section title="Events and resources to check" text="They appear once one of you publishes them. The member gets a notification."><WaitingItems space={space} /></Section>
       {space.can_manage && <><Requests space={space} /><Settings space={space} /></>}
+      {space.can_manage && space.is_group && <Finish space={space} />}
       {space.can_name_admins && space.parent_slug && <Close space={space} />}
     </div>
   );
@@ -123,7 +124,7 @@ function Requests({ space }: { space: Space }) {
         {link && data.invite ? (
           <>
             <div className="flex flex-wrap gap-2">
-              <Input readOnly value={link} aria-label="Invitation link" onFocus={e => e.target.select()} className="min-w-[200px] flex-1" />
+              <Input readOnly value={link} aria-label="Invitation link" onFocus={e => e.target.select()} className="min-w-[min(200px,100%)] flex-1" />
               <Button className="cursor-pointer gap-2" onClick={copy}><Copy size={16} />Copy</Button>
             </div>
             <p className="text-sm text-muted-foreground">It works until {new Date(data.invite.expires_at).toLocaleDateString()}. A new link stops this one.</p>
@@ -143,6 +144,7 @@ function Requests({ space }: { space: Space }) {
 function Settings({ space }: { space: Space }) {
   const [form, setForm] = useState<SpaceSettings>({
     name: space.parent_slug ? space.name : undefined,
+    due_on: space.is_group ? space.due_on ?? null : undefined,
     description: space.description ?? '', rules: space.rules ?? '', colour: space.colour, visibility: space.visibility, joining: space.joining,
   });
   const save = useChangeSettings(space.slug);
@@ -181,15 +183,22 @@ function Settings({ space }: { space: Space }) {
           </div>
         )}
         <div className="space-y-2">
-          <Label htmlFor="space-description">Description</Label>
+          <Label htmlFor="space-description">{space.is_group ? 'What it should get done' : 'Description'}</Label>
           <Textarea id="space-description" required value={form.description} onChange={e => set('description', e.target.value)} maxLength={1000} className="min-h-[90px]" />
         </div>
+        {space.is_group && (
+          <div className="space-y-2">
+            <Label htmlFor="space-due">Target date (you can leave this empty)</Label>
+            {/* An earlier date that is already there stays allowed */}
+            <Input id="space-due" type="date" min={space.due_on && space.due_on < today() ? space.due_on : today()} className="w-48" value={form.due_on ?? ''} onChange={e => set('due_on', e.target.value || null)} />
+          </div>
+        )}
         <div className="space-y-2">
           <Label htmlFor="space-rules">Rules (people read them before they join)</Label>
           <Textarea id="space-rules" value={form.rules} onChange={e => set('rules', e.target.value)} maxLength={5000} className="min-h-[90px]" />
         </div>
         <SpaceAccessFields
-          id="space" visibility={form.visibility} joining={form.joining} parentName={space.parent_name}
+          id="space" visibility={form.visibility} joining={form.joining} above={namesAbove(space.parent_name, space.top_name)}
           onChange={access => setForm(old => ({ ...old, ...access }))}
         />
         <fieldset className="space-y-2">
@@ -211,21 +220,53 @@ function Settings({ space }: { space: Space }) {
   );
 }
 
-/** Only for a committee. The community it is in stays. */
+/** Only for a working group: its work is done, or goes on after all. */
+function Finish({ space }: { space: Space }) {
+  const [outcome, setOutcome] = useState('');
+  const finish = useFinishGroup(space.slug);
+  const resume = useResumeGroup(space.slug);
+  if (space.finished_at) {
+    return (
+      <Section title="Go on with this working group" text="Its members can write in it again, and get a notification. What you wrote about its result is deleted.">
+        <Button variant="outline" className="cursor-pointer" disabled={resume.isPending} onClick={() => resume.mutate()}>Go on with it</Button>
+      </Section>
+    );
+  }
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!finish.isPending) finish.mutate(outcome.trim());
+  };
+  return (
+    <Section title="Finish this working group" text="When the work is done. Its members can still read everything, but nobody can write in it any more. They get a notification.">
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="group-outcome">What came out of it (you can leave this empty)</Label>
+          <Textarea id="group-outcome" value={outcome} onChange={e => setOutcome(e.target.value)} maxLength={1000} className="min-h-[80px]" aria-describedby="group-outcome-hint" />
+          <p id="group-outcome-hint" className="text-xs text-muted-foreground">Everyone who can see that the working group exists can read this.</p>
+        </div>
+        <Button type="submit" variant="outline" className="cursor-pointer gap-2" disabled={finish.isPending}>
+          {finish.isPending && <Loader2 size={16} className="animate-spin" />}Finish it
+        </Button>
+      </form>
+    </Section>
+  );
+}
+
+/** Only for a committee or a working group. What it is in stays. */
 function Close({ space }: { space: Space }) {
   const [asking, setAsking] = useState(false);
   const navigate = useNavigate();
-  const close = useCloseCommittee(space.slug, () => navigate(`/community/${space.parent_slug}?tab=committees`));
+  const close = useCloseCommittee(space.slug, () => navigate(`/community/${space.parent_slug}?tab=${space.is_group ? 'groups' : 'committees'}`));
   return (
     <Section
-      title="Close this committee"
+      title={`Close this ${kindOf(space)}`}
       text={`Nobody can open it any more, and its members get a notification. Nothing is deleted: ${space.visibility === 'hidden' ? 'a VOCHE admin' : `an admin of ${space.parent_name}`} can open it again.`}
     >
       <Button variant="outline" className="cursor-pointer" onClick={() => setAsking(true)}>Close it</Button>
       <ConfirmDialog
         open={asking} title={`Close ${space.name}?`} yes="Yes, close it" pending={close.isPending} onClose={() => setAsking(false)}
         onYes={() => close.mutate(undefined, { onError: () => setAsking(false) })}
-        text="Its discussions, events and resources disappear for everyone, also for people who registered for its events."
+        text={`Its ${space.is_group ? 'chat, ' : ''}discussions, events and resources disappear for everyone, also for people who registered for its events.${space.group_count > 0 ? ' Its working groups are closed with it.' : ''}`}
       />
     </Section>
   );

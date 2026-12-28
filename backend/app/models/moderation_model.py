@@ -85,7 +85,7 @@ REPORTABLE: Dict[str, Reportable] = {
     "message": Reportable(
         """
         SELECT dm.id AS target_id, dm.sender_id AS author_id, dm.channel_id,
-               CASE WHEN c.channel_type = 'group_chat' THEN 'Message in a group chat' ELSE 'Message in a chat' END AS title,
+               CASE WHEN c.channel_type = 'direct' THEN 'Message in a chat' ELSE 'Message in a group chat' END AS title,
                dm.body AS content, NOT dm.is_deleted AS visible
         FROM direct_messages dm JOIN chat_channels c ON c.id = dm.channel_id
         WHERE dm.id = ANY($1::uuid[])

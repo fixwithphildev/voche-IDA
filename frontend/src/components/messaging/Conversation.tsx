@@ -27,9 +27,9 @@ function dayLabel(date: Date): string {
   return date.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
-/** One message. The sender can delete their own after confirming; nobody can edit. */
-function Bubble({ message, showSender, onDelete, deleting }: {
-  message: Message; showSender: boolean; onDelete: () => void; deleting: boolean;
+/** One message. The sender can delete their own after confirming, and in a working group its moderators too; nobody can edit. */
+function Bubble({ message, showSender, canDelete, onDelete, deleting }: {
+  message: Message; showSender: boolean; canDelete: boolean; onDelete: () => void; deleting: boolean;
 }) {
   const [confirming, setConfirming] = useState(false);
   const mine = message.is_mine;
@@ -39,9 +39,9 @@ function Bubble({ message, showSender, onDelete, deleting }: {
         <span className="text-xs text-muted-foreground mb-0.5 px-1">{message.sender?.display_name ?? 'A member'}</span>
       )}
       <div className="flex items-center gap-1.5">
-        {mine && !message.is_deleted && (
+        {canDelete && !message.is_deleted && (
           confirming ? (
-            <span className="flex items-center gap-1 text-xs">
+            <span className={cn('flex items-center gap-1 text-xs', !mine && 'order-last')}>
               <span>Delete?</span>
               <button type="button" className="font-semibold text-destructive cursor-pointer hover:underline" disabled={deleting}
                       onClick={() => { onDelete(); setConfirming(false); }}>Yes</button>
@@ -49,7 +49,7 @@ function Bubble({ message, showSender, onDelete, deleting }: {
             </span>
           ) : (
             <button type="button" aria-label="Delete this message" onClick={() => setConfirming(true)}
-                    className="p-1 rounded text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-destructive cursor-pointer">
+                    className={cn('p-1 rounded text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-destructive cursor-pointer', !mine && 'order-last')}>
               <Trash2 size={14} />
             </button>
           )
@@ -75,8 +75,8 @@ function Bubble({ message, showSender, onDelete, deleting }: {
 interface ConversationProps {
   chatId: string;
   myId?: string;
-  /** On small screens: back to the list. */
-  onBack: () => void;
+  /** On small screens: back to the list. Without it the chat is part of another page: the one of its working group. */
+  onBack?: () => void;
 }
 
 /** A chat: its messages, the box to write in, and what you can do in it. */
@@ -89,7 +89,7 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
   const [hasOlder, setHasOlder] = useState<boolean | null>(null);
   const [showMembers, setShowMembers] = useState(false);
   const [confirm, setConfirm] = useState<'block' | 'leave' | null>(null);
-  const endRef = useRef<HTMLDivElement>(null);
+  const logRef = useRef<HTMLDivElement>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: MESSAGING_KEY });
 
   const chat = useQuery({ queryKey: [...MESSAGING_KEY, 'chat', chatId], queryFn: () => messagingService.chat(chatId), retry: false });
@@ -113,11 +113,16 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
   }, [older, latest.data]);
   const moreBefore = hasOlder ?? latest.data?.has_more ?? false;
 
-  // Read as soon as it's on screen, and keep the latest message in view
+  // Keep the latest message in view: only the chat scrolls, not the page around it
   const lastId = latest.data?.data.at(-1)?.id;
+  const onScreen = !!chat.data; // the messages can be here before the chat itself
+  useEffect(() => {
+    if (lastId && logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
+  }, [lastId, onScreen, chatId]);
+
+  // Read as soon as it's on screen
   useEffect(() => {
     if (!lastId) return;
-    endRef.current?.scrollIntoView({ block: 'end' });
     messagingService.markRead(chatId).then(unread => {
       queryClient.setQueryData([...MESSAGING_KEY, 'unread'], unread);
       queryClient.invalidateQueries({ queryKey: [...MESSAGING_KEY, 'list'] });
@@ -169,7 +174,7 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
     onSuccess: (_, userId) => {
       if (userId === myId) {
         toast.success('You left the group chat');
-        onBack();
+        onBack?.();
       } else {
         toast.success('Taken out of the group chat');
       }
@@ -198,22 +203,24 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
     return (
       <div className="p-8 text-center text-sm text-muted-foreground space-y-2">
         <p>This chat isn't available.</p>
-        <Button variant="outline" size="sm" className="cursor-pointer" onClick={onBack}><ArrowLeft /> Back to chats</Button>
+        {onBack && <Button variant="outline" size="sm" className="cursor-pointer" onClick={onBack}><ArrowLeft /> Back to chats</Button>}
       </div>
     );
   }
 
   const data = chat.data;
-  const group = data.channel_type === 'group_chat';
+  const group = data.channel_type !== 'direct';
   let lastDay = '';
 
   return (
-    <div className="flex flex-col h-full min-h-0">
+    <div data-chat={chatId} className="flex flex-col h-full min-h-0">
       {/* Header */}
       <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
-        <button type="button" onClick={onBack} className="lg:hidden p-1 rounded hover:bg-muted cursor-pointer" aria-label="Back to chats">
-          <ArrowLeft size={18} />
-        </button>
+        {onBack && (
+          <button type="button" onClick={onBack} className="lg:hidden p-1 rounded hover:bg-muted cursor-pointer" aria-label="Back to chats">
+            <ArrowLeft size={18} />
+          </button>
+        )}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <h2 className="font-semibold truncate">{chatName(data, myId)}</h2>
@@ -224,9 +231,12 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
               About: {data.request.title}
             </Link>
           )}
+          {data.community && onBack && (
+            <Link to={`/community/${data.community.slug}`} className="block truncate text-xs text-teal-color hover:underline">Open the working group</Link>
+          )}
         </div>
         {group && (
-          <Button size="sm" variant="ghost" className="cursor-pointer" aria-expanded={showMembers} onClick={() => setShowMembers(v => !v)}>
+          <Button size="sm" variant="ghost" className="cursor-pointer" aria-expanded={showMembers} aria-label={`${data.member_count} in this chat`} onClick={() => setShowMembers(v => !v)}>
             <Users /> {data.member_count}
           </Button>
         )}
@@ -237,7 +247,7 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
           </Button>
         )}
         {other && <ReportButton type="user" id={other.id} iconOnly />}
-        {group && data.my_role !== 'owner' && (
+        {data.channel_type === 'group_chat' && data.my_role !== 'owner' && (
           <Button size="sm" variant="ghost" className="cursor-pointer text-muted-foreground" onClick={() => setConfirm('leave')}>
             <LogOut /> Leave
           </Button>
@@ -262,7 +272,7 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
       )}
 
       {showMembers && group && (
-        <ul className="mx-4 mt-3 rounded-lg border border-border divide-y divide-border text-sm" aria-label="Members">
+        <ul className="mx-4 mt-3 max-h-52 shrink-0 overflow-y-auto rounded-lg border border-border divide-y divide-border text-sm" aria-label="Members">
           {data.members.map(member => (
             <li key={member.person.id} className="flex items-center gap-2 px-3 py-2">
               <span className="font-medium">{member.person.display_name}</span>
@@ -283,7 +293,7 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
       )}
 
       {/* Messages */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-3" role="log" aria-live="polite" aria-label="Messages">
+      <div ref={logRef} className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-3" role="log" aria-live="polite" aria-label="Messages">
         {moreBefore && (
           <div className="text-center">
             <Button size="sm" variant="ghost" className="cursor-pointer" disabled={loadOlder.isPending} onClick={() => loadOlder.mutate()}>
@@ -304,12 +314,11 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
           return (
             <div key={message.id}>
               {showDay && <p className="text-center text-xs text-muted-foreground my-2">{day}</p>}
-              <Bubble message={message} showSender={showSender} deleting={remove.isPending}
+              <Bubble message={message} showSender={showSender} deleting={remove.isPending} canDelete={message.is_mine || data.can_moderate}
                       onDelete={() => remove.mutate(message.id)} />
             </div>
           );
         })}
-        <div ref={endRef} />
       </div>
 
       {/* Writing */}
@@ -319,7 +328,7 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
         </p>
       ) : (
         <form onSubmit={submit} className="border-t border-border p-3 flex items-end gap-2">
-          <div className="flex-1">
+          <div className="flex-1 min-w-0">
             <Textarea
               rows={2}
               maxLength={MAX_MESSAGE}

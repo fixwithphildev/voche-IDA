@@ -83,8 +83,8 @@ async def connected(conn, a_id: Any, b_id: Any) -> bool:
 
 
 async def share_community(conn, a_id: Any, b_id: Any) -> bool:
-    """Approved members of the same organisation, or members of the same working group.
-    Groups (Developer 1) will count too once they exist."""
+    """Approved members of the same organisation, or members of the same working group (of an organisation, or in a
+    community: its guests don't count)."""
     return bool(await conn.fetchval(
         """
         SELECT 1 FROM organization_members a
@@ -94,6 +94,11 @@ async def share_community(conn, a_id: Any, b_id: Any) -> bool:
         SELECT 1 FROM working_group_members a
         JOIN working_group_members b ON b.group_id = a.group_id AND b.user_id = $2
         WHERE a.user_id = $1 AND COALESCE(a.status, 'approved') = 'approved' AND COALESCE(b.status, 'approved') = 'approved'
+        UNION ALL
+        SELECT 1 FROM community_members a
+        JOIN community_members b ON b.community_id = a.community_id AND b.user_id = $2 AND b.status = 'active' AND b.role <> 'guest'
+        JOIN communities c ON c.community_id = a.community_id AND c.is_group AND c.is_active
+        WHERE a.user_id = $1 AND a.status = 'active' AND a.role <> 'guest'
         LIMIT 1
         """,
         a_id, b_id,

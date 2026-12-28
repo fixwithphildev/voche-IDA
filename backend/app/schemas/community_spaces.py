@@ -1,5 +1,5 @@
 """Communities with a space of their own (community_space_service)."""
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Any, Dict, List, Literal, Optional
 from uuid import UUID
 
@@ -24,9 +24,13 @@ class SpaceSummary(BaseModel):
     post_count: int
     my_role: Optional[Role] = None
     my_status: Optional[str] = None
-    # Only for a committee, board or team: the community it is in
+    # What a committee, board, team or working group is in
     parent_slug: Optional[str] = None
     parent_name: Optional[str] = None
+    # Only for a working group
+    is_group: bool = False
+    due_on: Optional[date] = None
+    finished_at: Optional[datetime] = None  # nobody can write in it any more
 
 
 class SpaceDetails(SpaceSummary):
@@ -42,6 +46,10 @@ class SpaceDetails(SpaceSummary):
     waiting_posts: int
     waiting_items: int  # events and resources
     committee_count: int  # the ones this person may know about
+    group_count: int  # working groups, in the same way
+    top_name: Optional[str] = None  # for a working group in a committee: the community the committee is in
+    outcome: Optional[str] = None  # what came out of a finished working group
+    chat_id: Optional[UUID] = None  # the chat of a working group, for the people in it
 
 
 class InCommunity(BaseModel):
@@ -105,7 +113,8 @@ Description = Annotated[str, StringConstraints(strip_whitespace=True, min_length
 
 
 class SpaceSettings(BaseModel):
-    name: Optional[Name] = None  # only the name of a committee can change
+    name: Optional[Name] = None  # only the name of a committee or a working group can change
+    due_on: Optional[date] = None  # only for a working group
     description: Description
     rules: Optional[Annotated[str, StringConstraints(strip_whitespace=True, max_length=5000)]] = None
     colour: Colour
@@ -120,9 +129,19 @@ class NewCommittee(BaseModel):
     joining: Joining = "request"
 
 
+class NewGroup(NewCommittee):
+    """description: what the group should get done."""
+    due_on: Optional[date] = None
+
+
 class CommitteeAddress(BaseModel):
     slug: str
     name: str
+    is_group: bool = False
+
+
+class GroupResult(BaseModel):
+    outcome: Optional[Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]] = None
 
 
 class WaitingPost(BaseModel):

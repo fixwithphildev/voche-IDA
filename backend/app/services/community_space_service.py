@@ -7,20 +7,22 @@ writes in it, and it has no members or admins of its own.
 In a space, what you may do follows from your role there (guest, member, moderator, admin, owner). The VOCHE Team
 reads every space to keep it safe, and VOCHE admins can also do what an owner can.
 
-A space with a parent is a committee, board or team inside that community. It has its own members: being in the
-community is not needed for it, and not enough. The admins and owners of the community can do there what an owner can,
-except in a hidden one: they don't even see that it exists. Making and closing them: community_committee_service.
+A space with a parent is a committee, board or team inside that community, or a working group (is_group) inside a
+community or a committee. It has its own members: being in the community is not needed for it, and not enough. The
+admins and owners of what it is in, up to the community itself, can do there what an owner can, except in a hidden one:
+they don't even see that it exists. Making, closing and finishing them: community_committee_service.
 """
 import logging
 import secrets
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from app.core.errors import ApprovalError
 from app.core.roles import is_admin, is_security
 from app.models.user_model import UserModel
 from app.schemas.notification import NotificationType
+from app.services import community_chat
 from app.services.audit_service import AuditService
 from app.services.company_gate import require_company_verified
 from app.services.notification_service import NotificationService
@@ -37,7 +39,8 @@ READABLE_SQL = """(c.visibility = 'public' OR EXISTS (
     SELECT 1 FROM community_members readers
     WHERE readers.user_id = {me}::uuid AND readers.status = 'active' AND (
         readers.community_id = c.community_id
-        OR (readers.community_id = c.parent_id AND readers.role IN ('admin', 'owner') AND c.visibility <> 'hidden'))))"""
+        OR (readers.role IN ('admin', 'owner') AND c.visibility <> 'hidden' AND readers.community_id IN (
+            c.parent_id, (SELECT above.parent_id FROM communities above WHERE above.community_id = c.parent_id))))))"""
 
 _MEMBER_COUNT = """(SELECT COUNT(*) FROM community_members n JOIN users nu ON nu.id = n.user_id
     WHERE n.community_id = c.community_id AND n.status = 'active' AND nu.status <> 'deleted')"""
@@ -61,6 +64,14 @@ class Access:
     def is_space(self) -> bool:
         return self.community["slug"] is not None
 
+    def why_not(self, what: str) -> str:
+        """Why someone without can_write can't do it. what: "write in it", "add anything to it"."""
+        if self.community.get("finished_at"):
+            return "This working group is finished: you can read it, but nothing new can be added"
+        if self.role:
+            return f"Guests can read this community, but not {what}"
+        return f"Join this community to {what}"
+
 
 async def access_to(
     conn, user: Optional[Dict[str, Any]], *, community_id: Any = None, slug: Optional[str] = None, lock: bool = False
@@ -68,13 +79,18 @@ async def access_to(
     """None if there is no such community. Callers check can_read before they show anything of it."""
     row = await conn.fetchrow(
         f"""
-        SELECT c.*, parent.slug AS parent_slug, parent.name AS parent_name, m.role AS my_role, m.status AS my_status,
-               COALESCE(m.was_removed, FALSE) AS was_removed, COALESCE(p.was_removed, FALSE) AS was_removed_above,
-               COALESCE(p.status = 'active' AND p.role = ANY($3::text[]) AND c.visibility <> 'hidden', FALSE) AS runs_parent
+        SELECT c.*, parent.slug AS parent_slug, parent.name AS parent_name, top.name AS top_name,
+               m.role AS my_role, m.status AS my_status,
+               COALESCE(m.was_removed, FALSE) AS was_removed, COALESCE(above.was_removed, FALSE) AS was_removed_above,
+               COALESCE(above.runs_it, FALSE) AND c.visibility <> 'hidden' AS runs_parent
         FROM communities c
         LEFT JOIN community_members m ON m.community_id = c.community_id AND m.user_id = $2::uuid
         LEFT JOIN communities parent ON parent.community_id = c.parent_id
-        LEFT JOIN community_members p ON p.community_id = c.parent_id AND p.user_id = $2::uuid
+        LEFT JOIN communities top ON top.community_id = parent.parent_id
+        LEFT JOIN LATERAL (
+            SELECT BOOL_OR(p.was_removed) AS was_removed, BOOL_OR(p.status = 'active' AND p.role = ANY($3::text[])) AS runs_it
+            FROM community_members p WHERE p.user_id = $2::uuid AND p.community_id IN (c.parent_id, parent.parent_id)
+        ) above ON TRUE
         WHERE c.is_active AND {'c.slug = $1' if slug is not None else 'c.community_id = $1::uuid'}
         {'FOR UPDATE OF c' if lock else ''}
         """,
@@ -95,7 +111,7 @@ async def access_to(
     return Access(
         community, role, status or ("removed" if was_removed_above else None),
         can_read=community["visibility"] == "public" or role is not None or team or above,
-        can_write=role in ROLES[1:] or above,
+        can_write=(role in ROLES[1:] or above) and not community["finished_at"],
         can_moderate=role in MODERATORS or team or above,
         can_manage=role in MANAGERS or above,
         can_name_admins=role == "owner" or above,
@@ -142,11 +158,11 @@ def _invited(community: Dict[str, Any], token: Optional[str]) -> bool:
 # Reading
 # ======================================================================
 async def list_spaces(conn, user: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Every space this person may know about, their own first. Committees too: they name the community they are in."""
+    """Every space this person may know about, their own first. Committees and working groups name what they are in."""
     rows = await conn.fetch(
         f"""
         SELECT c.slug, c.name, c.short_name, c.description, c.colour, c.icon AS logo, c.visibility, c.joining,
-               c.post_count, {_MEMBER_COUNT} AS member_count, m.status AS my_status,
+               c.post_count, c.is_group, c.due_on, c.finished_at, {_MEMBER_COUNT} AS member_count, m.status AS my_status,
                CASE WHEN m.status = 'active' THEN m.role END AS my_role,
                parent.slug AS parent_slug, parent.name AS parent_name
         FROM communities c
@@ -180,7 +196,7 @@ async def show_space(conn, slug: str, user: Optional[Dict[str, Any]], invite: Op
     return {
         **{key: community[key] for key in (
             "community_id", "slug", "name", "short_name", "description", "rules", "colour", "visibility", "joining",
-            "post_count", "parent_slug", "parent_name",
+            "post_count", "parent_slug", "parent_name", "top_name", "is_group", "due_on", "finished_at", "outcome",
         )},
         "logo": community["icon"],
         "member_count": await conn.fetchval(
@@ -196,14 +212,19 @@ async def show_space(conn, slug: str, user: Optional[Dict[str, Any]], invite: Op
         "can_name_admins": access.can_name_admins,
         "waiting_requests": waiting_requests,
         **waiting,
-        "committee_count": await conn.fetchval(  # the ones this person may know about
+        **dict(await conn.fetchrow(  # the ones this person may know about
             """
-            SELECT COUNT(*) FROM communities c
+            SELECT COUNT(*) FILTER (WHERE NOT c.is_group) AS committee_count, COUNT(*) FILTER (WHERE c.is_group) AS group_count
+            FROM communities c
             LEFT JOIN community_members m ON m.community_id = c.community_id AND m.user_id = $2::uuid AND m.status = 'active'
             WHERE c.parent_id = $1 AND c.is_active AND (c.visibility <> 'hidden' OR m.user_id IS NOT NULL OR $3)
             """,
             community["community_id"], user["id"] if user else None, is_security(user),
-        ),
+        )),
+        "chat_id": await conn.fetchval(  # only for the people in it
+            "SELECT c.id FROM chat_channels c JOIN chat_members m ON m.channel_id = c.id WHERE c.community_id = $1 AND m.user_id = $2::uuid",
+            community["community_id"], user["id"],
+        ) if user else None,
     }
 
 
@@ -264,6 +285,8 @@ async def join(conn, slug: str, user: Dict[str, Any], invite: Optional[str], not
             raise _not_found()
         if access.status == "active":
             raise ApprovalError(409, "ALREADY_MEMBER", "You are already in this community")
+        if community["finished_at"] and not (access.can_manage or invited):
+            raise ApprovalError(409, "FINISHED", "This working group is finished, so nobody new can join it")
         # Companies are checked before they can be among patients, as for messages and Requests
         await require_company_verified(conn, user)
         if community["joining"] == "invite" and not invited and not access.can_manage:
@@ -279,6 +302,7 @@ async def join(conn, slug: str, user: Dict[str, Any], invite: Optional[str], not
             """,
             community["community_id"], user["id"], status, None if enters else note,
         )
+        await community_chat.sync(conn, community["community_id"])
     if status == "requested" and access.status != "requested":
         name = await UserModel(conn).get_display_name(str(user["id"]))
         await _tell_managers(conn, community, "New request to join", f"{name} asks to join {community['name']}.")
@@ -294,6 +318,7 @@ async def leave(conn, slug: str, user: Dict[str, Any]) -> None:
         if access.role == "owner":
             await _keep_an_owner(conn, access.community["community_id"], "You are the only owner. Choose another owner before you leave")
         await _take_out(conn, access.community["community_id"], user["id"], access.status)
+        await community_chat.sync(conn, access.community["community_id"])
 
 
 async def _take_out(conn, community_id: Any, user_id: Any, status: str) -> bool:
@@ -354,6 +379,7 @@ async def decide_request(conn, slug: str, manager: Dict[str, Any], user_id: str,
         ) if accept else await _take_out(conn, community["community_id"], user_id, "requested")
         if not done:
             raise ApprovalError(404, "NOT_FOUND", "This request was already answered or taken back")
+        await community_chat.sync(conn, community["community_id"])
         await record(conn, manager, community, "request_accepted" if accept else "request_declined", member_id=user_id)
     if accept:
         await _tell(conn, user_id, community, f"Welcome to {community['name']}", "Your request to join was accepted.")
@@ -409,21 +435,24 @@ async def remove_member(conn, slug: str, manager: Dict[str, Any], user_id: str) 
             """,
             access.community["community_id"], user_id,
         )
-        # They also leave its committees, except a hidden one: the admins here have no say in that
-        committees = await conn.fetch(
+        # They also leave everything in it, except what is hidden: the admins here have no say in that
+        inside = await conn.fetch(
             """
             UPDATE community_members m SET status = 'removed', role = 'member', was_removed = TRUE, updated_at = NOW()
             FROM communities c
-            WHERE c.community_id = m.community_id AND c.parent_id = $1 AND c.visibility <> 'hidden'
-              AND m.user_id = $2 AND m.status <> 'removed'
-            RETURNING c.name
+            WHERE c.community_id = m.community_id AND c.visibility <> 'hidden' AND m.user_id = $2 AND m.status <> 'removed'
+              AND (c.parent_id = $1 OR c.parent_id IN (SELECT community_id FROM communities WHERE parent_id = $1))
+            RETURNING c.community_id, c.name
             """,
             access.community["community_id"], user_id,
         )
-        also = {"committees": [row["name"] for row in committees]} if committees else {}
+        for community_id in (access.community["community_id"], *(row["community_id"] for row in inside)):
+            await community_chat.sync(conn, community_id)
+        also = {"also_from": [row["name"] for row in inside]} if inside else {}
         await record(conn, manager, access.community, "member_removed", member_id=user_id, **also)
     await _tell(conn, user_id, access.community, f"You are no longer in {access.community['name']}",
-                f"One of its admins removed you{', also from its committees' if also else ''}. What you wrote there stays.", link=False)
+                f"One of its admins removed you{', also from ' + ', '.join(also['also_from']) if also else ''}. "
+                "What you wrote there stays.", link=False)
 
 
 async def new_invite(conn, slug: str, manager: Dict[str, Any]) -> Dict[str, Any]:
@@ -449,10 +478,12 @@ async def stop_invite(conn, slug: str, manager: Dict[str, Any]) -> None:
 
 
 async def change_settings(conn, slug: str, manager: Dict[str, Any], values: Dict[str, Any]) -> None:
-    """description, rules, colour, visibility and joining. name: only for a committee, and only when it changes."""
+    """description, rules, colour, visibility and joining. name: only for a committee or a working group, and only when it
+    changes. due_on: only for a working group."""
     async with conn.transaction():
         community = (await managed(conn, slug, manager, lock=True)).community
-        values = {field: value for field, value in values.items() if field != "name" or value}
+        values = {field: value for field, value in values.items()
+                  if (field != "name" or value) and (field != "due_on" or community["is_group"])}
         if values.get("name", community["name"]) != community["name"]:
             if community["parent_id"] is None:
                 raise ApprovalError(400, "NAME_IS_FIXED", "The VOCHE Team chooses the name of a community")
@@ -462,6 +493,8 @@ async def change_settings(conn, slug: str, manager: Dict[str, Any], values: Dict
         changed = [field for field, value in values.items() if value != community[field]]
         if not changed:
             return
+        if "due_on" in changed:
+            check_due_on(values["due_on"])
         # What people shared with the members only never becomes public
         if "visibility" in changed and values["visibility"] == "public" and await conn.fetchval(
             """
@@ -479,6 +512,7 @@ async def change_settings(conn, slug: str, manager: Dict[str, Any], values: Dict
             "WHERE community_id = $1",
             community["community_id"], *(values[field] for field in changed),
         )
+        await community_chat.sync(conn, community["community_id"])
         who = {f: {"before": community[f], "after": values[f]} for f in ("name", "visibility", "joining") if f in changed}
         await record(conn, manager, community, "settings_changed", fields=changed, **who)
 
@@ -486,7 +520,7 @@ async def change_settings(conn, slug: str, manager: Dict[str, Any], values: Dict
 async def _can_hide(conn, community: Dict[str, Any]) -> None:
     """Whoever sees a committee also sees the community it is in. And a hidden committee is only open to its own people."""
     if await conn.fetchval("SELECT EXISTS (SELECT 1 FROM communities WHERE parent_id = $1)", community["community_id"]):
-        raise ApprovalError(409, "HAS_COMMITTEES", "A community with committees can't be hidden")
+        raise ApprovalError(409, "HAS_COMMITTEES", "Something with committees or working groups in it can't be hidden")
     if community["parent_id"] and not await conn.fetchval(
         "SELECT EXISTS (SELECT 1 FROM community_members WHERE community_id = $1 AND role = 'owner' AND status = 'active')",
         community["community_id"],
@@ -495,7 +529,7 @@ async def _can_hide(conn, community: Dict[str, Any]) -> None:
 
 
 async def name_is_free(conn, parent_id: Any, name: str, leave_out: Any = None) -> None:
-    """Refuses a name that another committee of this community has. A hidden one stays a secret."""
+    """Refuses a name that another committee or working group in it has. A hidden one stays a secret."""
     if await conn.fetchval(
         """
         SELECT EXISTS (SELECT 1 FROM communities WHERE parent_id = $1 AND LOWER(name) = LOWER($2) AND is_active
@@ -503,7 +537,13 @@ async def name_is_free(conn, parent_id: Any, name: str, leave_out: Any = None) -
         """,
         parent_id, name, leave_out,
     ):
-        raise ApprovalError(409, "NAME_TAKEN", "There is already a committee with this name")
+        raise ApprovalError(409, "NAME_TAKEN", "There is already a committee or working group with this name")
+
+
+def check_due_on(due_on: Optional[date]) -> None:
+    # A day of room: it can still be yesterday where they live
+    if due_on and due_on < date.today() - timedelta(days=1):
+        raise ApprovalError(400, "DATE_IS_PAST", "Choose a target date that is not in the past")
 
 
 async def set_logo(conn, slug: str, manager: Dict[str, Any], url: Optional[str]) -> Optional[str]:
@@ -600,11 +640,12 @@ async def tell_moderators_waiting(conn, community_id: Any, what: str, title: str
 
 
 async def _in_charge(conn, community_id: Any, roles: Any, leave_out: Any = None) -> List[str]:
-    """Who hears that something waits: its people with one of these roles. A committee where nobody has one: the admins
-    of the community it is in, unless it is hidden. Empty: nobody but the VOCHE Team."""
+    """Who hears that something waits: its people with one of these roles. Where nobody has one: the admins of what it is
+    in, and then of the community above that, unless it is hidden. Empty: nobody but the VOCHE Team."""
     for where, roles in (
         ("m.community_id = c.community_id", roles),
         ("m.community_id = c.parent_id AND c.visibility <> 'hidden'", MANAGERS),
+        ("m.community_id = (SELECT parent_id FROM communities WHERE community_id = c.parent_id) AND c.visibility <> 'hidden'", MANAGERS),
     ):
         rows = await conn.fetch(
             f"""

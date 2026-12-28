@@ -46,7 +46,7 @@ async def chair(client, setup_test_db):
 # ----------------------------------------------------------------------
 async def test_an_admin_makes_a_committee(client, people, ida):  # noqa: F811
     res = await call(client, "POST", "/ida/committees", people["admin"], json=NEW)
-    assert res.status_code == 201 and res.json() == {"slug": "ida-vaccines-committee", "name": "Vaccines Committee"}
+    assert res.status_code == 201 and res.json() == {"slug": "ida-vaccines-committee", "name": "Vaccines Committee", "is_group": False}
 
     space = await show(client, people["admin"], "ida-vaccines-committee")
     assert (space["my_role"], space["parent_slug"], space["parent_name"]) == ("owner", "ida", "Space ida")
@@ -59,8 +59,8 @@ async def test_an_admin_makes_a_committee(client, people, ida):  # noqa: F811
     # The same name again, a committee in a committee, and a name without any Latin letters
     assert code(await call(client, "POST", "/ida/committees", people["owner"], json={**NEW, "name": "VACCINES committee"})) == (409, "NAME_TAKEN")
     assert code(await call(client, "POST", "/ida-vaccines-committee/committees", people["owner"], json=NEW)) == (400, "IS_A_COMMITTEE")
-    for expected in ("ida-committee", "ida-committee-"):
-        name = "لجنة اللقاحات" if expected == "ida-committee" else "اللقاحات"
+    for expected in ("ida-space", "ida-space-"):
+        name = "لجنة اللقاحات" if expected == "ida-space" else "اللقاحات"
         res = await call(client, "POST", "/ida/committees", people["voche"], json={**NEW, "name": name})
         assert res.status_code == 201 and res.json()["slug"].startswith(expected)
 
@@ -156,7 +156,7 @@ async def test_put_out_of_the_community_is_put_out_of_its_committees(client, peo
     logged = await fetchrow("SELECT metadata::text AS text FROM audit_logs WHERE action = 'community.member_removed'")
     assert "Space vaccines" in logged["text"] and "Space board" not in logged["text"]
     notice = [n for n in await notifications_for(member, "community_update") if "no longer" in n["title"]]
-    assert "also from its committees" in notice[0]["message"]
+    assert "also from Space vaccines." in notice[0]["message"]
 
     # Also an open committee that they were never in: they ask, and an admin decides
     assert (await show(client, member, "open-one"))["my_status"] == "removed"
@@ -255,10 +255,11 @@ async def test_closing_and_opening_again(client, people, ida, chair):  # noqa: F
     assert (await call(client, "GET", "/ida/closed-committees", people["moderator"])).status_code == 403
     assert (await call(client, "POST", "/ida/closed-committees/vaccines", people["moderator"])).status_code == 403
     closed = (await call(client, "GET", "/ida/closed-committees", people["owner"])).json()
-    assert closed == [{"slug": "vaccines", "name": "Space vaccines"}]
+    assert closed == [{"slug": "vaccines", "name": "Space vaccines", "is_group": False}]
     assert (await call(client, "POST", "/ida/closed-committees/vaccines", people["owner"])).status_code == 204
     assert (await call(client, "POST", "/ida/closed-committees/vaccines", people["owner"])).status_code == 404
     assert (await show(client, people["member"], "vaccines"))["my_role"] == "member"
+    assert "Space vaccines is open again" in await told(chair) and "Space vaccines is open again" not in await told(people["admin"])
     assert post["post_id"] in await feed_ids(client, people["member"])
     logged = await fetch("SELECT action FROM audit_logs WHERE action LIKE 'community.committee%' ORDER BY created_at")
     assert [r["action"] for r in logged] == ["community.committee_closed", "community.committee_reopened"]

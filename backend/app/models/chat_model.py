@@ -11,10 +11,12 @@ def direct_key(a_id: Any, b_id: Any) -> str:
     return f"{first}:{second}"
 
 
-# A chat as one member sees it: their role and unread count, the Request it's about, and the last message
+# A chat as one member sees it: their role and unread count, the Request it's about or the working group it belongs to,
+# and the last message
 _CHAT_FOR_MEMBER = """
     SELECT c.*, m.role AS my_role, m.joined_at, m.last_read_at,
            r.title AS request_title, r.status AS request_status, r.posted_by_user_id AS request_author_id,
+           g.slug AS community_slug, g.name AS community_name, g.finished_at AS community_finished_at, gm.role AS community_role,
            (SELECT COUNT(*) FROM chat_members x WHERE x.channel_id = c.id) AS member_count,
            (SELECT COUNT(*) FROM direct_messages dm
              WHERE dm.channel_id = c.id AND NOT dm.is_deleted AND dm.sender_id IS DISTINCT FROM $1
@@ -24,6 +26,8 @@ _CHAT_FOR_MEMBER = """
     FROM chat_members m
     JOIN chat_channels c ON c.id = m.channel_id
     LEFT JOIN requests r ON r.id = c.request_id
+    LEFT JOIN communities g ON g.community_id = c.community_id
+    LEFT JOIN community_members gm ON gm.community_id = c.community_id AND gm.user_id = m.user_id AND gm.status = 'active'
     LEFT JOIN LATERAL (
         SELECT id, body, is_deleted, sender_id, created_at FROM direct_messages
         WHERE channel_id = c.id ORDER BY created_at DESC, id DESC LIMIT 1

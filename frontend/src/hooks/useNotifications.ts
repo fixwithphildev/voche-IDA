@@ -176,8 +176,7 @@ export function useLiveNotifications() {
           // Chats, the open conversation and the unread badge all live under ['messaging']
           queryClient.invalidateQueries({ queryKey: ['messaging'] });
           const chat = message.channel_id;
-          const onThatChat = window.location.pathname === '/messages'
-            && new URLSearchParams(window.location.search).get('chat') === chat;
+          const onThatChat = !!document.querySelector(`[data-chat="${chat}"]`); // on /messages, or on the page of its group
           if (message.type === 'chat_message' && message.message && !message.message.is_mine && !onThatChat) {
             const body = message.message.body ?? '';
             toast(`New message from ${message.message.sender?.display_name ?? 'a member'}`, {

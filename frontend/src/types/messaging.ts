@@ -56,6 +56,10 @@ export interface Chat {
   channel_type: 'direct' | 'group_chat' | 'community_chat';
   title?: string | null;
   request?: { id: string; title: string; status: RequestStatus } | null;
+  /** The working group a community_chat belongs to: its members are the members of the chat. */
+  community?: { slug: string; name: string } | null;
+  /** I can delete what others write here. */
+  can_moderate: boolean;
   members: ChatMember[];
   member_count: number;
   my_role: 'owner' | 'member';

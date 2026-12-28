@@ -1,18 +1,19 @@
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, MessageSquare, Plus, SearchX, Users } from 'lucide-react';
+import { ArrowLeft, CalendarClock, CircleCheck, MessageSquare, Plus, SearchX, Users } from 'lucide-react';
 import { ConfirmDialog } from '../../components/community/ConfirmDialog';
 import { JoinPanel } from '../../components/community/JoinPanel';
 import { NewPostDialog } from '../../components/community/NewPostDialog';
 import { PostCard } from '../../components/community/PostCard';
 import { ReportModal, type ReportTarget } from '../../components/community/ReportModal';
-import { COLOURS, count, kindOf, ROLES, VISIBILITIES, whoSees } from '../../components/community/spaceInfo';
+import { COLOURS, count, kindOf, namesAbove, progressOf, ROLES, VISIBILITIES, whoSees } from '../../components/community/spaceInfo';
 import { SpaceCommittees } from '../../components/community/SpaceCommittees';
 import { SpaceEvents } from '../../components/community/SpaceEvents';
 import { SpaceLogo } from '../../components/community/SpaceLogo';
 import { SpaceManage } from '../../components/community/SpaceManage';
 import { SpaceMembers } from '../../components/community/SpaceMembers';
 import { SpaceResources } from '../../components/community/SpaceResources';
+import { Conversation } from '../../components/messaging/Conversation';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
@@ -20,26 +21,28 @@ import { Skeleton } from '../../components/ui/skeleton';
 import { useAuthContext } from '../../contexts/AuthContext';
 import { useCommunityPosts } from '../../hooks/useCommunity';
 import { useLeaveSpace, usePinPost, useSpace } from '../../hooks/useCommunitySpaces';
+import { useChats } from '../../hooks/useMessaging';
 import type { Space } from '../../services/communitySpaceService';
 import { usePageTitle } from '../../utils/pageTitle';
 import ViewSwitch, { type View } from '../Staff/ViewSwitch';
 
-type Tab = 'discussions' | 'events' | 'resources' | 'committees' | 'members' | 'about' | 'manage';
+type Tab = 'chat' | 'discussions' | 'events' | 'resources' | 'committees' | 'groups' | 'members' | 'about' | 'manage';
 
-/** The home of one community (/community/ida), or of a committee inside one. */
+/** The home of one community (/community/ida), or of a committee or working group inside one. */
 export default function CommunitySpace() {
   const { slug = '' } = useParams<{ slug: string }>();
   const [params, setParams] = useSearchParams();
-  const { isAuthenticated } = useAuthContext();
+  const { isAuthenticated, user } = useAuthContext();
   const invite = params.get('invite') ?? undefined;
   const { data: space, isLoading, error } = useSpace(slug, invite);
   const [leaving, setLeaving] = useState(false);
   const leave = useLeaveSpace(slug);
+  const chats = useChats(!!space?.chat_id);
   usePageTitle(space?.name);
 
   const back = (
     <Link
-      to={space?.parent_slug ? `/community/${space.parent_slug}?tab=committees` : '/community'}
+      to={space?.parent_slug ? `/community/${space.parent_slug}?tab=${space.is_group ? 'groups' : 'committees'}` : '/community'}
       className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-primary-color"
     >
       <ArrowLeft size={16} className="shrink-0" aria-hidden="true" />{space?.parent_name ?? 'All communities'}
@@ -69,11 +72,14 @@ export default function CommunitySpace() {
 
   const isIn = space.my_status === 'active';
   const waiting = space.waiting_posts + space.waiting_items + space.waiting_requests;
+  const canHold = space.can_manage && space.visibility !== 'hidden'; // committees and working groups
   const views: View<Tab>[] = [
     ...(space.can_read ? [
       { id: 'discussions' as const, label: 'Discussions' }, { id: 'events' as const, label: 'Events' }, { id: 'resources' as const, label: 'Resources' },
     ] : []),
-    ...(space.committee_count > 0 || (space.can_manage && !space.parent_slug && space.visibility !== 'hidden') ? [{ id: 'committees' as const, label: 'Committees' }] : []),
+    ...(space.chat_id ? [{ id: 'chat' as const, label: 'Chat', waiting: chats.data?.find(chat => chat.id === space.chat_id)?.unread }] : []),
+    ...(space.committee_count > 0 || (canHold && !space.parent_slug) ? [{ id: 'committees' as const, label: 'Committees' }] : []),
+    ...(space.group_count > 0 || (canHold && !space.is_group) ? [{ id: 'groups' as const, label: 'Working groups' }] : []),
     // Some people look after it without being in it: the VOCHE Team, and in a committee the admins of its community
     ...(isIn || space.can_moderate ? [{ id: 'members' as const, label: 'Members' }] : []),
     { id: 'about', label: 'About' },
@@ -82,6 +88,8 @@ export default function CommunitySpace() {
   const first: Tab = space.can_read ? 'discussions' : 'about';
   const tab = views.find(view => view.id === params.get('tab'))?.id ?? first;
   const { label, icon: Icon } = VISIBILITIES[space.visibility];
+  const progress = progressOf(space);
+  const ProgressIcon = space.finished_at ? CircleCheck : CalendarClock;
 
   return (
     <div className="container mx-auto max-w-5xl space-y-6 p-4 animate-in fade-in duration-300 md:p-8">
@@ -90,11 +98,12 @@ export default function CommunitySpace() {
         <div aria-hidden="true" className={`h-3 ${COLOURS[space.colour].background}`} />
         <div className="flex flex-wrap items-start gap-5 p-6">
           <SpaceLogo space={space} className="h-20 w-20 text-xl" />
-          <div className="min-w-[220px] flex-1 space-y-2">
+          <div className="min-w-[min(220px,100%)] flex-1 space-y-2">
             <h1 className="break-words text-2xl font-semibold tracking-tight md:text-3xl">{space.name}</h1>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
               <span className="flex items-center gap-1.5"><Icon size={16} aria-hidden="true" />{label}</span>
               <span className="flex items-center gap-1.5"><Users size={16} aria-hidden="true" />{count(space.member_count, 'member')}</span>
+              {progress && <span className="flex items-center gap-1.5"><ProgressIcon size={16} aria-hidden="true" />{progress}</span>}
               {isIn && space.my_role && <span>Your role: <strong className="text-foreground">{ROLES[space.my_role].label}</strong></span>}
             </div>
           </div>
@@ -102,8 +111,16 @@ export default function CommunitySpace() {
         </div>
       </Card>
 
-      {/* Not above the committees: someone may join one of those without joining the community */}
-      {!isIn && tab !== 'committees' && <JoinPanel key={space.my_status ?? 'none'} space={space} invite={invite} />}
+      {space.finished_at && (
+        <Card className="space-y-1 p-6">
+          <h2 className="flex items-center gap-2 text-lg font-semibold"><CircleCheck size={20} className="shrink-0" aria-hidden="true" />This working group is finished</h2>
+          {space.outcome && <p className="whitespace-pre-wrap break-words">{space.outcome}</p>}
+          {space.can_read && <p className="text-sm text-muted-foreground">You can still read everything in it, but nobody can add anything.</p>}
+        </Card>
+      )}
+
+      {/* Not above the committees and working groups: someone may join one of those without joining what it is in */}
+      {!isIn && tab !== 'committees' && tab !== 'groups' && <JoinPanel key={space.my_status ?? 'none'} space={space} invite={invite} />}
 
       <ViewSwitch
         views={views} view={tab} label={`Parts of this ${kindOf(space)}`}
@@ -112,7 +129,14 @@ export default function CommunitySpace() {
       {tab === 'discussions' && <Discussions space={space} />}
       {tab === 'events' && <SpaceEvents space={space} />}
       {tab === 'resources' && <SpaceResources space={space} />}
+      {tab === 'chat' && space.chat_id && (
+        <div className="space-y-2">
+          <Card className="h-[65vh] min-h-[380px] overflow-hidden p-0"><Conversation chatId={space.chat_id} myId={user?.id} /></Card>
+          <p className="text-xs text-muted-foreground">Only the people in this working group can read the chat. A message appears at once: nobody approves it first.</p>
+        </div>
+      )}
       {tab === 'committees' && <SpaceCommittees space={space} />}
+      {tab === 'groups' && <SpaceCommittees space={space} groups />}
       {tab === 'members' && <SpaceMembers space={space} />}
       {tab === 'about' && <About space={space} />}
       {tab === 'manage' && <SpaceManage space={space} />}
@@ -120,7 +144,7 @@ export default function CommunitySpace() {
       <ConfirmDialog
         open={leaving}
         title={`Leave ${space.name}?`}
-        text={`What you wrote stays.${space.visibility === 'public' ? '' : ' You can no longer see the discussions, events and resources.'}${space.joining === 'open' ? '' : ' To come back, you need a yes from an admin or an invitation link.'}`}
+        text={`What you wrote stays.${space.chat_id ? ' You also leave its chat.' : ''}${space.visibility === 'public' ? '' : ' You can no longer see the discussions, events and resources.'}${space.joining === 'open' ? '' : ' To come back, you need a yes from an admin or an invitation link.'}`}
         yes="Yes, leave"
         no="Stay"
         pending={leave.isPending}
@@ -135,7 +159,7 @@ function About({ space }: { space: Space }) {
   return (
     <Card className="space-y-5 p-6">
       <div className="space-y-1">
-        <h2 className="text-lg font-semibold">About this {kindOf(space)}</h2>
+        <h2 className="text-lg font-semibold">{space.is_group ? 'What it should get done' : `About this ${kindOf(space)}`}</h2>
         <p className="whitespace-pre-wrap break-words text-muted-foreground">{space.description || 'Its admins have not written a description yet.'}</p>
       </div>
       {space.rules && (space.my_status === 'active' || space.can_moderate) && ( // the others read them where they join
@@ -145,8 +169,9 @@ function About({ space }: { space: Space }) {
         </div>
       )}
       <p className="text-sm text-muted-foreground">
-        {whoSees(space.visibility, space.parent_name)} The <Link to="/code-of-conduct" className="text-primary-color underline">Code of Conduct</Link> of VOCHE applies here too.
+        {whoSees(space.visibility, namesAbove(space.parent_name, space.top_name))} The <Link to="/code-of-conduct" className="text-primary-color underline">Code of Conduct</Link> of VOCHE applies here too.
         {space.visibility !== 'public' && ' The VOCHE Team can also read it, to keep it safe.'}
+        {space.is_group && ' Only the people in the working group can read its chat.'}
       </p>
     </Card>
   );

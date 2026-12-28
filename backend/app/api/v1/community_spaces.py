@@ -1,4 +1,4 @@
-"""Communities with a space of their own, and the committees in them: who may do what is decided in
+"""Communities with a space of their own, and the committees and working groups in them: who may do what is decided in
 community_space_service and community_committee_service."""
 from contextlib import contextmanager
 from typing import List, Optional
@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, 
 from app.api.dependencies.connections import get_connection
 from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_optional, member_middleware
 from app.schemas.community_spaces import (
-    CommitteeAddress, Invite, JoinRequest, JoinResponse, NewCommittee, PinRequest, PostDecision, RequestDecision,
+    CommitteeAddress, GroupResult, Invite, JoinRequest, JoinResponse, NewCommittee, NewGroup, PinRequest, PostDecision, RequestDecision,
     RequestsResponse, RoleChange, SpaceDetails, SpaceMemberList, SpaceSettings, SpaceSummary, WaitingPost,
 )
 from app.services import community_committee_service as committees
@@ -141,7 +141,7 @@ async def remove_logo(slug: str, conn=Depends(get_connection), user: dict = Depe
         await delete_avatar(await spaces.set_logo(conn, slug, user, None))
 
 
-# ── Committees ──────────────────────────────────────────────────────────────
+# ── Committees and working groups ───────────────────────────────────────────
 @router.post("/{slug}/committees", response_model=CommitteeAddress, status_code=status.HTTP_201_CREATED)
 async def create_committee(slug: str, request: NewCommittee, conn=Depends(get_connection), user: dict = Depends(member_middleware)):
     """A committee, board or team inside this community. Whoever makes it is its first owner."""
@@ -149,8 +149,29 @@ async def create_committee(slug: str, request: NewCommittee, conn=Depends(get_co
         return await committees.create(conn, slug, user, request.model_dump())
 
 
+@router.post("/{slug}/groups", response_model=CommitteeAddress, status_code=status.HTTP_201_CREATED)
+async def create_group(slug: str, request: NewGroup, conn=Depends(get_connection), user: dict = Depends(member_middleware)):
+    """A working group inside this community or committee. Whoever makes it is its first owner."""
+    with _refusals():
+        return await committees.create(conn, slug, user, request.model_dump(), is_group=True)
+
+
+@router.post("/{slug}/finish", status_code=status.HTTP_204_NO_CONTENT)
+async def finish_group(slug: str, request: GroupResult, conn=Depends(get_connection), user: dict = Depends(member_middleware)):
+    """The work of this group is done: everyone in it can still read it, and nobody can write in it."""
+    with _refusals():
+        await committees.finish(conn, slug, user, request.outcome or None)
+
+
+@router.delete("/{slug}/finish", status_code=status.HTTP_204_NO_CONTENT)
+async def resume_group(slug: str, conn=Depends(get_connection), user: dict = Depends(member_middleware)):
+    with _refusals():
+        await committees.resume(conn, slug, user)
+
+
 @router.get("/{slug}/closed-committees", response_model=List[CommitteeAddress])
 async def list_closed_committees(slug: str, conn=Depends(get_connection), user: dict = Depends(auth_middleware)):
+    """The closed committees and working groups in it."""
     with _refusals():
         return await committees.list_closed(conn, slug, user)
 
