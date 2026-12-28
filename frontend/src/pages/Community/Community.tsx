@@ -32,7 +32,10 @@ export default function Community() {
 
   const { data: communities = [], isLoading: isLoadingCommunities } =
     useCommunities();
-  const { data: spaces = [] } = useSpaces();
+  const { data: allSpaces = [] } = useSpaces();
+  const spaces = allSpaces.filter((space) => !space.parent_slug);
+  // The others are on the page of their community
+  const myCommittees = allSpaces.filter((space) => space.parent_slug && ['active', 'requested'].includes(space.my_status ?? ''));
 
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [sortBy, setSortBy] = useState("recent");
@@ -158,6 +161,15 @@ export default function Community() {
           </div>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {spaces.map((space) => <SpaceCard key={space.slug} space={space} />)}
+          </div>
+        </section>
+      )}
+
+      {myCommittees.length > 0 && (
+        <section aria-labelledby="committees-title" className="space-y-4">
+          <h2 id="committees-title" className="text-xl font-semibold">Your committees</h2>
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {myCommittees.map((space) => <SpaceCard key={space.slug} space={space} showParent />)}
           </div>
         </section>
       )}

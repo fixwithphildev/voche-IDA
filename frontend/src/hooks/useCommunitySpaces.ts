@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAuthContext } from '../contexts/AuthContext';
-import { communitySpaceService as service, type SpaceRole, type SpaceSettings } from '../services/communitySpaceService';
+import { communitySpaceService as service, type NewCommittee, type SpaceRole, type SpaceSettings } from '../services/communitySpaceService';
 import { useErrorHandler } from './useErrorHandler';
 
 // Everything about communities is under 'community', so one invalidation refreshes posts, members and settings together
@@ -31,13 +31,19 @@ export function useSpaceRequests(slug: string) {
   return useQuery({ queryKey: [...KEY, slug, 'requests'], queryFn: () => service.requests(slug) });
 }
 
+/** Only for the admins of the community. */
+export function useClosedCommittees(slug: string) {
+  return useQuery({ queryKey: [...KEY, slug, 'closed-committees'], queryFn: () => service.closedCommittees(slug) });
+}
+
 export function useWaitingPosts(slug: string) {
   return useQuery({ queryKey: [...KEY, slug, 'waiting-posts'], queryFn: () => service.waitingPosts(slug) });
 }
 
-/** A change to a community: what it says when it worked, and when it didn't. */
+/** A change to a community: what it says when it worked, and when it didn't. closes: the community that is gone after it. */
 function useSpaceChange<Input, Result = void>(
   change: (input: Input) => Promise<Result>, done: string | ((result: Result, input: Input) => string | null), failed: string,
+  closes?: string,
 ) {
   const queryClient = useQueryClient();
   const { handleError } = useErrorHandler();
@@ -49,7 +55,12 @@ function useSpaceChange<Input, Result = void>(
     },
     onError: err => handleError(err, failed),
     // Also after a refusal: the page may be showing something that changed
-    onSettled: () => queryClient.invalidateQueries({ queryKey: ['community'] }),
+    onSettled: (_, err) => {
+      const isGone = (key: readonly unknown[]) => !err && !!closes && key.includes(closes);
+      // Asking for a closed one again would show "not found" for a moment, just before its page is left
+      queryClient.invalidateQueries({ queryKey: ['community'], predicate: query => isGone(query.queryKey), refetchType: 'none' });
+      return queryClient.invalidateQueries({ queryKey: ['community'], predicate: query => !isGone(query.queryKey) });
+    },
   });
 }
 
@@ -61,7 +72,7 @@ export const useJoinSpace = (slug: string) => useSpaceChange(
 
 export const useLeaveSpace = (slug: string) => useSpaceChange(
   (_: 'leave' | 'take back') => service.leave(slug),
-  (_, what) => (what === 'leave' ? 'You left the community' : 'You took your request back'),
+  (_, what) => (what === 'leave' ? 'You are no longer a member' : 'You took your request back'),
   'That did not work. Please try again.',
 );
 
@@ -71,7 +82,7 @@ export const useChangeRole = (slug: string) => useSpaceChange(
 );
 
 export const useRemoveMember = (slug: string) => useSpaceChange(
-  (userId: string) => service.removeMember(slug, userId), 'Removed from the community', 'Could not remove this person. Please try again.',
+  (userId: string) => service.removeMember(slug, userId), 'Removed', 'Could not remove this person. Please try again.',
 );
 
 export const useDecideRequest = (slug: string) => useSpaceChange(
@@ -89,6 +100,19 @@ export const useStopInvite = (slug: string) => useSpaceChange(
 
 export const useChangeSettings = (slug: string) => useSpaceChange(
   (settings: SpaceSettings) => service.changeSettings(slug, settings), 'Settings saved', 'Could not save the settings. Please try again.',
+);
+
+export const useCreateCommittee = (slug: string) => useSpaceChange(
+  (committee: NewCommittee) => service.createCommittee(slug, committee), 'The committee is ready. You are its owner.', 'Could not make the committee. Please try again.',
+);
+
+/** goAway: leaves its page, which no longer exists. */
+export const useCloseCommittee = (slug: string, goAway: () => void) => useSpaceChange(
+  async (_: void) => { await service.closeCommittee(slug); goAway(); }, 'The committee is closed', 'Could not close the committee. Please try again.', slug,
+);
+
+export const useReopenCommittee = (slug: string) => useSpaceChange(
+  (committee: string) => service.reopenCommittee(slug, committee), 'The committee is open again', 'Could not open it again. Please try again.',
 );
 
 export const useSetLogo = (slug: string) => useSpaceChange(

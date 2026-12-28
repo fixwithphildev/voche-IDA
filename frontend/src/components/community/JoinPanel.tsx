@@ -7,6 +7,7 @@ import { Textarea } from '../ui/textarea';
 import { useAuthContext } from '../../contexts/AuthContext';
 import { useJoinSpace, useLeaveSpace } from '../../hooks/useCommunitySpaces';
 import type { Space } from '../../services/communitySpaceService';
+import { kindOf } from './spaceInfo';
 
 /** For someone who is not in the community yet: its rules, and how to come in. */
 export function JoinPanel({ space, invite }: { space: Space; invite?: string }) {
@@ -14,12 +15,13 @@ export function JoinPanel({ space, invite }: { space: Space; invite?: string }) 
   const [note, setNote] = useState('');
   const join = useJoinSpace(space.slug);
   const takeBack = useLeaveSpace(space.slug);
+  const kind = kindOf(space);
 
   if (space.my_status === 'requested') {
     return (
       <Card className="space-y-3 p-6">
         <h2 className="text-lg font-semibold">You asked to join</h2>
-        <p className="text-sm text-muted-foreground">An admin of this community will answer. We will send you a notification.</p>
+        <p className="text-sm text-muted-foreground">An admin will answer. We will send you a notification.</p>
         <Button variant="outline" className="cursor-pointer" onClick={() => takeBack.mutate('take back')} disabled={takeBack.isPending}>Take my request back</Button>
       </Card>
     );
@@ -28,7 +30,7 @@ export function JoinPanel({ space, invite }: { space: Space; invite?: string }) 
     return (
       <Card className="space-y-2 p-6">
         <h2 className="text-lg font-semibold">You need an invitation</h2>
-        <p className="text-sm text-muted-foreground">Only people with an invitation link from one of its admins can join this community.</p>
+        <p className="text-sm text-muted-foreground">Only people with an invitation link from one of its admins can join this {kind}.</p>
       </Card>
     );
   }
@@ -38,7 +40,7 @@ export function JoinPanel({ space, invite }: { space: Space; invite?: string }) 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!isAuthenticated) {
-      openAuthModal(space.invited ? 'Sign in or create an account first. Then open your invitation link again.' : 'Sign in to your Voche account to join a community.');
+      openAuthModal(space.invited ? 'Sign in or create an account first. Then open your invitation link again.' : `Sign in to your Voche account to join a ${kind}.`);
     } else if (!join.isPending) {
       join.mutate({ invite, note: note.trim() || undefined });
     }
@@ -47,7 +49,7 @@ export function JoinPanel({ space, invite }: { space: Space; invite?: string }) 
   return (
     <Card className="p-6">
       <form onSubmit={handleSubmit} className="space-y-4">
-        <h2 className="text-lg font-semibold">{space.invited ? 'You are invited to this community' : asks ? 'Ask to join this community' : 'Join this community'}</h2>
+        <h2 className="text-lg font-semibold">{space.invited ? `You are invited to this ${kind}` : asks ? `Ask to join this ${kind}` : `Join this ${kind}`}</h2>
         {space.rules && (
           <div className="space-y-1 rounded-lg bg-muted/40 p-4">
             <h3 className="text-sm font-semibold">Its rules</h3>

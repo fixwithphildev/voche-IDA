@@ -186,6 +186,8 @@ COMMENT ON INDEX idx_trial_alerts_alert_frequency IS 'Schedule notifications by 
 CREATE INDEX idx_communities_type ON communities(type);
 CREATE INDEX idx_communities_is_active ON communities(is_active) WHERE is_active = TRUE;
 CREATE UNIQUE INDEX uq_communities_slug ON communities(slug);
+CREATE UNIQUE INDEX uq_communities_name ON communities(name) WHERE parent_id IS NULL;
+CREATE INDEX idx_communities_parent ON communities(parent_id) WHERE parent_id IS NOT NULL;
 CREATE INDEX idx_community_members_user ON community_members(user_id);
 
 COMMENT ON INDEX idx_communities_type IS 'Filter disease-specific, general, or HCP-only communities';

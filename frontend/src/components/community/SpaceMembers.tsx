@@ -32,6 +32,7 @@ export function SpaceMembers({ space }: { space: Space }) {
   }, [typed]);
 
   // An admin looks after guests, members and moderators. Only an owner looks after admins and owners.
+  // In a committee, the admins of the community it is in can do that too (can_name_admins)
   const canChange = (member: SpaceMember) => space.can_manage && (space.can_name_admins || !['admin', 'owner'].includes(member.role));
   const roles = (Object.keys(ROLES) as SpaceRole[]).filter(role => space.can_name_admins || !['admin', 'owner'].includes(role));
 

@@ -172,6 +172,9 @@ export const COMMUNITY_SPACES = {
   REQUEST: (slug: string, userId: string) => `${API_BASE}/community/spaces/${slug}/requests/${userId}`,
   INVITE: (slug: string) => `${API_BASE}/community/spaces/${slug}/invite`,
   LOGO: (slug: string) => `${API_BASE}/community/spaces/${slug}/logo`,
+  COMMITTEES: (slug: string) => `${API_BASE}/community/spaces/${slug}/committees`,
+  CLOSED_COMMITTEES: (slug: string) => `${API_BASE}/community/spaces/${slug}/closed-committees`,
+  CLOSE: (slug: string) => `${API_BASE}/community/spaces/${slug}/close`,
   WAITING_POSTS: (slug: string) => `${API_BASE}/community/spaces/${slug}/waiting-posts`,
   PIN: (slug: string, postId: string) => `${API_BASE}/community/spaces/${slug}/posts/${postId}/pin`,
 };

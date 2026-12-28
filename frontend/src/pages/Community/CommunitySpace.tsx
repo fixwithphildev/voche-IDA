@@ -6,7 +6,8 @@ import { JoinPanel } from '../../components/community/JoinPanel';
 import { NewPostDialog } from '../../components/community/NewPostDialog';
 import { PostCard } from '../../components/community/PostCard';
 import { ReportModal, type ReportTarget } from '../../components/community/ReportModal';
-import { COLOURS, count, ROLES, VISIBILITIES } from '../../components/community/spaceInfo';
+import { COLOURS, count, kindOf, ROLES, VISIBILITIES, whoSees } from '../../components/community/spaceInfo';
+import { SpaceCommittees } from '../../components/community/SpaceCommittees';
 import { SpaceEvents } from '../../components/community/SpaceEvents';
 import { SpaceLogo } from '../../components/community/SpaceLogo';
 import { SpaceManage } from '../../components/community/SpaceManage';
@@ -23,9 +24,9 @@ import type { Space } from '../../services/communitySpaceService';
 import { usePageTitle } from '../../utils/pageTitle';
 import ViewSwitch, { type View } from '../Staff/ViewSwitch';
 
-type Tab = 'discussions' | 'events' | 'resources' | 'members' | 'about' | 'manage';
+type Tab = 'discussions' | 'events' | 'resources' | 'committees' | 'members' | 'about' | 'manage';
 
-/** The home of one community: /community/ida. */
+/** The home of one community (/community/ida), or of a committee inside one. */
 export default function CommunitySpace() {
   const { slug = '' } = useParams<{ slug: string }>();
   const [params, setParams] = useSearchParams();
@@ -37,16 +38,19 @@ export default function CommunitySpace() {
   usePageTitle(space?.name);
 
   const back = (
-    <Link to="/community" className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-primary-color">
-      <ArrowLeft size={16} aria-hidden="true" />All communities
+    <Link
+      to={space?.parent_slug ? `/community/${space.parent_slug}?tab=committees` : '/community'}
+      className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-primary-color"
+    >
+      <ArrowLeft size={16} className="shrink-0" aria-hidden="true" />{space?.parent_name ?? 'All communities'}
     </Link>
   );
 
   if (isLoading) {
     return <div className="container mx-auto max-w-5xl space-y-6 p-4 md:p-8"><Skeleton className="h-5 w-40" /><Skeleton className="h-44 w-full rounded-2xl" /><Skeleton className="h-64 w-full rounded-xl" /></div>;
   }
-  if (!space) {
-    const missing = (error as { status?: number } | null)?.status === 404;
+  const missing = (error as { status?: number } | null)?.status === 404; // also while it was open: closed, or hidden from them
+  if (!space || missing) {
     return (
       <div className="container mx-auto max-w-5xl space-y-6 p-4 md:p-8">
         {back}
@@ -69,12 +73,14 @@ export default function CommunitySpace() {
     ...(space.can_read ? [
       { id: 'discussions' as const, label: 'Discussions' }, { id: 'events' as const, label: 'Events' }, { id: 'resources' as const, label: 'Resources' },
     ] : []),
-    // Someone from the VOCHE Team moderates every community, also without being in it
+    ...(space.committee_count > 0 || (space.can_manage && !space.parent_slug && space.visibility !== 'hidden') ? [{ id: 'committees' as const, label: 'Committees' }] : []),
+    // Some people look after it without being in it: the VOCHE Team, and in a committee the admins of its community
     ...(isIn || space.can_moderate ? [{ id: 'members' as const, label: 'Members' }] : []),
     { id: 'about', label: 'About' },
     ...(space.can_moderate ? [{ id: 'manage' as const, label: 'Manage', waiting }] : []),
   ];
-  const tab = views.find(view => view.id === params.get('tab'))?.id ?? views[0].id;
+  const first: Tab = space.can_read ? 'discussions' : 'about';
+  const tab = views.find(view => view.id === params.get('tab'))?.id ?? first;
   const { label, icon: Icon } = VISIBILITIES[space.visibility];
 
   return (
@@ -96,15 +102,17 @@ export default function CommunitySpace() {
         </div>
       </Card>
 
-      {!isIn && <JoinPanel key={space.my_status ?? 'none'} space={space} invite={invite} />}
+      {/* Not above the committees: someone may join one of those without joining the community */}
+      {!isIn && tab !== 'committees' && <JoinPanel key={space.my_status ?? 'none'} space={space} invite={invite} />}
 
       <ViewSwitch
-        views={views} view={tab} label="Parts of this community"
-        onChange={id => setParams(id === views[0].id ? {} : { tab: id }, { replace: true })}
+        views={views} view={tab} label={`Parts of this ${kindOf(space)}`}
+        onChange={id => setParams(id === first ? {} : { tab: id }, { replace: true })}
       />
       {tab === 'discussions' && <Discussions space={space} />}
       {tab === 'events' && <SpaceEvents space={space} />}
       {tab === 'resources' && <SpaceResources space={space} />}
+      {tab === 'committees' && <SpaceCommittees space={space} />}
       {tab === 'members' && <SpaceMembers space={space} />}
       {tab === 'about' && <About space={space} />}
       {tab === 'manage' && <SpaceManage space={space} />}
@@ -127,7 +135,7 @@ function About({ space }: { space: Space }) {
   return (
     <Card className="space-y-5 p-6">
       <div className="space-y-1">
-        <h2 className="text-lg font-semibold">About this community</h2>
+        <h2 className="text-lg font-semibold">About this {kindOf(space)}</h2>
         <p className="whitespace-pre-wrap break-words text-muted-foreground">{space.description || 'Its admins have not written a description yet.'}</p>
       </div>
       {space.rules && (space.my_status === 'active' || space.can_moderate) && ( // the others read them where they join
@@ -137,7 +145,7 @@ function About({ space }: { space: Space }) {
         </div>
       )}
       <p className="text-sm text-muted-foreground">
-        {VISIBILITIES[space.visibility].hint} The <Link to="/code-of-conduct" className="text-primary-color underline">Code of Conduct</Link> of VOCHE applies here too.
+        {whoSees(space.visibility, space.parent_name)} The <Link to="/code-of-conduct" className="text-primary-color underline">Code of Conduct</Link> of VOCHE applies here too.
         {space.visibility !== 'public' && ' The VOCHE Team can also read it, to keep it safe.'}
       </p>
     </Card>

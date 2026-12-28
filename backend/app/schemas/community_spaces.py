@@ -24,6 +24,9 @@ class SpaceSummary(BaseModel):
     post_count: int
     my_role: Optional[Role] = None
     my_status: Optional[str] = None
+    # Only for a committee, board or team: the community it is in
+    parent_slug: Optional[str] = None
+    parent_name: Optional[str] = None
 
 
 class SpaceDetails(SpaceSummary):
@@ -38,6 +41,7 @@ class SpaceDetails(SpaceSummary):
     waiting_requests: int
     waiting_posts: int
     waiting_items: int  # events and resources
+    committee_count: int  # the ones this person may know about
 
 
 class InCommunity(BaseModel):
@@ -96,12 +100,29 @@ class RoleChange(BaseModel):
     role: Role
 
 
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=100)]
+Description = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+
+
 class SpaceSettings(BaseModel):
-    description: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+    name: Optional[Name] = None  # only the name of a committee can change
+    description: Description
     rules: Optional[Annotated[str, StringConstraints(strip_whitespace=True, max_length=5000)]] = None
     colour: Colour
     visibility: Visibility
     joining: Joining
+
+
+class NewCommittee(BaseModel):
+    name: Name
+    description: Description
+    visibility: Visibility = "listed"
+    joining: Joining = "request"
+
+
+class CommitteeAddress(BaseModel):
+    slug: str
+    name: str
 
 
 class WaitingPost(BaseModel):

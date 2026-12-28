@@ -25,11 +25,20 @@ export const VISIBILITIES: Record<SpaceVisibility, { label: string; hint: string
   hidden: { label: 'Hidden', hint: 'Only its members and the VOCHE Team know that it exists.', icon: EyeOff },
 };
 
+/** What a visibility means. In a committee, the admins of the community it is in count too. */
+export const whoSees = (visibility: SpaceVisibility, parentName?: string | null) =>
+  !parentName || visibility === 'public' ? VISIBILITIES[visibility].hint
+    : visibility === 'listed' ? `Everyone sees that it exists. Only its members and the admins of ${parentName} see the discussions, events and resources.`
+      : `Only its members and the VOCHE Team know that it exists. The admins of ${parentName} can't see it.`;
+
 export const JOINING: Record<SpaceJoining, { label: string; hint: string }> = {
   open: { label: 'Open', hint: 'Anyone can join at once.' },
   request: { label: 'On request', hint: 'People ask, and an admin accepts them.' },
   invite: { label: 'By invitation', hint: 'People need an invitation link from an admin.' },
 };
+
+/** What to call it in a sentence */
+export const kindOf = (space: { parent_slug?: string | null }) => (space.parent_slug ? 'committee' : 'community');
 
 /** "1 member", "12 members" */
 export const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;

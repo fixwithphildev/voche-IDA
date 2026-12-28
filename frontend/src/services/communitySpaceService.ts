@@ -7,7 +7,7 @@ export type SpaceVisibility = 'public' | 'listed' | 'hidden';
 export type SpaceJoining = 'open' | 'request' | 'invite';
 export type SpaceColour = 'blue' | 'teal' | 'purple' | 'coral' | 'green' | 'ink';
 
-/** A community with its own page, members and admins. */
+/** A community with its own page, members and admins. A committee, board or team is one inside another community. */
 export interface SpaceSummary {
   slug: string;
   name: string;
@@ -21,6 +21,9 @@ export interface SpaceSummary {
   post_count: number;
   my_role?: SpaceRole | null;
   my_status?: 'active' | 'requested' | 'removed' | null;
+  /** Only for a committee: the community it is in */
+  parent_slug?: string | null;
+  parent_name?: string | null;
 }
 
 export interface Space extends SpaceSummary {
@@ -37,6 +40,8 @@ export interface Space extends SpaceSummary {
   waiting_posts: number;
   /** Events and resources */
   waiting_items: number;
+  /** The committees in it that this person may know about */
+  committee_count: number;
 }
 
 export interface SpaceMember {
@@ -59,7 +64,18 @@ export interface WaitingRequest {
 
 export interface SpaceInvite { token: string; expires_at: string }
 
+export interface NewCommittee {
+  name: string;
+  description: string;
+  visibility: SpaceVisibility;
+  joining: SpaceJoining;
+}
+
+export interface CommitteeAddress { slug: string; name: string }
+
 export interface SpaceSettings {
+  /** Only the name of a committee can change */
+  name?: string;
   description: string;
   rules: string;
   colour: SpaceColour;
@@ -114,6 +130,18 @@ export const communitySpaceService = {
   changeSettings: async (slug: string, settings: SpaceSettings): Promise<void> => {
     await apiClient.put(COMMUNITY_SPACES.GET(slug), settings);
   },
+
+  createCommittee: async (slug: string, committee: NewCommittee): Promise<CommitteeAddress> =>
+    (await apiClient.post(COMMUNITY_SPACES.COMMITTEES(slug), committee)).data,
+
+  closedCommittees: async (slug: string): Promise<CommitteeAddress[]> => (await apiClient.get(COMMUNITY_SPACES.CLOSED_COMMITTEES(slug))).data,
+
+  reopenCommittee: async (slug: string, committee: string): Promise<void> => {
+    await apiClient.post(`${COMMUNITY_SPACES.CLOSED_COMMITTEES(slug)}/${committee}`);
+  },
+
+  /** Takes the committee's own address */
+  closeCommittee: async (slug: string): Promise<void> => { await apiClient.post(COMMUNITY_SPACES.CLOSE(slug)); },
 
   setLogo: async (slug: string, file: File): Promise<void> => {
     const form = new FormData();

@@ -1,4 +1,5 @@
-"""Communities with a space of their own: who may do what is decided in community_space_service."""
+"""Communities with a space of their own, and the committees in them: who may do what is decided in
+community_space_service and community_committee_service."""
 from contextlib import contextmanager
 from typing import List, Optional
 from uuid import UUID
@@ -8,9 +9,10 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, 
 from app.api.dependencies.connections import get_connection
 from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_optional, member_middleware
 from app.schemas.community_spaces import (
-    Invite, JoinRequest, JoinResponse, PinRequest, PostDecision, RequestDecision, RequestsResponse, RoleChange,
-    SpaceDetails, SpaceMemberList, SpaceSettings, SpaceSummary, WaitingPost,
+    CommitteeAddress, Invite, JoinRequest, JoinResponse, NewCommittee, PinRequest, PostDecision, RequestDecision,
+    RequestsResponse, RoleChange, SpaceDetails, SpaceMemberList, SpaceSettings, SpaceSummary, WaitingPost,
 )
+from app.services import community_committee_service as committees
 from app.services import community_space_service as spaces
 from app.services.approval_service import ApprovalError
 from app.services.avatar_service import delete_avatar, save_avatar
@@ -137,6 +139,33 @@ async def set_logo(slug: str, file: UploadFile = File(...), conn=Depends(get_con
 async def remove_logo(slug: str, conn=Depends(get_connection), user: dict = Depends(member_middleware)):
     with _refusals():
         await delete_avatar(await spaces.set_logo(conn, slug, user, None))
+
+
+# ── Committees ──────────────────────────────────────────────────────────────
+@router.post("/{slug}/committees", response_model=CommitteeAddress, status_code=status.HTTP_201_CREATED)
+async def create_committee(slug: str, request: NewCommittee, conn=Depends(get_connection), user: dict = Depends(member_middleware)):
+    """A committee, board or team inside this community. Whoever makes it is its first owner."""
+    with _refusals():
+        return await committees.create(conn, slug, user, request.model_dump())
+
+
+@router.get("/{slug}/closed-committees", response_model=List[CommitteeAddress])
+async def list_closed_committees(slug: str, conn=Depends(get_connection), user: dict = Depends(auth_middleware)):
+    with _refusals():
+        return await committees.list_closed(conn, slug, user)
+
+
+@router.post("/{slug}/closed-committees/{committee}", status_code=status.HTTP_204_NO_CONTENT)
+async def reopen_committee(slug: str, committee: str, conn=Depends(get_connection), user: dict = Depends(member_middleware)):
+    with _refusals():
+        await committees.reopen(conn, slug, committee, user)
+
+
+@router.post("/{slug}/close", status_code=status.HTTP_204_NO_CONTENT)
+async def close_committee(slug: str, conn=Depends(get_connection), user: dict = Depends(member_middleware)):
+    """Nobody can open it any more. Nothing is deleted, so it can be opened again."""
+    with _refusals():
+        await committees.close(conn, slug, user)
 
 
 # ── Posts, for its moderators ───────────────────────────────────────────────

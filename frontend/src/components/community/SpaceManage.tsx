@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Copy, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Avatar, AvatarFallback, AvatarImage } from '../ui/avatar';
@@ -8,17 +8,18 @@ import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Skeleton } from '../ui/skeleton';
 import { Textarea } from '../ui/textarea';
 import {
-  useChangeSettings, useDecidePost, useDecideRequest, useNewInvite, useSetLogo, useSpaceRequests, useStopInvite, useWaitingPosts,
+  useChangeSettings, useCloseCommittee, useDecidePost, useDecideRequest, useNewInvite, useSetLogo, useSpaceRequests, useStopInvite, useWaitingPosts,
 } from '../../hooks/useCommunitySpaces';
-import type { Space, SpaceColour, SpaceJoining, SpaceSettings, SpaceVisibility, WaitingPost } from '../../services/communitySpaceService';
+import type { Space, SpaceColour, SpaceSettings, WaitingPost } from '../../services/communitySpaceService';
 import { pictureUrl } from '../../utils/pictureUrl';
+import { ConfirmDialog } from './ConfirmDialog';
 import { VerifiedHcpBadge } from './ModerationBadges';
 import { PublishOrNot } from './PublishOrNot';
-import { COLOURS, JOINING, VISIBILITIES } from './spaceInfo';
+import { SpaceAccessFields } from './SpaceAccessFields';
+import { COLOURS } from './spaceInfo';
 import { SpaceLogo } from './SpaceLogo';
 import { initials } from './SpaceMembers';
 import { WaitingItems } from './WaitingItems';
@@ -42,6 +43,7 @@ export function SpaceManage({ space }: { space: Space }) {
       <WaitingPosts space={space} />
       <Section title="Events and resources to check" text="They appear once one of you publishes them. The member gets a notification."><WaitingItems space={space} /></Section>
       {space.can_manage && <><Requests space={space} /><Settings space={space} /></>}
+      {space.can_name_admins && space.parent_slug && <Close space={space} />}
     </div>
   );
 }
@@ -140,17 +142,17 @@ function Requests({ space }: { space: Space }) {
 
 function Settings({ space }: { space: Space }) {
   const [form, setForm] = useState<SpaceSettings>({
+    name: space.parent_slug ? space.name : undefined,
     description: space.description ?? '', rules: space.rules ?? '', colour: space.colour, visibility: space.visibility, joining: space.joining,
   });
   const save = useChangeSettings(space.slug);
   const setLogo = useSetLogo(space.slug);
   const picker = useRef<HTMLInputElement>(null);
   const set = <Key extends keyof SpaceSettings>(key: Key, value: SpaceSettings[Key]) => setForm(old => ({ ...old, [key]: value }));
-  const hidden = form.visibility === 'hidden';
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    if (!save.isPending) save.mutate({ ...form, joining: hidden ? 'invite' : form.joining });
+    if (!save.isPending) save.mutate(form);
   };
 
   return (
@@ -172,6 +174,12 @@ function Settings({ space }: { space: Space }) {
         </div>
       </div>
       <form onSubmit={handleSubmit} className="space-y-5">
+        {space.parent_slug && (
+          <div className="space-y-2">
+            <Label htmlFor="space-name">Name</Label>
+            <Input id="space-name" required minLength={3} maxLength={100} value={form.name} onChange={e => set('name', e.target.value)} />
+          </div>
+        )}
         <div className="space-y-2">
           <Label htmlFor="space-description">Description</Label>
           <Textarea id="space-description" required value={form.description} onChange={e => set('description', e.target.value)} maxLength={1000} className="min-h-[90px]" />
@@ -180,24 +188,10 @@ function Settings({ space }: { space: Space }) {
           <Label htmlFor="space-rules">Rules (people read them before they join)</Label>
           <Textarea id="space-rules" value={form.rules} onChange={e => set('rules', e.target.value)} maxLength={5000} className="min-h-[90px]" />
         </div>
-        <div className="grid gap-5 md:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor="space-visibility">Who can see it</Label>
-            <Select value={form.visibility} onValueChange={value => set('visibility', value as SpaceVisibility)}>
-              <SelectTrigger id="space-visibility" aria-describedby="space-visibility-hint"><SelectValue /></SelectTrigger>
-              <SelectContent>{(Object.keys(VISIBILITIES) as SpaceVisibility[]).map(key => <SelectItem key={key} value={key}>{VISIBILITIES[key].label}</SelectItem>)}</SelectContent>
-            </Select>
-            <p id="space-visibility-hint" className="text-xs text-muted-foreground">{VISIBILITIES[form.visibility].hint}</p>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="space-joining">How people join</Label>
-            <Select value={hidden ? 'invite' : form.joining} onValueChange={value => set('joining', value as SpaceJoining)} disabled={hidden}>
-              <SelectTrigger id="space-joining" aria-describedby="space-joining-hint"><SelectValue /></SelectTrigger>
-              <SelectContent>{(Object.keys(JOINING) as SpaceJoining[]).map(key => <SelectItem key={key} value={key}>{JOINING[key].label}</SelectItem>)}</SelectContent>
-            </Select>
-            <p id="space-joining-hint" className="text-xs text-muted-foreground">{JOINING[hidden ? 'invite' : form.joining].hint}</p>
-          </div>
-        </div>
+        <SpaceAccessFields
+          id="space" visibility={form.visibility} joining={form.joining} parentName={space.parent_name}
+          onChange={access => setForm(old => ({ ...old, ...access }))}
+        />
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">Colour</legend>
           <div className="flex flex-wrap gap-2">
@@ -213,6 +207,26 @@ function Settings({ space }: { space: Space }) {
           {save.isPending && <Loader2 size={16} className="animate-spin" />}Save the settings
         </Button>
       </form>
+    </Section>
+  );
+}
+
+/** Only for a committee. The community it is in stays. */
+function Close({ space }: { space: Space }) {
+  const [asking, setAsking] = useState(false);
+  const navigate = useNavigate();
+  const close = useCloseCommittee(space.slug, () => navigate(`/community/${space.parent_slug}?tab=committees`));
+  return (
+    <Section
+      title="Close this committee"
+      text={`Nobody can open it any more, and its members get a notification. Nothing is deleted: ${space.visibility === 'hidden' ? 'a VOCHE admin' : `an admin of ${space.parent_name}`} can open it again.`}
+    >
+      <Button variant="outline" className="cursor-pointer" onClick={() => setAsking(true)}>Close it</Button>
+      <ConfirmDialog
+        open={asking} title={`Close ${space.name}?`} yes="Yes, close it" pending={close.isPending} onClose={() => setAsking(false)}
+        onYes={() => close.mutate(undefined, { onError: () => setAsking(false) })}
+        text="Its discussions, events and resources disappear for everyone, also for people who registered for its events."
+      />
     </Section>
   );
 }

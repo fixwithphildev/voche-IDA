@@ -503,7 +503,7 @@ CREATE TABLE communities (
     community_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     
     -- Community Identity
-    name VARCHAR(255) UNIQUE NOT NULL,
+    name VARCHAR(255) NOT NULL,                   -- unique among those without a parent
     description TEXT,
     type VARCHAR(50) NOT NULL,                    -- disease_specific, general, hcp_only
     icon VARCHAR(255),                            -- the logo of a community with a space
@@ -517,6 +517,7 @@ CREATE TABLE communities (
     colour VARCHAR(20) NOT NULL DEFAULT 'blue',
     invite_token VARCHAR(64),
     invite_expires_at TIMESTAMPTZ,
+    parent_id UUID REFERENCES communities(community_id), -- a committee, board or team inside that community (migration 043)
     
     -- Moderation
     moderation_level VARCHAR(50) DEFAULT 'pre_moderated',  -- open: posts appear at once. pre_moderated, restricted: the VOCHE Team approves each post
@@ -539,7 +540,8 @@ CREATE TABLE communities (
     CONSTRAINT check_community_joining CHECK (joining IN ('open', 'request', 'invite')),
     CONSTRAINT check_community_space CHECK (
         (visibility <> 'hidden' OR joining = 'invite') AND (slug IS NOT NULL OR visibility = 'public')
-    )
+    ),
+    CONSTRAINT check_community_parent CHECK (parent_id IS NULL OR (slug IS NOT NULL AND parent_id <> community_id))
 );
 
 COMMENT ON TABLE communities IS 'Forum categories and discussion groups organized by topic or disease area';

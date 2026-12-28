@@ -293,7 +293,7 @@ async def seed_db(conn):
         await conn.execute("""
             INSERT INTO communities (name, description, type, moderation_level, icon)
             VALUES ($1, $2, $3, $4, $5)
-            ON CONFLICT (name) DO NOTHING
+            ON CONFLICT (name) WHERE parent_id IS NULL DO NOTHING
         """, c["name"], c["description"], c["type"], c["moderation_level"], icon_url)
 
     logger.info("✅ Communities seeded.")

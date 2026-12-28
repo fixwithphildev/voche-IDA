@@ -140,7 +140,7 @@ class CommunityModel(DBModel):
             params.append(value)
             return f"${len(params)}"
 
-        conditions = ["fp.is_deleted = FALSE"]
+        conditions = ["fp.is_deleted = FALSE", "c.is_active"]
 
         # Everyone sees approved posts; authors also see their own posts waiting for review
         if user_id:

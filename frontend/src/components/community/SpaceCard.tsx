@@ -8,7 +8,7 @@ import { count, ROLES, VISIBILITIES } from './spaceInfo';
 import { SpaceLogo } from './SpaceLogo';
 
 /** One community in the list: who it is, who can read it, and whether you are in it. */
-export function SpaceCard({ space }: { space: SpaceSummary }) {
+export function SpaceCard({ space, showParent = false }: { space: SpaceSummary; showParent?: boolean }) {
   const navigate = useNavigate();
   const { label, icon: Icon } = VISIBILITIES[space.visibility];
   const mine = space.my_status === 'active' && space.my_role ? `You are ${space.my_role === 'admin' || space.my_role === 'owner' ? 'an' : 'a'} ${ROLES[space.my_role].label.toLowerCase()}`
@@ -17,9 +17,12 @@ export function SpaceCard({ space }: { space: SpaceSummary }) {
     <Card className="group flex cursor-pointer flex-col gap-3 p-5 transition-shadow hover:shadow-md" onClick={() => navigate(`/community/${space.slug}`)}>
       <div className="flex items-center gap-3">
         <SpaceLogo space={space} className="h-12 w-12 text-xs" />
-        <h3 className="min-w-0 font-semibold leading-snug group-hover:text-primary-color">
-          <CardLink to={`/community/${space.slug}`}>{space.name}</CardLink>
-        </h3>
+        <div className="min-w-0">
+          <h3 className="break-words font-semibold leading-snug group-hover:text-primary-color">
+            <CardLink to={`/community/${space.slug}`}>{space.name}</CardLink>
+          </h3>
+          {showParent && space.parent_name && <p className="text-xs text-muted-foreground">{space.parent_name}</p>}
+        </div>
       </div>
       {space.description && <p className="line-clamp-3 text-sm text-muted-foreground">{space.description}</p>}
       <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
