@@ -19,7 +19,7 @@ from app.core.roles import is_admin, is_security
 from app.models.moderation_model import ModerationModel, OPEN_REPORT_STATUSES, REPORTABLE
 from app.schemas.notification import NotificationType
 from app.services.audit_service import AuditService
-from app.services.community_space_service import tell_moderators_post_waiting
+from app.services.community_space_service import access_to, tell_moderators_waiting
 from app.services.notification_service import NotificationService
 
 logger = logging.getLogger(__name__)
@@ -171,7 +171,7 @@ async def tell_team_post_waiting(conn, post: Dict[str, Any]) -> None:
     """The moderators of its community are told. For the open forums, and a community without any, the whole VOCHE Team.
     A failure never undoes the post."""
     try:
-        if await tell_moderators_post_waiting(conn, post):
+        if await tell_moderators_waiting(conn, post["community_id"], "post", post["title"], post["user_id"]):
             return
         await NotificationService(conn).notify_admins(NotificationType.MODERATION_ACTION, {
             "title": "New post to review",
@@ -243,6 +243,10 @@ class ModerationService:
             found = target and not target["is_deleted"]
         else:
             found = target and target["visible"]
+        if found and target.get("community_id"):  # what is in a private community doesn't exist for the others
+            reporter = await self.model.get_user(reporter_id)
+            access = await access_to(self.conn, reporter, community_id=target["community_id"])
+            found = access and access.can_read
         if not found:
             raise ModerationError(404, "NOT_FOUND", f"{target_type.replace('_', ' ').capitalize()} not found")
         if target_type == "user" and str(target_id) == str(reporter_id):

@@ -6,7 +6,7 @@ import { NO_RECORDING, RecordingFields, recordingReady } from './RecordingFields
 import { useSetRecording } from '../../hooks/useEvents';
 import type { Event } from '../../types/db';
 
-/** For the VOCHE Team: add the link to an event's recording, or correct it. */
+/** For those who run the event: add the link to its recording, or correct it. */
 export function RecordingModal({ event, children }: { event: Event; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [recording, setRecording] = useState(NO_RECORDING);
@@ -33,12 +33,12 @@ export function RecordingModal({ event, children }: { event: Event; children: Re
           <DialogTitle>{changing ? 'Change the recording' : 'Add the recording'}</DialogTitle>
           <DialogDescription>
             {changing
-              ? 'Everyone sees the new link at once.'
-              : 'Everyone can watch it. The people who registered get a notification.'}
+              ? 'People see the new link at once.'
+              : `${event.community_name ? `The people in ${event.community_name}` : 'Everyone'} can watch it. The people who registered get a notification.`}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
-          <RecordingFields value={recording} onChange={setRecording} />
+          <RecordingFields value={recording} onChange={setRecording} space={event.community_name} />
           <DialogFooter className="gap-2">
             <Button type="button" variant="outline" className="cursor-pointer" onClick={() => handleOpen(false)}>Cancel</Button>
             <Button type="submit" className="gap-2 cursor-pointer" disabled={!recordingReady(recording) || save.isPending}>

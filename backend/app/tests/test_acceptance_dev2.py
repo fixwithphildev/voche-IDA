@@ -179,6 +179,10 @@ RECORDED_AS = {
     ("PATCH", "/api/v1/verifications/{verification_id}"): "verification.<decision>",
     ("POST", "/api/v1/requests/{request_id}/review"): "request.<decision>",
     ("POST", "/api/v1/requests/{request_id}/responses/{response_id}/suggest"): "request.answer_suggested",
+}
+# The moderators of a community can call these too, for what belongs to their community. The service checks who it is
+# (item_access.moderating), and test_community_items.py that a moderator's work is recorded as well
+ALSO_FOR_MODERATORS = {
     ("PATCH", "/api/v1/resources/{resource_id}/approval"): "resource.<decision>",
     ("PATCH", "/api/v1/events/{event_id}/approval"): "event.<decision>",
     ("PUT", "/api/v1/events/{event_id}"): "event.changed",
@@ -202,3 +206,5 @@ def test_a_new_staff_route_must_say_what_it_records():
         for method in route.methods - {"GET", "HEAD", "OPTIONS"}
     }
     assert found == set(RECORDED_AS)
+    everything = {(method, route.path) for route in app.routes for method in getattr(route, "methods", None) or ()}
+    assert set(ALSO_FOR_MODERATORS) <= everything

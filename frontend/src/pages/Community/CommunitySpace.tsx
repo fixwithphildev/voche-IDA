@@ -7,9 +7,11 @@ import { NewPostDialog } from '../../components/community/NewPostDialog';
 import { PostCard } from '../../components/community/PostCard';
 import { ReportModal, type ReportTarget } from '../../components/community/ReportModal';
 import { COLOURS, count, ROLES, VISIBILITIES } from '../../components/community/spaceInfo';
+import { SpaceEvents } from '../../components/community/SpaceEvents';
 import { SpaceLogo } from '../../components/community/SpaceLogo';
 import { SpaceManage } from '../../components/community/SpaceManage';
 import { SpaceMembers } from '../../components/community/SpaceMembers';
+import { SpaceResources } from '../../components/community/SpaceResources';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
@@ -21,7 +23,7 @@ import type { Space } from '../../services/communitySpaceService';
 import { usePageTitle } from '../../utils/pageTitle';
 import ViewSwitch, { type View } from '../Staff/ViewSwitch';
 
-type Tab = 'discussions' | 'members' | 'about' | 'manage';
+type Tab = 'discussions' | 'events' | 'resources' | 'members' | 'about' | 'manage';
 
 /** The home of one community: /community/ida. */
 export default function CommunitySpace() {
@@ -62,9 +64,11 @@ export default function CommunitySpace() {
   }
 
   const isIn = space.my_status === 'active';
-  const waiting = space.waiting_posts + space.waiting_requests;
+  const waiting = space.waiting_posts + space.waiting_items + space.waiting_requests;
   const views: View<Tab>[] = [
-    ...(space.can_read ? [{ id: 'discussions' as const, label: 'Discussions' }] : []),
+    ...(space.can_read ? [
+      { id: 'discussions' as const, label: 'Discussions' }, { id: 'events' as const, label: 'Events' }, { id: 'resources' as const, label: 'Resources' },
+    ] : []),
     // Someone from the VOCHE Team moderates every community, also without being in it
     ...(isIn || space.can_moderate ? [{ id: 'members' as const, label: 'Members' }] : []),
     { id: 'about', label: 'About' },
@@ -99,6 +103,8 @@ export default function CommunitySpace() {
         onChange={id => setParams(id === views[0].id ? {} : { tab: id }, { replace: true })}
       />
       {tab === 'discussions' && <Discussions space={space} />}
+      {tab === 'events' && <SpaceEvents space={space} />}
+      {tab === 'resources' && <SpaceResources space={space} />}
       {tab === 'members' && <SpaceMembers space={space} />}
       {tab === 'about' && <About space={space} />}
       {tab === 'manage' && <SpaceManage space={space} />}
@@ -106,7 +112,7 @@ export default function CommunitySpace() {
       <ConfirmDialog
         open={leaving}
         title={`Leave ${space.name}?`}
-        text={`What you wrote stays.${space.visibility === 'public' ? '' : ' You can no longer read the discussions.'}${space.joining === 'open' ? '' : ' To come back, you need a yes from an admin or an invitation link.'}`}
+        text={`What you wrote stays.${space.visibility === 'public' ? '' : ' You can no longer see the discussions, events and resources.'}${space.joining === 'open' ? '' : ' To come back, you need a yes from an admin or an invitation link.'}`}
         yes="Yes, leave"
         no="Stay"
         pending={leave.isPending}

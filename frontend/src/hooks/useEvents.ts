@@ -8,7 +8,7 @@ import type { EventSuggestion } from '../types/db';
 export function useEvents() {
   return useQuery({
     queryKey: ['events'],
-    queryFn: eventService.getAll,
+    queryFn: () => eventService.getAll(),
     staleTime: 5 * 60 * 1000,
   });
 }
@@ -96,7 +96,9 @@ export function useCancelRegistration(id?: string) {
 const peopleTold = (count: number) =>
   count ? `${count} ${count === 1 ? 'person' : 'people'} got a notification.` : undefined;
 
-/** The VOCHE Team corrects an event. */
+// The next four are for the VOCHE Team, and in a community also for its moderators
+
+/** Correct an event. */
 export function useChangeEvent(id: string) {
   const queryClient = useQueryClient();
   const { handleError } = useErrorHandler();
@@ -111,7 +113,7 @@ export function useChangeEvent(id: string) {
   });
 }
 
-/** The VOCHE Team calls an event off. */
+/** Call an event off. */
 export function useCancelEvent(id: string) {
   const queryClient = useQueryClient();
   const { handleError } = useErrorHandler();
@@ -126,7 +128,7 @@ export function useCancelEvent(id: string) {
   });
 }
 
-/** The VOCHE Team adds or corrects the link to a recording. */
+/** Add or correct the link to a recording. */
 export function useSetRecording(id: string) {
   const queryClient = useQueryClient();
   const { handleError } = useErrorHandler();
@@ -135,8 +137,8 @@ export function useSetRecording(id: string) {
     onSuccess: ({ people_told }) => {
       toast.success('Recording saved', {
         description: people_told
-          ? `Everyone can watch it now. We told ${people_told} ${people_told === 1 ? 'person' : 'people'} who registered.`
-          : 'Everyone can watch it now.',
+          ? `It is on the event's page now. We told ${people_told} ${people_told === 1 ? 'person' : 'people'} who registered.`
+          : "It is on the event's page now.",
       });
       queryClient.invalidateQueries({ queryKey: ['events'] });
       queryClient.invalidateQueries({ queryKey: ['event', id] });

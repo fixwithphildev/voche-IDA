@@ -64,7 +64,7 @@ def keywords(text: str) -> List[str]:
 
 
 async def find_context(conn, text: str) -> List[Dict[str, Any]]:
-    """RAG-lite: trials and resources whose text matches words from the user's message."""
+    """RAG-lite: trials and resources whose text matches words from the user's message. Only what everyone can read."""
     patterns = [f"%{w}%" for w in keywords(text)]
     if not patterns:
         return []
@@ -72,7 +72,8 @@ async def find_context(conn, text: str) -> List[Dict[str, Any]]:
         """
         SELECT trial_id AS id, title, LEFT(COALESCE(summary, ''), 300) AS snippet
         FROM clinical_trials
-        WHERE (title || ' ' || COALESCE(summary, '') || ' ' || disease_area) ILIKE ANY($1::text[])
+        WHERE status <> 'Draft'
+          AND (title || ' ' || COALESCE(summary, '') || ' ' || disease_area) ILIKE ANY($1::text[])
         ORDER BY last_updated DESC
         LIMIT $2
         """,
@@ -82,7 +83,8 @@ async def find_context(conn, text: str) -> List[Dict[str, Any]]:
         """
         SELECT resource_id AS id, title, LEFT(description, 300) AS snippet
         FROM resources
-        WHERE (title || ' ' || description || ' ' || category) ILIKE ANY($1::text[])
+        WHERE approval_status = 'approved' AND community_id IS NULL
+          AND (title || ' ' || description || ' ' || category) ILIKE ANY($1::text[])
         ORDER BY featured DESC, created_at DESC
         LIMIT $2
         """,

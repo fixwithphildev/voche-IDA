@@ -25,7 +25,7 @@ const toForm = (event: Event): EventForm => ({
 /** What people who want to come have to know. The server decides who is told (event_change_service.py). */
 const NEWS: (keyof EventForm)[] = ['date', 'time', 'timezone', 'format', 'link', 'location'];
 
-/** For the VOCHE Team: correct an event. */
+/** For those who run the event: correct it. */
 export function ChangeEventModal({ event, children }: { event: Event; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(() => toForm(event));

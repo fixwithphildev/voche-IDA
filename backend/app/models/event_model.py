@@ -10,33 +10,35 @@ from typing import Any, Dict, List, Optional
 from datetime import date
 
 from app.models.base_model import DBModel
-from app.core.roles import is_security
+from app.services.community_space_service import Access
+from app.services.item_access import COMMUNITY_COLUMNS, READABLE_ITEM_SQL
 
-DETAIL_COLUMNS = """
+DETAIL_COLUMNS = f"""
     event_id, title, description, event_date, event_time,
     timezone, type, organizer, location, virtual_link,
     participants, max_participants, registration_deadline,
     status, tags, banner_image, approval_status, created_by,
     rejection_reason, reviewed_at, recording_link, recording_added_at, cancel_reason,
-    created_at, updated_at
+    created_at, updated_at, {COMMUNITY_COLUMNS.format(table='events')}
 """
 
 
-def can_view_event(event: Dict[str, Any], viewer: Optional[Dict[str, Any]]) -> bool:
-    """Approved events are public. Others only show to the person who suggested them and to the VOCHE Team."""
-    if event.get("approval_status", "approved") == "approved":
-        return True
-    if not viewer:
+def can_view_event(event: Dict[str, Any], viewer: Optional[Dict[str, Any]], access: Optional[Access]) -> bool:
+    """Everyone who can read where it belongs (access, from item_access) sees an approved event. Another one only shows
+    to the person who suggested it and to those who approve it."""
+    if not access:
         return False
-    return is_security(viewer) or str(event.get("created_by")) == str(viewer.get("id"))
+    return event["approval_status"] == "approved" or access.can_moderate or _suggested_by(event, viewer)
 
 
-def can_join_event(event: Dict[str, Any], viewer: Optional[Dict[str, Any]]) -> bool:
-    """Who gets the link to an online event: people who registered, whoever suggested it, and the VOCHE Team.
-    Nobody else, or strangers could walk in."""
-    if not viewer:
-        return False
-    return bool(event.get("registration_status")) or is_security(viewer) or str(event.get("created_by")) == str(viewer["id"])
+def can_join_event(event: Dict[str, Any], viewer: Optional[Dict[str, Any]], access: Access) -> bool:
+    """Who gets the link to an online event: people who registered, whoever suggested it, and those who approve it.
+    Nobody else, or strangers could walk in. Check first whether they can see the event."""
+    return bool(event.get("registration_status")) or access.can_moderate or _suggested_by(event, viewer)
+
+
+def _suggested_by(event: Dict[str, Any], viewer: Optional[Dict[str, Any]]) -> bool:
+    return bool(viewer) and str(event["created_by"]) == str(viewer["id"])
 
 
 class EventModel(DBModel):
@@ -76,15 +78,17 @@ class EventModel(DBModel):
         organizer: Optional[str] = None,
         status: Optional[str] = None,
         user_id: Optional[str] = None,
+        community_id: Optional[str] = None,
     ) -> Dict[str, Any]:
+        """The events of one community (check first who may read it), or those for all of VOCHE."""
         params: list = []
 
         def add_param(value: Any) -> str:
             params.append(value)
             return f"${len(params)}"
 
-        # The public list only shows approved events
         conditions = ["e.approval_status = 'approved'"]
+        conditions.append(f"e.community_id = {add_param(community_id)}" if community_id else "e.community_id IS NULL")
 
         if event_type:
             ph = add_param(event_type)
@@ -372,15 +376,17 @@ class EventModel(DBModel):
         page: Optional[int] = None,
         limit: Optional[int] = None,
     ) -> Dict[str, Any]:
+        """Without those of communities this person can no longer read."""
         params: list = [user_id]
 
         def add_param(value: Any) -> str:
             params.append(value)
             return f"${len(params)}"
 
-        where_clause = """
+        where_clause = f"""
             WHERE er.user_id = $1
               AND er.status != 'cancelled'
+              AND {READABLE_ITEM_SQL.format(table='e', me='$1')}
         """
 
         # Count
@@ -433,7 +439,7 @@ class EventModel(DBModel):
     # 6. SUGGESTED EVENTS AND APPROVAL
     # ──────────────────────────────────────────────────────────────────────
     async def create_event(
-        self, created_by: str, payload: Dict[str, Any], approval_status: str
+        self, created_by: str, payload: Dict[str, Any], approval_status: str, community_id: Optional[str] = None
     ) -> Dict[str, Any]:
         row = await self.conn.fetchrow(
             f"""
@@ -442,7 +448,7 @@ class EventModel(DBModel):
                 location, virtual_link, max_participants, registration_deadline, tags,
                 status, approval_status, created_by,
                 reviewed_by, reviewed_at,
-                recording_link, recording_added_at, recording_added_by
+                recording_link, recording_added_at, recording_added_by, community_id
             )
             VALUES (
                 $1, $2, $3, $4, $5, $6, $7,
@@ -452,7 +458,8 @@ class EventModel(DBModel):
                 CASE WHEN $13::varchar = 'approved' THEN NOW() ELSE NULL END,
                 $15::varchar,
                 CASE WHEN $15::varchar IS NOT NULL THEN NOW() ELSE NULL END,
-                CASE WHEN $15::varchar IS NOT NULL THEN $14::uuid ELSE NULL END
+                CASE WHEN $15::varchar IS NOT NULL THEN $14::uuid ELSE NULL END,
+                $16
             )
             RETURNING {DETAIL_COLUMNS}
             """,
@@ -460,18 +467,19 @@ class EventModel(DBModel):
             payload["event_date"], payload["event_time"], payload.get("timezone") or "UTC",
             payload.get("location"), payload.get("virtual_link"), payload.get("max_participants"),
             payload.get("registration_deadline"), json.dumps(payload.get("tags") or []),
-            approval_status, created_by, payload.get("recording_link"),
+            approval_status, created_by, payload.get("recording_link"), community_id,
         )
         data = self._deserialize_tags(self._record_to_dict(row))
         data["registration_status"] = None
         return data
 
     async def list_by_creator(self, user_id: str, page: int = 1, limit: int = 20) -> Dict[str, Any]:
-        total = await self.conn.fetchval("SELECT COUNT(*) FROM events WHERE created_by = $1", user_id) or 0
+        mine = f"created_by = $1 AND {READABLE_ITEM_SQL.format(table='events', me='$1')}"
+        total = await self.conn.fetchval(f"SELECT COUNT(*) FROM events WHERE {mine}", user_id) or 0
         rows = await self.conn.fetch(
             f"""
             SELECT {DETAIL_COLUMNS} FROM events
-            WHERE created_by = $1
+            WHERE {mine}
             ORDER BY created_at DESC
             OFFSET $2 LIMIT $3
             """,
@@ -482,17 +490,19 @@ class EventModel(DBModel):
             "meta": {"total": total, "page": page, "limit": limit, "pages": (total + limit - 1) // limit},
         }
 
-    async def list_pending(self, page: int = 1, limit: int = 20) -> Dict[str, Any]:
-        total = await self.conn.fetchval("SELECT COUNT(*) FROM events WHERE approval_status = 'pending'") or 0
+    async def list_pending(self, page: int = 1, limit: int = 20, community_id: Optional[str] = None) -> Dict[str, Any]:
+        """Of one community, or all of them."""
+        waiting = "approval_status = 'pending' AND ($1::uuid IS NULL OR community_id = $1)"
+        total = await self.conn.fetchval(f"SELECT COUNT(*) FROM events WHERE {waiting}", community_id) or 0
         rows = await self.conn.fetch(
             f"""
             SELECT s.*, u.display_name AS suggester_name, u.email AS suggester_email, u.user_type AS suggester_type
-            FROM (SELECT {DETAIL_COLUMNS} FROM events WHERE approval_status = 'pending') s
+            FROM (SELECT {DETAIL_COLUMNS} FROM events WHERE {waiting}) s
             LEFT JOIN users u ON u.id = s.created_by
             ORDER BY s.created_at ASC
-            OFFSET $1 LIMIT $2
+            OFFSET $2 LIMIT $3
             """,
-            (page - 1) * limit, limit,
+            community_id, (page - 1) * limit, limit,
         )
         return {
             "data": [self._deserialize_tags(r) for r in self._records_to_list(rows)],
@@ -501,7 +511,10 @@ class EventModel(DBModel):
 
     async def get_for_decision(self, event_id: str) -> Optional[Dict[str, Any]]:
         row = await self.conn.fetchrow(
-            "SELECT event_id, title, approval_status, created_by FROM events WHERE event_id = $1 FOR UPDATE",
+            f"""
+            SELECT event_id, title, approval_status, created_by, {COMMUNITY_COLUMNS.format(table='events')}
+            FROM events WHERE event_id = $1 FOR UPDATE
+            """,
             event_id,
         )
         return self._record_to_dict(row) if row else None
@@ -529,8 +542,9 @@ class EventModel(DBModel):
     # ──────────────────────────────────────────────────────────────────────
     async def get_for_recording(self, event_id: str) -> Optional[Dict[str, Any]]:
         row = await self.conn.fetchrow(
-            """
-            SELECT event_id, title, event_date, status, approval_status, recording_link, recording_told_at
+            f"""
+            SELECT event_id, title, event_date, status, approval_status, recording_link, recording_told_at,
+                   {COMMUNITY_COLUMNS.format(table='events')}
             FROM events WHERE event_id = $1 FOR UPDATE
             """,
             event_id,

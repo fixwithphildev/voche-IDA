@@ -290,6 +290,7 @@ COMMENT ON INDEX idx_events_upcoming IS 'Partial index for upcoming events only'
 -- Approval queue and a member's suggestions
 CREATE INDEX idx_events_approval_created ON events(approval_status, created_at DESC);
 CREATE INDEX idx_events_created_by ON events(created_by);
+CREATE INDEX idx_events_community ON events(community_id) WHERE community_id IS NOT NULL;
 
 
 -- event_registrations table
@@ -319,6 +320,7 @@ COMMENT ON INDEX idx_resources_featured IS 'Partial index for featured resources
 -- Approval queue and a member's submissions
 CREATE INDEX idx_resources_approval_created ON resources(approval_status, created_at DESC);
 CREATE INDEX idx_resources_submitted_by ON resources(submitted_by);
+CREATE INDEX idx_resources_community ON resources(community_id) WHERE community_id IS NOT NULL;
 
 
 -- resource_ratings table

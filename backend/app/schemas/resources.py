@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app.schemas.community_spaces import InCommunity
+
 
 class ResourceType(str, Enum):
     video = "video"
@@ -63,7 +65,8 @@ class ResourceRatingResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class ResourceDetailsResponse(ResourceSummaryResponse):
+class ResourceDetailsResponse(ResourceSummaryResponse, InCommunity):
+    can_rate: bool = True  # not for people who can only read its community
     ratings_count: int = 0
     reviews: List[ResourceRatingResponse] = []
     related_resources: List[ResourceSummaryResponse] = []
@@ -94,7 +97,7 @@ class SubmissionAccessResponse(BaseModel):
     reason: Optional[str] = None  # why not, in words the user can act on
 
 
-class ResourceSubmissionResponse(ResourceSummaryResponse):
+class ResourceSubmissionResponse(ResourceSummaryResponse, InCommunity):
     submitted_by: Optional[UUID] = None
     rejection_reason: Optional[str] = None
     reviewed_at: Optional[datetime] = None

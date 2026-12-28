@@ -17,9 +17,11 @@ import {
 import type { Space, SpaceColour, SpaceJoining, SpaceSettings, SpaceVisibility, WaitingPost } from '../../services/communitySpaceService';
 import { pictureUrl } from '../../utils/pictureUrl';
 import { VerifiedHcpBadge } from './ModerationBadges';
+import { PublishOrNot } from './PublishOrNot';
 import { COLOURS, JOINING, VISIBILITIES } from './spaceInfo';
 import { SpaceLogo } from './SpaceLogo';
 import { initials } from './SpaceMembers';
+import { WaitingItems } from './WaitingItems';
 
 function Section({ title, text, children }: { title: string; text?: string; children: ReactNode }) {
   return (
@@ -33,11 +35,12 @@ function Section({ title, text, children }: { title: string; text?: string; chil
   );
 }
 
-/** The work of its moderators (posts to read) and its admins (everything else). */
+/** The work of its moderators (what members sent in) and its admins (everything else). */
 export function SpaceManage({ space }: { space: Space }) {
   return (
     <div className="space-y-6">
       <WaitingPosts space={space} />
+      <Section title="Events and resources to check" text="They appear once one of you publishes them. The member gets a notification."><WaitingItems space={space} /></Section>
       {space.can_manage && <><Requests space={space} /><Settings space={space} /></>}
     </div>
   );
@@ -55,10 +58,7 @@ function WaitingPosts({ space }: { space: Space }) {
 }
 
 function WaitingPostItem({ slug, post }: { slug: string; post: WaitingPost }) {
-  const [refusing, setRefusing] = useState(false);
-  const [reason, setReason] = useState('');
   const decide = useDecidePost(slug);
-  const answer = (publish: boolean) => decide.mutate({ postId: post.post_id, publish, reason: publish ? undefined : reason.trim() || undefined });
   return (
     <li className="space-y-3 rounded-lg border border-border p-4">
       <div>
@@ -69,25 +69,10 @@ function WaitingPostItem({ slug, post }: { slug: string; post: WaitingPost }) {
         </p>
       </div>
       <p className="max-h-60 overflow-y-auto whitespace-pre-wrap break-words text-sm" tabIndex={0}>{post.content}</p>
-      {refusing && (
-        <div className="space-y-2">
-          <Label htmlFor={`reason-${post.post_id}`}>Why not? The writer reads this. (you can leave it empty)</Label>
-          <Textarea id={`reason-${post.post_id}`} value={reason} onChange={e => setReason(e.target.value)} maxLength={500} className="min-h-[70px] resize-none" autoFocus />
-        </div>
-      )}
-      <div className="flex flex-wrap gap-2">
-        {refusing ? (
-          <>
-            <Button size="sm" variant="destructive" className="cursor-pointer" disabled={decide.isPending} onClick={() => answer(false)}>Do not publish</Button>
-            <Button size="sm" variant="outline" className="cursor-pointer" disabled={decide.isPending} onClick={() => setRefusing(false)}>Back</Button>
-          </>
-        ) : (
-          <>
-            <Button size="sm" className="cursor-pointer" disabled={decide.isPending} onClick={() => answer(true)} aria-label={`Publish ${post.title}`}>Publish</Button>
-            <Button size="sm" variant="outline" className="cursor-pointer" disabled={decide.isPending} onClick={() => setRefusing(true)} aria-label={`Do not publish ${post.title}`}>Do not publish</Button>
-          </>
-        )}
-      </div>
+      <PublishOrNot
+        id={post.post_id} title={post.title} pending={decide.isPending}
+        onDecide={(publish, reason) => decide.mutate({ postId: post.post_id, publish, reason: reason || undefined })}
+      />
     </li>
   );
 }

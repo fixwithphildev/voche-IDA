@@ -14,14 +14,14 @@ export const COLOURS: Record<SpaceColour, { label: string; background: string }>
 export const ROLES: Record<SpaceRole, { label: string; can: string }> = {
   guest: { label: 'Guest', can: 'reads' },
   member: { label: 'Member', can: 'reads, writes and replies' },
-  moderator: { label: 'Moderator', can: 'also checks posts, writes announcements and deletes' },
+  moderator: { label: 'Moderator', can: 'also approves posts, events and resources, writes announcements and deletes' },
   admin: { label: 'Admin', can: 'also decides who enters, and changes the settings' },
   owner: { label: 'Owner', can: 'also chooses the admins' },
 };
 
 export const VISIBILITIES: Record<SpaceVisibility, { label: string; hint: string; icon: LucideIcon }> = {
-  public: { label: 'Public', hint: 'Anyone can read the discussions. Only members write.', icon: Globe },
-  listed: { label: 'Members only', hint: 'Everyone sees that it exists. Only members read the discussions.', icon: Lock },
+  public: { label: 'Public', hint: 'Anyone can read it. Only members write.', icon: Globe },
+  listed: { label: 'Members only', hint: 'Everyone sees that it exists. Only members see the discussions, events and resources.', icon: Lock },
   hidden: { label: 'Hidden', hint: 'Only its members and the VOCHE Team know that it exists.', icon: EyeOff },
 };
 

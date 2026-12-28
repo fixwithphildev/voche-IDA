@@ -12,6 +12,8 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, NamedTuple, Tuple
 
+from app.services.item_access import READABLE_ITEM_SQL
+
 
 class Section(NamedTuple):
     title: str
@@ -133,8 +135,9 @@ SECTIONS: List[Section] = [
     Section("Events you registered for", """
         SELECT e.title AS event, e.event_date AS date, r.status, r.registered_at AS registered
         FROM event_registrations r JOIN events e USING (event_id) WHERE r.user_id = $1 ORDER BY r.registered_at"""),
-    Section("Events you sent in", """
-        SELECT title, description AS text, type, organizer AS organiser, event_date AS date, location, virtual_link AS link,
+    Section("Events you sent in", f"""
+        SELECT title, description AS text, type, organizer AS organiser, event_date AS date, location,
+               CASE WHEN {READABLE_ITEM_SQL.format(table='events', me='$1')} THEN virtual_link END AS link,
                approval_status AS status, rejection_reason, created_at AS sent
         FROM events WHERE created_by = $1 ORDER BY created_at"""),
     Section("Resources you sent in", """

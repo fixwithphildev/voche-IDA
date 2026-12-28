@@ -17,12 +17,12 @@ import { openPrivateFile } from '../../lib/privateLinks';
 type Kind = 'resource' | 'event';
 type Decision = 'approve' | 'reject';
 
-const decisionConfig = (kind: Kind, decision: Decision): DecisionConfig => decision === 'approve'
+const decisionConfig = (kind: Kind, decision: Decision, community?: string | null): DecisionConfig => decision === 'approve'
   ? {
       title: kind === 'resource' ? 'Publish this resource?' : 'Publish this event?',
       description: kind === 'resource'
-        ? 'It appears in the Resources hub and the member who shared it is told.'
-        : 'It appears in Events and the member who suggested it is told.',
+        ? `It appears in ${community ?? 'the Resources hub'} and the member who shared it is told.`
+        : `It appears in ${community ?? 'Events'} and the member who suggested it is told.`,
       confirmLabel: 'Approve and publish',
       reason: 'none',
     }
@@ -38,7 +38,7 @@ export default function ApprovalsQueue({ resourceCount, eventCount }: { resource
   const queryClient = useQueryClient();
   const { handleError } = useErrorHandler();
   const [kind, setKind] = useState<Kind>('resource');
-  const [pending, setPending] = useState<{ kind: Kind; id: string; decision: Decision } | null>(null);
+  const [pending, setPending] = useState<{ kind: Kind; id: string; decision: Decision; community?: string | null } | null>(null);
 
   const resources = useQuery({
     queryKey: ['admin', 'resources'],
@@ -112,7 +112,7 @@ export default function ApprovalsQueue({ resourceCount, eventCount }: { resource
                 key={resource.resource_id}
                 resource={resource}
                 onPreview={() => preview(resource)}
-                onDecide={(decision) => setPending({ kind: 'resource', id: resource.resource_id, decision })}
+                onDecide={(decision) => setPending({ kind: 'resource', id: resource.resource_id, decision, community: resource.community_name })}
               />
             ))
       ) : (
@@ -122,13 +122,13 @@ export default function ApprovalsQueue({ resourceCount, eventCount }: { resource
               <EventCard
                 key={event.event_id}
                 event={event}
-                onDecide={(decision) => setPending({ kind: 'event', id: event.event_id, decision })}
+                onDecide={(decision) => setPending({ kind: 'event', id: event.event_id, decision, community: event.community_name })}
               />
             ))
       )}
 
       <DecisionDialog
-        config={pending ? decisionConfig(pending.kind, pending.decision) : null}
+        config={pending ? decisionConfig(pending.kind, pending.decision, pending.community) : null}
         pending={decide.isPending}
         onCancel={() => setPending(null)}
         onConfirm={({ reason }) => pending && decide.mutate({ ...pending, reason })}
@@ -147,6 +147,11 @@ function SubmittedBy({ name, type, email, at }: { name?: string | null; type?: s
       {at && <span title={formatDate(at)}>· {timeAgo(at)}</span>}
     </p>
   );
+}
+
+/** Its moderators can decide too. */
+function CommunityBadge({ name }: { name?: string | null }) {
+  return name ? <ToneBadge tone="gray">Only for {name}</ToneBadge> : null;
 }
 
 function DecisionButtons({ onDecide }: { onDecide: (decision: Decision) => void }) {
@@ -170,6 +175,7 @@ function ResourceCard({ resource, onPreview, onDecide }: {
       <div className="flex flex-wrap items-center gap-2">
         <ToneBadge tone="blue">{resource.type}</ToneBadge>
         <ToneBadge tone="gray">{resource.category}</ToneBadge>
+        <CommunityBadge name={resource.community_name} />
         <span className="text-xs text-muted-foreground uppercase">{resource.language}</span>
       </div>
       <p className="font-semibold text-lg">{resource.title}</p>
@@ -206,6 +212,7 @@ function EventCard({ event, onDecide }: { event: PendingEvent; onDecide: (decisi
     <Card className="p-5 space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <ToneBadge tone="blue">{event.type}</ToneBadge>
+        <CommunityBadge name={event.community_name} />
         <span className="text-sm text-muted-foreground">by {event.organizer}</span>
       </div>
       <p className="font-semibold text-lg">{event.title}</p>

@@ -13,7 +13,9 @@ export const NO_RECORDING: Recording = { link: '', agreed: false };
 export const recordingReady = ({ link, agreed }: Recording) => agreed && !!link.trim() && !recordingLinkError(link.trim());
 
 /** The link to a video, and the promise that the people in it know. */
-export function RecordingFields({ value, onChange }: { value: Recording; onChange: (value: Recording) => void }) {
+export function RecordingFields({ value, onChange, space }: {
+  value: Recording; onChange: (value: Recording) => void; space?: string | null; // the community, when it is for one
+}) {
   const link = value.link.trim();
   const [typing, setTyping] = useState(false); // no red text about a link that is only half written
   const error = link && !typing ? recordingLinkError(link) : null;
@@ -43,7 +45,7 @@ export function RecordingFields({ value, onChange }: { value: Recording; onChang
           onChange={e => onChange({ ...value, agreed: e.target.checked })}
           className="mt-0.5 h-4 w-4 shrink-0 accent-[hsl(var(--primary))] cursor-pointer"
         />
-        <span>The people you can see or hear in it know that everyone can watch it, and agreed.</span>
+        <span>The people you can see or hear in it know that {space ? `the people in ${space}` : 'everyone'} can watch it, and agreed.</span>
       </label>
     </div>
   );

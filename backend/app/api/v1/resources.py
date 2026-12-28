@@ -1,12 +1,12 @@
 from dataclasses import asdict
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
-from app.core.roles import is_admin
+from app.core.errors import ApprovalError
+from app.core.roles import is_security
 
 from app.api.dependencies.connections import get_connection
-from app.api.middleware.admin_middleware import team_required
 from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_optional, member_middleware
 from app.models.resource_model import ResourceModel, can_view_resource
 from app.schemas.files import PrivateFileLink
@@ -29,14 +29,15 @@ from app.schemas.resources import (
 from app.services.storage_service import private_link
 from app.services.audit_service import AuditService
 from app.services.approval_service import (
-    ApprovalError,
     decide_resource,
     delete_resource_file,
     resource_submission_access,
     store_resource_file,
     submitter_organization,
-    tell_admins_resource_submitted,
+    tell_resource_submitted,
 )
+from app.services.community_space_service import Access
+from app.services.item_access import access_for, appears_at_once, in_community, moderating
 
 router = APIRouter(prefix="/resources", tags=["Resources"])
 
@@ -52,6 +53,22 @@ _NOT_FOUND = {
     "success": False,
     "error": {"code": "NOT_FOUND", "message": "Resource not found"},
 }
+
+
+def _refused(e: ApprovalError) -> HTTPException:
+    return HTTPException(
+        status_code=e.status_code,
+        detail={"success": False, "error": {"code": e.code, "message": e.message}},
+    )
+
+
+async def _shown(conn, resource_id: UUID, user: Optional[dict]) -> Tuple[Dict[str, Any], Access]:
+    """What is stored about the resource, and what this person may do with it. 404 when they may not see it."""
+    info = await ResourceModel(conn).get_file_info(str(resource_id))
+    access = await access_for(conn, user, info["community_id"]) if info else None
+    if not info or not can_view_resource(info, user, access):
+        raise HTTPException(status_code=404, detail=_NOT_FOUND)
+    return info, access
 
 
 async def _file_link(info: Dict[str, Any], resource_id: UUID, download: bool) -> Dict[str, Any]:
@@ -79,9 +96,13 @@ async def list_resources(
     sort: ResourceSortOption = Query(
         ResourceSortOption.newest, description="Sort resources"
     ),
+    community_id: Optional[UUID] = Query(None, description="The resources of this community, for the people who can read it"),
     conn=Depends(get_connection),
+    current_user: Optional[dict] = Depends(auth_middleware_optional),
 ):
-    """List approved resources with optional filters. Public endpoint."""
+    """The approved resources for all of VOCHE, or those of one community. Public endpoint with optional auth."""
+    if not await access_for(conn, current_user, community_id):
+        raise _refused(ApprovalError(404, "NOT_FOUND", "Community not found"))
     model = ResourceModel(conn)
     result = await model.list_resources(
         page=page,
@@ -92,6 +113,7 @@ async def list_resources(
         featured=featured,
         search=search,
         sort=sort.value,
+        community_id=community_id,
     )
     return result
 
@@ -121,18 +143,24 @@ async def submit_resource(
     duration: Optional[str] = Form(None, max_length=50),
     tags: Optional[str] = Form(None, max_length=500, description="Comma-separated"),
     requires_auth: bool = Form(False),
+    community_id: Optional[UUID] = Form(None, description="Only for the people who can read this community"),
     file: Optional[UploadFile] = File(None, description="PDF (5 MB) or MP4/WebM video (20 MB)"),
     conn=Depends(get_connection),
     current_user: dict = Depends(member_middleware),
 ):
     """Share an educational resource: a file, a link, or both.
 
-    Verified HCPs and approved organization members wait for an admin's approval;
-    admins' resources are published straight away.
+    For all of VOCHE: verified HCPs and approved organization members, and an admin approves it.
+    For a community: its members, and its moderators approve it. Admins' and moderators' own are published straight away.
     """
-    allowed, reason = await resource_submission_access(conn, current_user)
-    if not allowed:
-        raise HTTPException(status_code=403, detail=reason)
+    if not community_id:
+        allowed, reason = await resource_submission_access(conn, current_user)
+        if not allowed:
+            raise HTTPException(status_code=403, detail=reason)
+    try:
+        at_once = await appears_at_once(conn, current_user, community_id)
+    except ApprovalError as e:
+        raise _refused(e)
 
     link = (url or "").strip() or None
     if link and not link.lower().startswith(("https://", "http://")):
@@ -160,23 +188,24 @@ async def submit_resource(
         raise HTTPException(status_code=422, detail="Add a title (5+ characters) and a description (20+ characters).")
 
     file_info = await store_resource_file(file, type.value) if has_file else None
-    admin = is_admin(current_user)
     try:
         resource = await ResourceModel(conn).create_submission(
             submitted_by=current_user["id"],
             payload=payload,
-            approval_status="approved" if admin else "pending",
+            approval_status="approved" if at_once else "pending",
             organization_id=await submitter_organization(conn, current_user["id"]),
             file_info=file_info,
+            community_id=community_id,
         )
     except Exception:
         await delete_resource_file((file_info or {}).get("file_key"))
         raise
-    if resource["approval_status"] == "pending":
-        await tell_admins_resource_submitted(conn, resource)
-    else:  # an admin's own resource goes live without a review
-        await AuditService(conn).log_if_team(
-            current_user, "resource.published", "resource", resource["resource_id"], {"title": resource["title"]},
+    if not at_once:
+        await tell_resource_submitted(conn, resource)
+    else:
+        await AuditService(conn).log_action(
+            str(current_user["id"]), "resource.published", "resource", str(resource["resource_id"]),
+            {"title": resource["title"], **in_community(resource)},
         )
     return resource
 
@@ -196,11 +225,21 @@ async def my_submissions(
 async def pending_resources(
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
+    community_id: Optional[UUID] = Query(None, description="Only those of this community"),
     conn=Depends(get_connection),
-    admin: dict = Depends(team_required),
+    current_user: dict = Depends(auth_middleware),
 ):
-    """Resources waiting for approval, oldest first. Admin only."""
-    return await ResourceModel(conn).list_pending(page=page, limit=limit)
+    """Resources waiting for approval, oldest first. All of them for the VOCHE Team; those of one community also for its
+    moderators."""
+    try:
+        await moderating(conn, current_user, community_id)
+    except ApprovalError as e:
+        raise _refused(e)
+    pending = await ResourceModel(conn).list_pending(page=page, limit=limit, community_id=community_id)
+    if not is_security(current_user):  # moderators only see the name, like on a post
+        for resource in pending["data"]:
+            resource.update(submitter_email=None, submitter_type=None)
+    return pending
 
 
 # ======================================================================
@@ -214,12 +253,12 @@ async def get_resource(
 ):
     """A resource with ratings, reviews and related resources.
 
-    Public for approved resources; pending or rejected ones only show to their submitter and admins.
+    An approved one is public, or for the people who can read its community. Pending or rejected ones only show to their
+    submitter and to those who approve them.
     """
-    resource = await ResourceModel(conn).get_resource_details(str(resource_id), viewer=current_user)
-    if not resource:
-        raise HTTPException(status_code=404, detail=_NOT_FOUND)
-    return resource
+    _, access = await _shown(conn, resource_id, current_user)
+    resource = await ResourceModel(conn).get_resource_details(str(resource_id))
+    return {**resource, "can_rate": access.can_write or not access.is_space}
 
 
 @router.get("/{resource_id}/download")
@@ -229,16 +268,13 @@ async def download_resource(
     current_user: Optional[dict] = Depends(auth_middleware_optional),
 ):
     """Where to get the resource: a short-lived link to its uploaded file, or its web link. Counts the download."""
-    model = ResourceModel(conn)
-    info = await model.get_file_info(str(resource_id))
-    if not info or not can_view_resource(info, current_user):
-        raise HTTPException(status_code=404, detail=_NOT_FOUND)
+    info, _ = await _shown(conn, resource_id, current_user)
     if info["requires_auth"] and not current_user:
         raise HTTPException(status_code=401, detail="Authentication required to download this resource")
 
     link = await _file_link(info, resource_id, download=True) if info["file_key"] else None
     if info["approval_status"] == "approved":
-        await model.count_download(str(resource_id))
+        await ResourceModel(conn).count_download(str(resource_id))
     elif link and current_user:
         await _log_review_access(conn, current_user, info, resource_id)
 
@@ -261,9 +297,9 @@ async def get_resource_file(
     current_user: Optional[dict] = Depends(auth_middleware_optional),
 ):
     """A link to the uploaded file, to view or play it, that works for a few minutes.
-    Same rules as the resource: public once approved."""
-    info = await ResourceModel(conn).get_file_info(str(resource_id))
-    if not info or not info["file_key"] or not can_view_resource(info, current_user):
+    For the same people as the resource."""
+    info, _ = await _shown(conn, resource_id, current_user)
+    if not info["file_key"]:
         raise HTTPException(status_code=404, detail=_NOT_FOUND)
     if info["requires_auth"] and not current_user:
         raise HTTPException(status_code=401, detail="Authentication required to download this resource")
@@ -279,16 +315,14 @@ async def decide_on_resource(
     resource_id: UUID,
     request: ApprovalDecisionRequest,
     conn=Depends(get_connection),
-    admin: dict = Depends(team_required),
+    moderator: dict = Depends(auth_middleware),
 ):
-    """Approve or reject a pending resource. The submitter gets a notification and an email. Admin only."""
+    """Approve or reject a pending resource: the VOCHE Team, or the moderators of its community. The submitter gets a
+    notification and an email."""
     try:
-        result = await decide_resource(conn, str(resource_id), admin, request.decision, request.reason)
+        result = await decide_resource(conn, str(resource_id), moderator, request.decision, request.reason)
     except ApprovalError as e:
-        raise HTTPException(
-            status_code=e.status_code,
-            detail={"success": False, "error": {"code": e.code, "message": e.message}},
-        )
+        raise _refused(e)
     return {"success": True, **result}
 
 
@@ -299,7 +333,10 @@ async def create_rating(
     conn=Depends(get_connection),
     current_user: dict = Depends(member_middleware),
 ):
-    """Rate a resource. Auth required."""
+    """Rate a resource. In a community, for those who can write in it."""
+    _, access = await _shown(conn, resource_id, current_user)
+    if not access.can_write:
+        raise _refused(ApprovalError(403, "MEMBERS_ONLY", "Only members of this community can rate its resources"))
     model = ResourceModel(conn)
     try:
         payload = request.model_dump()
@@ -330,6 +367,7 @@ async def update_progress(
     current_user: dict = Depends(auth_middleware),
 ):
     """Update progress for a resource (e.g., video or course). Auth required."""
+    await _shown(conn, resource_id, current_user)
     model = ResourceModel(conn)
     try:
         payload = request.model_dump()

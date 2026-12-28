@@ -7,7 +7,7 @@ import { Textarea } from '../ui/textarea';
 import { useCancelEvent } from '../../hooks/useEvents';
 import type { Event } from '../../types/db';
 
-/** For the VOCHE Team: call an event off. */
+/** For those who run the event: call it off. */
 export function CancelEventModal({ event, onCancelled, children }: { event: Event; onCancelled: () => void; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
@@ -39,7 +39,7 @@ export function CancelEventModal({ event, onCancelled, children }: { event: Even
               className="resize-none min-h-[80px]"
               aria-describedby="cancel-reason-help"
             />
-            <p id="cancel-reason-help" className="text-xs text-muted-foreground">Everyone can read this.</p>
+            <p id="cancel-reason-help" className="text-xs text-muted-foreground">Everyone who can see the event can read this.</p>
           </div>
           <DialogFooter className="gap-2">
             <Button type="button" variant="outline" className="cursor-pointer" onClick={() => setOpen(false)} disabled={cancel.isPending}>Keep the event</Button>

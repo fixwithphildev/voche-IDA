@@ -26,7 +26,7 @@ const SECTIONS: LegalSection[] = [
     title: 'Information we collect',
     body: (
       <>
-        <p>You can read trials, resources, events and community posts without an account. If you create one, we keep:</p>
+        <p>You can read trials, resources, events and the posts in public communities without an account. If you create one, we keep:</p>
         <ul>
           <li><strong>Your account:</strong> name, email address, the kind of member you are (for example patient, caregiver or healthcare professional), country, language, the organisations, working groups and connections you have and, if you add them, a picture, a short bio and your interests. Passwords are stored only in scrambled form, so we can't read them.</li>
           <li><strong>Proof of who you are:</strong> if you ask to be verified, your licence number, the authority that issued it, your workplace and the document you upload. For companies, the company's details and your role there.</li>
@@ -56,8 +56,9 @@ const SECTIONS: LegalSection[] = [
         </p>
         <p>
           Posts and comments in the open forum and in public communities can be read by anyone, including people
-          without an account. In other communities, only the members and the VOCHE Team can read them. Please don't
-          put anything there that you want to keep private.
+          without an account. In other communities, only the members and the VOCHE Team can read them, and see the
+          events and resources that belong to that community. Please don't put anything there that you want to keep
+          private.
         </p>
       </>
     ),
@@ -107,7 +108,7 @@ const SECTIONS: LegalSection[] = [
     body: (
       <ul>
         <li><strong>Everyone:</strong> your posts and comments in the open forum and in public communities, with your display name and picture. If you are a member of an organisation or working group on VOCHE, its member list shows your display name, your role and when you joined, but not your email address. You can leave these lists under "Privacy & Security" on your dashboard.</li>
-        <li><strong>The members of a community you join:</strong> your display name, picture and role there, when you joined, whether you are a verified health worker, and what you write in it. Its admins also see what you write to them when you ask to join. The VOCHE Team can see this too.</li>
+        <li><strong>The members of a community you join:</strong> your display name, picture and role there, when you joined, whether you are a verified health worker, and what you write in it. Its moderators also see your name on the events and resources you send in. Its admins also see what you write to them when you ask to join. The VOCHE Team can see this too.</li>
         <li><strong>Signed-in members:</strong> the Requests you publish. Answers to a Request are seen by the person who posted it and the VOCHE Team.</li>
         <li><strong>People you chat with:</strong> the messages in that chat. The VOCHE Team does not read chats, but if someone reports a message, the team sees that message.</li>
         <li><strong>Companies:</strong> can't connect with patients or caregivers. They can only write to each other about a Request that the VOCHE Team approved and the patient or caregiver answered.</li>

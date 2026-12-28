@@ -13,10 +13,10 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
+from app.core.errors import ApprovalError
 from app.core.roles import is_admin, is_security
 from app.models.user_model import UserModel
 from app.schemas.notification import NotificationType
-from app.services.approval_service import ApprovalError
 from app.services.audit_service import AuditService
 from app.services.company_gate import require_company_verified
 from app.services.notification_service import NotificationService
@@ -45,7 +45,7 @@ class Access:
     status: Optional[str]  # active, requested, removed, or None
     can_read: bool
     can_write: bool
-    can_moderate: bool     # approve and pin posts, write announcements, delete what others wrote
+    can_moderate: bool     # approve posts, events and resources, write announcements, delete what others wrote
     can_manage: bool       # members and settings
     can_name_admins: bool
 
@@ -86,6 +86,18 @@ async def access_to(
         can_manage=role in MANAGERS or admin,
         can_name_admins=role == "owner" or admin,
     )
+
+
+async def readers(conn, community_id: Any, user_ids: List[Any]) -> List[str]:
+    """Which of these people can read it. Someone who left a private community no longer hears what happens there."""
+    rows = await conn.fetch(
+        f"""
+        SELECT u.id FROM users u JOIN communities c ON c.community_id = $1 AND c.is_active
+        WHERE u.id = ANY($2::uuid[]) AND (u.platform_role IN ('security', 'admin') OR {READABLE_SQL.format(me='u.id')})
+        """,
+        community_id, user_ids,
+    )
+    return [str(row["id"]) for row in rows]
 
 
 def _not_found() -> ApprovalError:
@@ -138,7 +150,7 @@ async def show_space(conn, slug: str, user: Optional[Dict[str, Any]], invite: Op
     if access.community["visibility"] == "hidden" and not access.can_read and not invited:
         raise _not_found()
     community = access.community
-    waiting_requests = waiting_posts = 0
+    waiting_requests = waiting_posts = waiting_items = 0
     if access.can_manage:
         waiting_requests = await conn.fetchval(
             "SELECT COUNT(*) FROM community_members WHERE community_id = $1 AND status = 'requested'",
@@ -146,6 +158,13 @@ async def show_space(conn, slug: str, user: Optional[Dict[str, Any]], invite: Op
         )
     if access.can_moderate:
         waiting_posts = await conn.fetchval(f"SELECT COUNT(*) {_WAITING_POSTS}", community["community_id"])
+        waiting_items = await conn.fetchval(
+            """
+            SELECT (SELECT COUNT(*) FROM events WHERE community_id = $1 AND approval_status = 'pending')
+                 + (SELECT COUNT(*) FROM resources WHERE community_id = $1 AND approval_status = 'pending')
+            """,
+            community["community_id"],
+        )
     return {
         **{key: community[key] for key in (
             "community_id", "slug", "name", "short_name", "description", "rules", "colour", "visibility", "joining",
@@ -165,6 +184,7 @@ async def show_space(conn, slug: str, user: Optional[Dict[str, Any]], invite: Op
         "can_name_admins": access.can_name_admins,
         "waiting_requests": waiting_requests,
         "waiting_posts": waiting_posts,
+        "waiting_items": waiting_items,
     }
 
 
@@ -395,11 +415,16 @@ async def change_settings(conn, slug: str, manager: Dict[str, Any], values: Dict
         changed = [field for field, value in values.items() if value != community[field]]
         if not changed:
             return
-        # What people wrote for the members only never becomes public
+        # What people shared with the members only never becomes public
         if "visibility" in changed and values["visibility"] == "public" and await conn.fetchval(
-            "SELECT 1 FROM forum_posts WHERE community_id = $1 AND NOT is_deleted LIMIT 1", community["community_id"]
+            """
+            SELECT EXISTS (SELECT 1 FROM forum_posts WHERE community_id = $1 AND NOT is_deleted)
+                OR EXISTS (SELECT 1 FROM events WHERE community_id = $1)
+                OR EXISTS (SELECT 1 FROM resources WHERE community_id = $1)
+            """,
+            community["community_id"],
         ):
-            raise ApprovalError(409, "HAS_POSTS", "People wrote here for the members only, so this community can't become public")
+            raise ApprovalError(409, "HAS_POSTS", "People shared things here for the members only, so this community can't become public")
         await conn.execute(
             f"UPDATE communities SET {', '.join(f'{field} = ${n}' for n, field in enumerate(changed, 2))}, updated_at = NOW() "
             "WHERE community_id = $1",
@@ -488,21 +513,21 @@ async def pin_post(conn, slug: str, moderator: Dict[str, Any], post_id: str, pin
         raise ApprovalError(404, "NOT_FOUND", "We couldn't find this post")
 
 
-async def tell_moderators_post_waiting(conn, post: Dict[str, Any]) -> bool:
-    """False when the community has nobody to approve posts, so the VOCHE Team does it."""
+async def tell_moderators_waiting(conn, community_id: Any, what: str, title: str, author_id: Any) -> bool:
+    """what: post, event or resource. False when the community has nobody to approve it, so the VOCHE Team does it."""
     rows = await conn.fetch(
         """
         SELECT m.user_id, c.name, c.slug FROM community_members m JOIN communities c USING (community_id)
         JOIN users u ON u.id = m.user_id AND u.status = 'active'
         WHERE m.community_id = $1 AND m.status = 'active' AND m.role = ANY($2::text[]) AND m.user_id <> $3
         """,
-        post["community_id"], list(MODERATORS), post["user_id"],
+        community_id, list(MODERATORS), author_id,
     )
     if not rows:
         return False
     await NotificationService(conn).notify_bulk([str(row["user_id"]) for row in rows], NotificationType.COMMUNITY_UPDATE, {
-        "title": f"New post in {rows[0]['name']}",
-        "message": f"\"{post['title']}\" is waiting for approval.",
+        "title": f"New {what} in {rows[0]['name']}",
+        "message": f"\"{title}\" is waiting for approval.",
         "link": f"/community/{rows[0]['slug']}?tab=manage",
     })
     return True

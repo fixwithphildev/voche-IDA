@@ -23,7 +23,8 @@ class Reportable:
     """How to find one type of content that can be reported.
 
     sql takes a list of ids ($1) and returns: target_id, author_id, title, content and
-    visible (can members see it? only visible content can be reported).
+    visible (can members see it? only visible content can be reported), and community_id if it belongs to one:
+    then only the people who can read that community can report it.
     link is its page in the app, with {id} in it."""
     sql: str
     link: Optional[str] = None
@@ -57,7 +58,7 @@ REPORTABLE: Dict[str, Reportable] = {
     ),
     "event": Reportable(
         """
-        SELECT event_id AS target_id, created_by AS author_id, title, description AS content,
+        SELECT event_id AS target_id, created_by AS author_id, community_id, title, description AS content,
                approval_status = 'approved' AS visible
         FROM events WHERE event_id = ANY($1::uuid[])
         """,
@@ -65,7 +66,7 @@ REPORTABLE: Dict[str, Reportable] = {
     ),
     "resource": Reportable(
         """
-        SELECT resource_id AS target_id, submitted_by AS author_id, title, description AS content,
+        SELECT resource_id AS target_id, submitted_by AS author_id, community_id, title, description AS content,
                approval_status = 'approved' AS visible
         FROM resources WHERE resource_id = ANY($1::uuid[])
         """,

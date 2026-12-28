@@ -1,8 +1,9 @@
 """
 Resources that members submit and events they suggest: who may submit, uploaded files,
-and the admin's decision (with a notification, an email and an audit log entry).
+and the decision (with a notification, an email and an audit log entry).
 
-Admins' own resources and events are published straight away; everything else waits as "pending".
+Those for all of VOCHE are decided by the VOCHE Team, those of a community by its moderators (item_access).
+Admins' own ones, and in a community its moderators' own, are published straight away; everything else waits as "pending".
 """
 import logging
 import uuid
@@ -12,12 +13,15 @@ from app.core.roles import is_admin, HEALTH_WORKER
 from fastapi import HTTPException, UploadFile
 
 from app.core.config import settings
+from app.core.errors import ApprovalError
 from app.models.event_model import EventModel
 from app.models.resource_model import ResourceModel
 from app.models.user_model import UserModel
 from app.schemas.notification import NotificationType
 from app.services.audit_service import AuditService
+from app.services.community_space_service import tell_moderators_waiting
 from app.services.email import EmailService
+from app.services.item_access import in_community, moderating
 from app.services.notification_service import NotificationService
 from app.services.storage_service import get_private_storage
 
@@ -40,14 +44,6 @@ CANT_SUBMIT = (
     "and admins can share resources."
 )
 VERIFY_FIRST = "Verify your medical license first, then you can share resources."
-
-
-class ApprovalError(Exception):
-    def __init__(self, status_code: int, code: str, message: str):
-        super().__init__(message)
-        self.status_code = status_code
-        self.code = code
-        self.message = message
 
 
 # ======================================================================
@@ -140,96 +136,123 @@ async def delete_resource_file(key: Optional[str]) -> None:
 
 
 # ======================================================================
-# Admin decisions
+# Decisions
 # ======================================================================
-async def decide_resource(conn, resource_id: str, admin: Dict[str, Any], decision: str, reason: Optional[str]) -> Dict[str, Any]:
+async def decide_resource(conn, resource_id: str, moderator: Dict[str, Any], decision: str, reason: Optional[str]) -> Dict[str, Any]:
     model = ResourceModel(conn)
     new_status = "approved" if decision == "approve" else "rejected"
     async with conn.transaction():
         resource = await model.get_for_decision(resource_id)
         if not resource:
             raise ApprovalError(404, "NOT_FOUND", "Resource not found")
+        await moderating(conn, moderator, resource["community_id"], "Resource")
         if resource["approval_status"] != "pending":
             raise ApprovalError(409, "ALREADY_DECIDED", f"This resource is already {resource['approval_status']}")
-        updated = await model.set_approval(resource_id, new_status, str(admin["id"]), reason)
+        updated = await model.set_approval(resource_id, new_status, str(moderator["id"]), reason)
         await AuditService(conn).log_action(
-            user_id=str(admin["id"]),
+            user_id=str(moderator["id"]),
             action=f"resource.{new_status}",
             target_type="resource",
             target_id=resource_id,
-            metadata={"title": resource["title"], "reason": reason, "submitted_by": _str(resource["submitted_by"])},
+            metadata={"title": resource["title"], "reason": reason, "submitted_by": _str(resource["submitted_by"]),
+                      **in_community(resource)},
         )
 
     title = resource["title"]
     if new_status == "approved":
         message = {
             "title": "Your resource is published",
-            "message": f"\"{title}\" was approved and is now in the Resources hub.",
+            "message": f"\"{title}\" was approved and is now in {resource['community_name'] or 'the Resources hub'}.",
             "link": f"/resources/{resource_id}",
         }
     else:
         message = {
             "title": "Your resource wasn't approved",
             "message": f"\"{title}\" wasn't approved. Reason: {reason}",
-            "link": "/resources",
+            "link": _list_of(resource, "resources"),
         }
     await tell_user(conn, resource["submitted_by"], NotificationType.RESOURCE_UPDATE, message)
     return updated
 
 
-async def decide_event(conn, event_id: str, admin: Dict[str, Any], decision: str, reason: Optional[str]) -> Dict[str, Any]:
+async def decide_event(conn, event_id: str, moderator: Dict[str, Any], decision: str, reason: Optional[str]) -> Dict[str, Any]:
     model = EventModel(conn)
     new_status = "approved" if decision == "approve" else "rejected"
     async with conn.transaction():
         event = await model.get_for_decision(event_id)
         if not event:
             raise ApprovalError(404, "NOT_FOUND", "Event not found")
+        await moderating(conn, moderator, event["community_id"], "Event")
         if event["approval_status"] != "pending":
             raise ApprovalError(409, "ALREADY_DECIDED", f"This event is already {event['approval_status']}")
-        updated = await model.set_approval(event_id, new_status, str(admin["id"]), reason)
+        updated = await model.set_approval(event_id, new_status, str(moderator["id"]), reason)
         await AuditService(conn).log_action(
-            user_id=str(admin["id"]),
+            user_id=str(moderator["id"]),
             action=f"event.{new_status}",
             target_type="event",
             target_id=event_id,
-            metadata={"title": event["title"], "reason": reason, "created_by": _str(event["created_by"])},
+            metadata={"title": event["title"], "reason": reason, "created_by": _str(event["created_by"]), **in_community(event)},
         )
 
     title = event["title"]
     if new_status == "approved":
         message = {
             "title": "Your event is published",
-            "message": f"\"{title}\" was approved and is now listed in Events.",
+            "message": f"\"{title}\" was approved and is now listed in {event['community_name'] or 'Events'}.",
             "link": f"/events/{event_id}",
         }
     else:
         message = {
             "title": "Your event suggestion wasn't approved",
             "message": f"\"{title}\" wasn't approved. Reason: {reason}",
-            "link": "/events",
+            "link": _list_of(event, "events"),
         }
     await tell_user(conn, event["created_by"], NotificationType.EVENT_UPDATE, message)
     return updated
 
 
-async def tell_admins_resource_submitted(conn, resource: Dict[str, Any]) -> None:
-    """Let the VOCHE Team know a resource is waiting for review."""
+def _list_of(item: Dict[str, Any], what: str) -> str:
+    """The page with the others: of its community, or of all of VOCHE."""
+    return f"/community/{item['community_slug']}?tab={what}" if item["community_slug"] else f"/{what}"
+
+
+async def tell_resource_submitted(conn, resource: Dict[str, Any]) -> None:
+    """Let those who approve it know that a resource is waiting."""
+    if await _tell_its_moderators(conn, resource, "resource", resource["submitted_by"]):
+        return
     name = await UserModel(conn).get_display_name(resource["submitted_by"], "A member")
     await tell_admins(conn, NotificationType.RESOURCE_UPDATE, {
         "title": "New resource to review",
-        "message": f"{name} shared \"{resource['title']}\". It is waiting for approval.",
+        "message": f"{name} shared \"{resource['title']}\"{_where(resource)}. It is waiting for approval.",
         "link": "/admin?tab=moderation",
     }, include_security=True)
 
 
-async def tell_admins_event_suggested(conn, event: Dict[str, Any]) -> None:
-    """Let the VOCHE Team know an event suggestion is waiting for review."""
+async def tell_event_suggested(conn, event: Dict[str, Any]) -> None:
+    """Let those who approve it know that an event is waiting."""
+    if await _tell_its_moderators(conn, event, "event", event["created_by"]):
+        return
     name = await UserModel(conn).get_display_name(event["created_by"], "A member")
     await tell_admins(conn, NotificationType.EVENT_UPDATE, {
         "title": "New event to review",
-        "message": f"{name} suggested \"{event['title']}\". It is waiting for approval.",
+        "message": f"{name} suggested \"{event['title']}\"{_where(event)}. It is waiting for approval.",
         "link": "/admin?tab=moderation",
     }, include_security=True)
+
+
+async def _tell_its_moderators(conn, item: Dict[str, Any], what: str, author_id: Any) -> bool:
+    """False when it is for the VOCHE Team. A failure never undoes the submission."""
+    if not item["community_id"]:
+        return False
+    try:
+        return await tell_moderators_waiting(conn, item["community_id"], what, item["title"], author_id)
+    except Exception as e:  # noqa: BLE001
+        logger.warning(f"Could not tell the moderators about a new {what}: {e}")
+        return False
+
+
+def _where(item: Dict[str, Any]) -> str:
+    return f" in {item['community_name']}" if item["community_name"] else ""
 
 
 async def tell_admins(conn, notif_type: NotificationType, message: Dict[str, Any], include_security: bool = False) -> None:

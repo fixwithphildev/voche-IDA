@@ -1449,6 +1449,9 @@ CREATE TABLE events (
 
     cancel_reason VARCHAR(500),                   -- shown on the event's page when its status is cancelled
 
+    -- Only for the people who can read this community. NULL: for all of VOCHE (migration 042)
+    community_id UUID REFERENCES communities(community_id),
+
     -- Timestamps
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW(),
@@ -1545,6 +1548,9 @@ CREATE TABLE resources (
     file_name VARCHAR(255),
     file_type VARCHAR(100),
     file_size INTEGER,
+
+    -- Only for the people who can read this community. NULL: for all of VOCHE (migration 042)
+    community_id UUID REFERENCES communities(community_id),
 
     -- Timestamps
     created_at TIMESTAMPTZ DEFAULT NOW(),

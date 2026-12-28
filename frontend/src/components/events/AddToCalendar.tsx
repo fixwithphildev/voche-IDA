@@ -31,7 +31,7 @@ export function AddToCalendar({ event }: { event: Event }) {
           </a>
         </DropdownMenuItem>
         <DropdownMenuItem asChild className={itemClass}>
-          <a href={eventService.calendarFile(event.event_id)}>
+          <a href={eventService.calendarFile(event)}>
             <Smartphone size={16} className="shrink-0" /> iPhone, Outlook and others
           </a>
         </DropdownMenuItem>

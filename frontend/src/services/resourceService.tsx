@@ -12,6 +12,8 @@ export interface ResourceFilters {
   sort?: string;
   language?: string;
   featured?: boolean;
+  /** The resources of this community. Without it: those for all of VOCHE */
+  communityId?: string;
 }
 
 export interface ResourcesResponse {
@@ -39,6 +41,7 @@ export const resourceService = {
       params.append("language", filters.language);
     if (filters.featured !== undefined && filters.featured !== null)
       params.append("featured", String(filters.featured));
+    if (filters.communityId) params.append("community_id", filters.communityId);
 
     const response = await apiClient.get<ResourcesResponse>(
       `${RESOURCES.LIST}?${params.toString()}`,
@@ -92,7 +95,7 @@ export const resourceService = {
   },
 
   getMine: async (): Promise<ResourcesResponse> => {
-    const response = await apiClient.get<ResourcesResponse>(RESOURCES.MINE);
+    const response = await apiClient.get<ResourcesResponse>(RESOURCES.MINE, { params: { limit: 100 } });
     return response.data;
   },
 

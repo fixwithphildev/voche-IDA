@@ -1,12 +1,17 @@
 """An event for someone's own calendar: when it really starts, and the file that iPhone, Outlook and others open."""
+import hashlib
+import hmac
 import re
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
+
+import jwt
 
 from app.core.config import settings
 
 # Nobody is asked when an event ends. The website uses the same length for Google Calendar (utils/events.ts).
 LENGTH = timedelta(hours=1)
+KEY_LIFETIME = timedelta(days=1)  # a page can stay open for hours before someone clicks
 
 _zone_names: set[str] = set()
 
@@ -23,6 +28,25 @@ async def add_start_times(conn, events: List[Dict[str, Any]]) -> None:
     moments = {str(r["event_id"]): r["moment"] for r in rows}
     for event in events:
         event["starts_at"] = moments.get(str(event["event_id"]))
+
+
+def _signing_key() -> bytes:
+    return hmac.new(settings.secret_key.encode(), b"voche calendar files", hashlib.sha256).digest()
+
+
+def calendar_key(event_id: Any) -> str:
+    """Phones open the calendar file without a sign-in. For an event of a community its address has this key in it, which
+    only the people who can see the event get."""
+    expires_at = datetime.now(timezone.utc) + KEY_LIFETIME
+    return jwt.encode({"sub": str(event_id), "exp": expires_at}, _signing_key(), algorithm="HS256")
+
+
+def key_opens(key: Optional[str], event_id: Any) -> bool:
+    try:
+        claims = jwt.decode(key or "", _signing_key(), algorithms=["HS256"], options={"require": ["exp", "sub"]})
+    except jwt.PyJWTError:
+        return False
+    return claims["sub"] == str(event_id)
 
 
 def _text(value: str) -> str:

@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { PageHeader } from '../../components/ui/PageHeader';
 
 // Change this whenever the wording of the privacy policy or the terms changes.
-export const LEGAL_UPDATED = '27 December 2026';
+export const LEGAL_UPDATED = '28 December 2026';
 export const LEGAL_EMAIL = 'info@id-alliance.org';
 
 export interface LegalSection {

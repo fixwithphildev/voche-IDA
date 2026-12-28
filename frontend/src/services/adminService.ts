@@ -150,8 +150,9 @@ export const adminService = {
   },
 
   // Resources and events waiting for approval
-  getPendingResources: async (page = 1): Promise<Page<PendingResource>> => {
-    const response = await apiClient.get(RESOURCES.PENDING, { params: { page, limit: 50 } });
+  /** All of them for the VOCHE Team, or those of one community for its moderators. The same goes for the events. */
+  getPendingResources: async (page = 1, communityId?: string): Promise<Page<PendingResource>> => {
+    const response = await apiClient.get(RESOURCES.PENDING, { params: { page, limit: 50, community_id: communityId } });
     return response.data;
   },
 
@@ -160,8 +161,8 @@ export const adminService = {
     return response.data;
   },
 
-  getPendingEvents: async (page = 1): Promise<Page<PendingEvent>> => {
-    const response = await apiClient.get(EVENTS.PENDING, { params: { page, limit: 50 } });
+  getPendingEvents: async (page = 1, communityId?: string): Promise<Page<PendingEvent>> => {
+    const response = await apiClient.get(EVENTS.PENDING, { params: { page, limit: 50, community_id: communityId } });
     return response.data;
   },
 

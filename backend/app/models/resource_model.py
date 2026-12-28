@@ -2,7 +2,8 @@ import json
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 from app.models.base_model import DBModel
-from app.core.roles import is_security
+from app.services.community_space_service import Access
+from app.services.item_access import COMMUNITY_COLUMNS, READABLE_ITEM_SQL
 
 # What any reader may see about a resource (the storage key of its file stays internal)
 PUBLIC_COLUMNS = """
@@ -12,7 +13,8 @@ PUBLIC_COLUMNS = """
     approval_status, (file_key IS NOT NULL) AS has_file, file_name, file_type, file_size,
     created_at, updated_at
 """
-SUBMISSION_COLUMNS = PUBLIC_COLUMNS + ", submitted_by, rejection_reason, reviewed_at"
+SUBMISSION_COLUMNS = f"""{PUBLIC_COLUMNS}, submitted_by, rejection_reason, reviewed_at,
+    {COMMUNITY_COLUMNS.format(table='resources')}"""
 
 
 def _clean_tags(item: Dict[str, Any]) -> Dict[str, Any]:
@@ -26,13 +28,13 @@ def _clean_tags(item: Dict[str, Any]) -> Dict[str, Any]:
     return item
 
 
-def can_view_resource(resource: Dict[str, Any], viewer: Optional[Dict[str, Any]]) -> bool:
-    """Approved resources are public. Others only show to the person who submitted them and to the VOCHE Team."""
-    if resource.get("approval_status", "approved") == "approved":
-        return True
-    if not viewer:
+def can_view_resource(resource: Dict[str, Any], viewer: Optional[Dict[str, Any]], access: Optional[Access]) -> bool:
+    """Everyone who can read where it belongs (access, from item_access) sees an approved resource. Another one only
+    shows to the person who submitted it and to those who approve it."""
+    if not access:
         return False
-    return is_security(viewer) or str(resource.get("submitted_by")) == str(viewer.get("id"))
+    return (resource["approval_status"] == "approved" or access.can_moderate
+            or bool(viewer) and str(resource["submitted_by"]) == str(viewer["id"]))
 
 
 class ResourceModel(DBModel):
@@ -51,15 +53,17 @@ class ResourceModel(DBModel):
         featured: Optional[bool] = None,
         search: Optional[str] = None,
         sort: str = "newest",
+        community_id: Optional[str] = None,
     ) -> Dict[str, Any]:
+        """The resources of one community (check first who may read it), or those for all of VOCHE."""
         params: list = []
 
         def add_param(value: Any) -> str:
             params.append(value)
             return f"${len(params)}"
 
-        # The public hub only lists approved resources
         conditions = ["approval_status = 'approved'"]
+        conditions.append(f"community_id = {add_param(community_id)}" if community_id else "community_id IS NULL")
 
         if resource_type:
             ph = add_param(resource_type)
@@ -115,10 +119,8 @@ class ResourceModel(DBModel):
             },
         }
 
-    async def get_resource_details(
-        self, resource_id: str, viewer: Optional[Dict[str, Any]] = None
-    ) -> Optional[Dict[str, Any]]:
-        """The resource with its reviews, or None if it doesn't exist or this viewer may not see it."""
+    async def get_resource_details(self, resource_id: str) -> Optional[Dict[str, Any]]:
+        """The resource with its reviews and others from the same place. Check first who may see it."""
         query = f"""
             SELECT {SUBMISSION_COLUMNS}
             FROM resources
@@ -129,8 +131,6 @@ class ResourceModel(DBModel):
             return None
 
         data = _clean_tags(self._record_to_dict(record))
-        if not can_view_resource(data, viewer):
-            return None
 
         # ratings count
         count_query = "SELECT COUNT(*) FROM resource_ratings WHERE resource_id = $1"
@@ -153,10 +153,11 @@ class ResourceModel(DBModel):
             SELECT {PUBLIC_COLUMNS}
             FROM resources
             WHERE category = $1 AND resource_id != $2 AND approval_status = 'approved'
+              AND community_id IS NOT DISTINCT FROM $3
             ORDER BY downloads DESC, rating DESC
             LIMIT 3
         """
-        related = await self.conn.fetch(related_query, data["category"], resource_id)
+        related = await self.conn.fetch(related_query, data["category"], resource_id, data["community_id"])
         data["related_resources"] = [_clean_tags(r) for r in self._records_to_list(related)]
 
         return data
@@ -169,7 +170,7 @@ class ResourceModel(DBModel):
     async def get_file_info(self, resource_id: str) -> Optional[Dict[str, Any]]:
         row = await self.conn.fetchrow(
             """
-            SELECT resource_id, approval_status, submitted_by, requires_auth,
+            SELECT resource_id, approval_status, submitted_by, requires_auth, community_id,
                    url, file_key, file_name, file_type
             FROM resources WHERE resource_id = $1
             """,
@@ -187,6 +188,7 @@ class ResourceModel(DBModel):
         approval_status: str,
         organization_id: Optional[str] = None,
         file_info: Optional[Dict[str, Any]] = None,
+        community_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         file_info = file_info or {}
         row = await self.conn.fetchrow(
@@ -196,7 +198,7 @@ class ResourceModel(DBModel):
                 organization_id, tags, requires_auth,
                 approval_status, submitted_by, published_date,
                 reviewed_by, reviewed_at,
-                file_key, file_name, file_type, file_size
+                file_key, file_name, file_type, file_size, community_id
             )
             VALUES (
                 $1, $2, $3, $4, $5, $6, $7, $8,
@@ -204,7 +206,7 @@ class ResourceModel(DBModel):
                 $12::varchar, $13::uuid, CASE WHEN $12::varchar = 'approved' THEN CURRENT_DATE ELSE NULL END,
                 CASE WHEN $12::varchar = 'approved' THEN $13::uuid ELSE NULL END,
                 CASE WHEN $12::varchar = 'approved' THEN NOW() ELSE NULL END,
-                $14, $15, $16, $17
+                $14, $15, $16, $17, $18
             )
             RETURNING {SUBMISSION_COLUMNS}
             """,
@@ -213,15 +215,17 @@ class ResourceModel(DBModel):
             organization_id, json.dumps(payload.get("tags") or []), bool(payload.get("requires_auth")),
             approval_status, submitted_by,
             file_info.get("file_key"), file_info.get("file_name"), file_info.get("file_type"), file_info.get("file_size"),
+            community_id,
         )
         return _clean_tags(self._record_to_dict(row))
 
     async def list_by_submitter(self, user_id: str, page: int = 1, limit: int = 20) -> Dict[str, Any]:
-        total = await self.conn.fetchval("SELECT COUNT(*) FROM resources WHERE submitted_by = $1", user_id) or 0
+        mine = f"submitted_by = $1 AND {READABLE_ITEM_SQL.format(table='resources', me='$1')}"
+        total = await self.conn.fetchval(f"SELECT COUNT(*) FROM resources WHERE {mine}", user_id) or 0
         rows = await self.conn.fetch(
             f"""
             SELECT {SUBMISSION_COLUMNS} FROM resources
-            WHERE submitted_by = $1
+            WHERE {mine}
             ORDER BY created_at DESC
             OFFSET $2 LIMIT $3
             """,
@@ -232,17 +236,19 @@ class ResourceModel(DBModel):
             "meta": {"total": total, "page": page, "limit": limit, "pages": (total + limit - 1) // limit},
         }
 
-    async def list_pending(self, page: int = 1, limit: int = 20) -> Dict[str, Any]:
-        total = await self.conn.fetchval("SELECT COUNT(*) FROM resources WHERE approval_status = 'pending'") or 0
+    async def list_pending(self, page: int = 1, limit: int = 20, community_id: Optional[str] = None) -> Dict[str, Any]:
+        """Of one community, or all of them."""
+        waiting = "approval_status = 'pending' AND ($1::uuid IS NULL OR community_id = $1)"
+        total = await self.conn.fetchval(f"SELECT COUNT(*) FROM resources WHERE {waiting}", community_id) or 0
         rows = await self.conn.fetch(
             f"""
             SELECT s.*, u.display_name AS submitter_name, u.email AS submitter_email, u.user_type AS submitter_type
-            FROM (SELECT {SUBMISSION_COLUMNS} FROM resources WHERE approval_status = 'pending') s
+            FROM (SELECT {SUBMISSION_COLUMNS} FROM resources WHERE {waiting}) s
             LEFT JOIN users u ON u.id = s.submitted_by
             ORDER BY s.created_at ASC
-            OFFSET $1 LIMIT $2
+            OFFSET $2 LIMIT $3
             """,
-            (page - 1) * limit, limit,
+            community_id, (page - 1) * limit, limit,
         )
         return {
             "data": [_clean_tags(r) for r in self._records_to_list(rows)],
@@ -251,7 +257,10 @@ class ResourceModel(DBModel):
 
     async def get_for_decision(self, resource_id: str) -> Optional[Dict[str, Any]]:
         row = await self.conn.fetchrow(
-            "SELECT resource_id, title, approval_status, submitted_by FROM resources WHERE resource_id = $1 FOR UPDATE",
+            f"""
+            SELECT resource_id, title, approval_status, submitted_by, {COMMUNITY_COLUMNS.format(table='resources')}
+            FROM resources WHERE resource_id = $1 FOR UPDATE
+            """,
             resource_id,
         )
         return self._record_to_dict(row) if row else None

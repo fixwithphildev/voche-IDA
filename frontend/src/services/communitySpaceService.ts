@@ -35,6 +35,8 @@ export interface Space extends SpaceSummary {
   can_name_admins: boolean;
   waiting_requests: number;
   waiting_posts: number;
+  /** Events and resources */
+  waiting_items: number;
 }
 
 export interface SpaceMember {

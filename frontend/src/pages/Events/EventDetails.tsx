@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { Skeleton } from '../../components/ui/skeleton';
@@ -30,7 +30,6 @@ import { WatchRecording } from '../../components/events/WatchRecording';
 import {
   canBePlanned, canHaveRecording, eventDay, eventTime, isEventOver, isEventPassed, siteName, timeForMe,
 } from '../../utils/events';
-import { isSecurity } from '../../utils/userTypes';
 import type { Event } from '../../types/db';
 
 import {
@@ -41,8 +40,11 @@ import {
 } from '../../hooks/useEvents';
 import { usePageTitle } from '../../utils/pageTitle';
 
-/** Where to watch it. The VOCHE Team adds the link here. */
-function RecordingCard({ event, isTeam }: { event: Event; isTeam: boolean }) {
+/** Who runs the event: the VOCHE Team, and in a community also its moderators. */
+const whoRunsIt = (event: Event) => (event.community_slug ? 'the moderators and the VOCHE Team' : 'the VOCHE Team');
+
+/** Where to watch it. Those who run the event add the link here. */
+function RecordingCard({ event }: { event: Event }) {
   const [sure, setSure] = useState(false);
   const remove = useRemoveRecording(event.event_id);
   const link = event.recording_link;
@@ -61,12 +63,12 @@ function RecordingCard({ event, isTeam }: { event: Event; isTeam: boolean }) {
   }, [link]);
 
   if (!link) {
-    if (!isTeam || !canHaveRecording(event)) return null;
+    if (!event.can_change || !canHaveRecording(event)) return null;
     return (
       <Card ref={box} tabIndex={-1} className="p-6 border-dashed shadow-none flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="font-bold">Is there a recording?</h2>
-          <p className="text-sm text-muted-foreground">Add the link, and everyone can watch it here. Only the VOCHE Team sees this box.</p>
+          <p className="text-sm text-muted-foreground">Add the link, and {event.community_name ? `the people in ${event.community_name}` : 'everyone'} can watch it here. Only {whoRunsIt(event)} can see this box.</p>
         </div>
         <RecordingModal event={event}>
           <Button className="gap-2 shrink-0 cursor-pointer"><Plus size={16} /> Add recording</Button>
@@ -83,9 +85,9 @@ function RecordingCard({ event, isTeam }: { event: Event; isTeam: boolean }) {
         </div>
         <WatchRecording link={link} size="lg" className="gap-2 font-semibold shrink-0" />
       </div>
-      {isTeam && (
+      {event.can_change && (
         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-          <span className="text-sm text-muted-foreground mr-auto">For the VOCHE Team</span>
+          <span className="text-sm text-muted-foreground mr-auto">For {whoRunsIt(event)}</span>
           {sure ? (
             <>
               <Button size="sm" variant="destructive" className="cursor-pointer" disabled={remove.isPending} onClick={() => remove.mutate()}>Yes, remove it</Button>
@@ -105,12 +107,12 @@ function RecordingCard({ event, isTeam }: { event: Event; isTeam: boolean }) {
   );
 }
 
-/** For the VOCHE Team: correct it, or call it off. */
+/** For those who run the event: correct it, or call it off. */
 function TeamCard({ event, onCancelled }: { event: Event; onCancelled: () => void }) {
   if (event.status === 'cancelled' || (event.approval_status ?? 'approved') !== 'approved') return null;
   return (
     <Card className="p-4 border-dashed shadow-none flex flex-wrap items-center gap-2">
-      <span className="text-sm text-muted-foreground mr-auto pl-2">For the VOCHE Team</span>
+      <span className="text-sm text-muted-foreground mr-auto pl-2">For {whoRunsIt(event)}</span>
       <ChangeEventModal event={event}>
         <Button size="sm" variant="outline" className="gap-2 cursor-pointer"><Pencil size={14} /> Change event</Button>
       </ChangeEventModal>
@@ -167,7 +169,7 @@ function JoinOnline({ event, isRegistered }: { event: Event; isRegistered: boole
         It opens on {siteName(link)}, in a new tab.{' '}
         {isRegistered
           ? 'Please keep the link to yourself: it is only for people who registered.'
-          : 'You see it because you suggested this event or are in the VOCHE Team. Others get it when they register.'}
+          : 'You see it because you suggested this event or help to run it. Others get it when they register.'}
       </p>
     </div>
   );
@@ -176,7 +178,7 @@ function JoinOnline({ event, isRegistered }: { event: Event; isRegistered: boole
 export default function EventDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { isAuthenticated, openAuthModal, user } = useAuthContext();
+  const { isAuthenticated, openAuthModal } = useAuthContext();
 
   const { data: event, isLoading, isError } = useEventById(id);
   usePageTitle(event?.title);
@@ -211,6 +213,7 @@ export default function EventDetail() {
     return (
       <div className="container mx-auto p-8 text-center">
         <h1 className="text-2xl font-bold mb-4">Event not found</h1>
+        {!isAuthenticated && <p className="mb-6 text-muted-foreground">If it is an event of your community, sign in first.</p>}
         <Button onClick={() => navigate('/events')} className="cursor-pointer">Return to Events</Button>
       </div>
     );
@@ -246,15 +249,16 @@ export default function EventDetail() {
   const cancelled = event.status === 'cancelled';
   const over = isEventOver(event);
   const myTime = timeForMe(event);
+  const list = event.community_slug ? `/community/${event.community_slug}?tab=events` : '/events';
 
   return (
     <div className="container mx-auto p-4 md:p-8 space-y-8 animate-in fade-in duration-500">
       <Button
         variant="ghost"
-        onClick={() => navigate('/events')}
-        className="mb-4 pl-0 hover:pl-2 transition-all cursor-pointer"
+        onClick={() => navigate(list)}
+        className="mb-4 h-auto whitespace-normal pl-0 text-left hover:pl-2 transition-all cursor-pointer"
       >
-        <ArrowLeft size={16} className="mr-2" /> Back to Events
+        <ArrowLeft size={16} className="mr-2 shrink-0" /> Back to {event.community_name ?? 'Events'}
       </Button>
 
       <PageHeader
@@ -267,13 +271,24 @@ export default function EventDetail() {
       <div className="grid lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2 space-y-8 min-w-0">
           {cancelled && <CancelledCard reason={event.cancel_reason} takeFocus={justCancelled} />}
-          {isSecurity(user) && <TeamCard event={event} onCancelled={() => setJustCancelled(true)} />}
-          <RecordingCard event={event} isTeam={isSecurity(user)} />
+          {event.approval_status === 'pending' && (
+            <Card className="p-4 border-dashed shadow-none text-sm" role="status">
+              <p className="font-semibold">Waiting for approval</p>
+              <p className="text-muted-foreground">Until then, only {whoRunsIt(event)} and the person who suggested it can see it.</p>
+            </Card>
+          )}
+          {event.can_change && <TeamCard event={event} onCancelled={() => setJustCancelled(true)} />}
+          <RecordingCard event={event} />
           <Card className="p-8 border-border/60 shadow-sm">
             <h2 className="text-xl font-bold mb-6 flex items-center gap-2">
               <Building className="text-accent" />
               Event Details
             </h2>
+            {event.community_slug && (
+              <p className="-mt-3 mb-6 text-sm text-muted-foreground">
+                An event of <Link to={`/community/${event.community_slug}`} className="text-primary-color underline">{event.community_name}</Link>
+              </p>
+            )}
 
             <div className="grid md:grid-cols-2 gap-6 mb-8">
               <div className="space-y-4">

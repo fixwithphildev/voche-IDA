@@ -60,7 +60,7 @@ export default function ResourceDetail() {
     isLoading,
     isError,
   } = useQuery<Resource>({
-    queryKey: ["resource", id],
+    queryKey: ["resource", id, user?.id], // one of a community is not for everyone, so signing in loads it again
     queryFn: () => resourceService.getById(id!),
     enabled: !!id,
   });
@@ -297,7 +297,7 @@ export default function ResourceDetail() {
   if (isError || !resource) {
     return (
       <div className="container mx-auto p-4">
-        <Card className="p-16 text-center border-dashed">
+        <Card className="p-8 sm:p-16 text-center border-dashed">
           <BookOpen
             size={48}
             className="mx-auto mb-4 text-muted-foreground/30"
@@ -305,6 +305,7 @@ export default function ResourceDetail() {
           <h1 className="text-xl font-semibold mb-2">Resource not found</h1>
           <p className="text-muted-foreground mb-6">
             This resource doesn't exist or has been removed.
+            {!isAuthenticated && " If it belongs to your community, sign in first."}
           </p>
           <Button onClick={() => navigate("/resources")} className="cursor-pointer">
             Back to Resources
@@ -321,11 +322,11 @@ export default function ResourceDetail() {
     <div className="container mx-auto p-4 max-w-4xl space-y-6 animate-in fade-in duration-300">
       <Button
         variant="ghost"
-        onClick={() => navigate("/resources")}
-        className="gap-2 pl-0 hover:bg-transparent hover:text-primary-color cursor-pointer"
+        onClick={() => navigate(resource.community_slug ? `/community/${resource.community_slug}?tab=resources` : "/resources")}
+        className="h-auto gap-2 whitespace-normal pl-0 text-left hover:bg-transparent hover:text-primary-color cursor-pointer"
       >
-        <ArrowLeft size={16} />
-        Back to Resources
+        <ArrowLeft size={16} className="shrink-0" />
+        Back to {resource.community_name ?? "Resources"}
       </Button>
 
       {approval !== "approved" && (
@@ -343,7 +344,9 @@ export default function ResourceDetail() {
               <>
                 <p className="font-semibold">Waiting for review</p>
                 <p className="text-muted-foreground">
-                  Only you and the admins can see it until it's approved.
+                  {resource.community_slug
+                    ? "Until it's approved, only the moderators, the VOCHE Team and the person who shared it can see it."
+                    : "Only you and the admins can see it until it's approved."}
                 </p>
               </>
             )}
@@ -375,7 +378,7 @@ export default function ResourceDetail() {
       />
 
       <div className="grid lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
+        <div className="lg:col-span-2 space-y-6 min-w-0">
           {/* Locked State */}
           {resource.requires_auth && !isAuthenticated && (
             <Card className="p-6 bg-warning/5 border-warning/20 shadow-sm">
@@ -407,6 +410,11 @@ export default function ResourceDetail() {
             <p className="text-muted-foreground leading-relaxed whitespace-pre-line">
               {resource.description}
             </p>
+            {resource.community_slug && (
+              <p className="mt-4 text-sm text-muted-foreground">
+                Shared in <Link to={`/community/${resource.community_slug}`} className="text-primary-color underline">{resource.community_name}</Link>
+              </p>
+            )}
           </Card>
 
           {/* Tags */}
@@ -429,7 +437,7 @@ export default function ResourceDetail() {
         </div>
 
         {/* Sidebar */}
-        <div className="space-y-6">
+        <div className="space-y-6 min-w-0">
           <Card className="p-6 shadow-lg border-primary/20 bg-card relative overflow-hidden">
             <div className="absolute top-0 right-0 p-4 opacity-5">
               <TypeIcon size={100} />
@@ -504,7 +512,7 @@ export default function ResourceDetail() {
             </div>
           </Card>
 
-          {!hasUserRated ? (
+          {!hasUserRated ? resource.can_rate !== false && approval === "approved" && (
             <Card className="p-6 border-border/60 shadow-sm">
               <h3 id="rate-title" className="font-semibold mb-4">Rate This Resource</h3>
               <div className="space-y-4">

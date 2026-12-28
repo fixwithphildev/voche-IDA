@@ -24,8 +24,10 @@ import { Textarea } from '../ui/textarea';
 import { useTheme } from '../../contexts/ThemeContext';
 import { useAuthContext } from '../../contexts/AuthContext';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
+import type { Space } from '../../services/communitySpaceService';
 import { resourceService } from '../../services/resourceService';
 import { languages } from '../../utils/languages';
+import { RESOURCE_CATEGORIES } from '../../utils/resourceCategories';
 import type { ResourceType } from '../../types/db';
 
 const MB = 1024 * 1024;
@@ -46,7 +48,7 @@ const TYPES: { value: ResourceType; label: string; accepts: string }[] = [
 interface SubmitResourceModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  categories: string[];
+  space?: Space; // share it in this community only
 }
 
 const EMPTY = {
@@ -61,12 +63,13 @@ const EMPTY = {
 
 /**
  * Share an educational resource: a PDF or video file, a link, or both.
- * Admins' resources are published at once; others wait for an admin's approval.
+ * Those of admins, and of moderators in their community, are published at once; others wait for approval.
  */
-export function SubmitResourceModal({ open, onOpenChange, categories }: SubmitResourceModalProps) {
+export function SubmitResourceModal({ open, onOpenChange, space }: SubmitResourceModalProps) {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
   const { user } = useAuthContext();
+  const atOnce = space ? space.can_moderate : user?.platform_role === 'admin'; // without approval
   const { handleError } = useErrorHandler();
   const queryClient = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -126,16 +129,17 @@ export function SubmitResourceModal({ open, onOpenChange, categories }: SubmitRe
       if (link) data.append('url', link);
       if (form.tags.trim()) data.append('tags', form.tags);
       if (file) data.append('file', file);
+      if (space) data.append('community_id', space.community_id);
       return resourceService.submit(data);
     },
     onSuccess: (resource) => {
       queryClient.invalidateQueries({ queryKey: ['resources'] });
-      queryClient.invalidateQueries({ queryKey: ['resources', 'mine'] });
+      queryClient.invalidateQueries({ queryKey: ['community', 'spaces'] }); // how much waits for approval
       if (resource.approval_status === 'approved') {
-        toast.success('Resource published', { description: 'It is now in the Resources hub.' });
+        toast.success('Resource published', { description: `It is now in ${space?.name ?? 'the Resources hub'}.` });
       } else {
         toast.success('Resource sent for review', {
-          description: "An admin will check it. We'll notify you when it's published.",
+          description: `${space ? 'A moderator' : 'An admin'} will check it. We'll notify you when it's published.`,
           duration: 7000,
         });
       }
@@ -158,9 +162,11 @@ export function SubmitResourceModal({ open, onOpenChange, categories }: SubmitRe
         isDark ? 'bg-zinc-900 text-white border-zinc-800' : 'bg-white text-zinc-950 border-zinc-200'
       }`}>
         <DialogHeader>
-          <DialogTitle className={isDark ? 'text-white' : 'text-zinc-950'}>Share a resource</DialogTitle>
+          <DialogTitle className={isDark ? 'text-white' : 'text-zinc-950'}>Share a resource{space && ` in ${space.name}`}</DialogTitle>
           <DialogDescription className={isDark ? 'text-zinc-400' : 'text-zinc-500'}>
-            {user?.platform_role === 'admin'
+            {space
+              ? `${space.visibility === 'public' ? 'Everyone can see it, on the page of this community.' : 'Only the people in this community can see it.'} ${atOnce ? 'It appears at once.' : 'A moderator checks it first.'}`
+              : atOnce
               ? 'As an admin, your resource is published straight away.'
               : 'An admin reviews every resource before it appears in the hub.'}
           </DialogDescription>
@@ -198,7 +204,7 @@ export function SubmitResourceModal({ open, onOpenChange, categories }: SubmitRe
                   <SelectValue placeholder="Choose" />
                 </SelectTrigger>
                 <SelectContent className={menuClass}>
-                  {categories.map((c) => (
+                  {RESOURCE_CATEGORIES.map((c) => (
                     <SelectItem key={c} value={c} className={`cursor-pointer ${optionClass}`}>{c}</SelectItem>
                   ))}
                 </SelectContent>
@@ -330,7 +336,7 @@ export function SubmitResourceModal({ open, onOpenChange, categories }: SubmitRe
             className="gap-2 cursor-pointer"
           >
             {submit.isPending && <Loader2 size={16} className="animate-spin" />}
-            {submit.isPending ? 'Sending...' : user?.platform_role === 'admin' ? 'Publish' : 'Send for review'}
+            {submit.isPending ? 'Sending...' : atOnce ? 'Publish' : 'Send for review'}
           </Button>
         </DialogFooter>
       </DialogContent>

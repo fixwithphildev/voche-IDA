@@ -37,6 +37,13 @@ class SpaceDetails(SpaceSummary):
     can_name_admins: bool
     waiting_requests: int
     waiting_posts: int
+    waiting_items: int  # events and resources
+
+
+class InCommunity(BaseModel):
+    """Where an event or a resource belongs. Empty: it is for all of VOCHE."""
+    community_slug: Optional[str] = None
+    community_name: Optional[str] = None
 
 
 class SpaceMember(BaseModel):

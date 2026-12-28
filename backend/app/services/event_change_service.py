@@ -1,5 +1,5 @@
 """
-Correcting or cancelling a published event. The VOCHE Team only.
+Correcting or cancelling a published event: by the VOCHE Team, and in a community also by its moderators.
 
 Everyone who registered, and whoever suggested it, is told when it starts at another moment, takes place somewhere
 else, gets another link to join, or is cancelled. Other corrections tell nobody.
@@ -8,11 +8,13 @@ import logging
 from datetime import date
 from typing import Any, Dict, List, Optional
 
+from app.core.errors import ApprovalError
 from app.models.event_model import EventModel
 from app.schemas.notification import NotificationType
-from app.services.approval_service import ApprovalError
 from app.services.audit_service import AuditService
+from app.services.community_space_service import readers
 from app.services.event_calendar_service import add_start_times
+from app.services.item_access import in_community, moderating
 from app.services.notification_service import NotificationService
 
 logger = logging.getLogger(__name__)
@@ -22,7 +24,7 @@ async def change_event(conn, event_id: str, member: Dict[str, Any], values: Dict
     """Save the corrected event. Returns what changed and how many people were told."""
     model = EventModel(conn)
     async with conn.transaction():
-        before = await _open_event(model, event_id)
+        before = await _open_event(model, event_id, member)
         changed = [field for field, value in values.items() if value != before[field]]
         if not changed:
             return {"changed": [], "people_told": 0}
@@ -38,7 +40,7 @@ async def change_event(conn, event_id: str, member: Dict[str, Any], values: Dict
         await add_start_times(conn, [after])
         await AuditService(conn).log_action(
             user_id=str(member["id"]), action="event.changed", target_type="event", target_id=event_id,
-            metadata={"title": after["title"], "fields": changed},
+            metadata={"title": after["title"], "fields": changed, **in_community(after)},
         )
 
     news = [] if over else _news(before, after)
@@ -50,13 +52,13 @@ async def cancel_event(conn, event_id: str, member: Dict[str, Any], reason: Opti
     """It stays on VOCHE, marked as cancelled. Returns how many people were told."""
     model = EventModel(conn)
     async with conn.transaction():
-        event = await _open_event(model, event_id)
+        event = await _open_event(model, event_id, member)
         if _is_over(event):
             raise ApprovalError(409, "OVER", "This event has taken place, so you can't cancel it")
         await model.cancel_event(event_id, reason)
         await AuditService(conn).log_action(
             user_id=str(member["id"]), action="event.cancelled", target_type="event", target_id=event_id,
-            metadata={"title": event["title"], "reason": reason},
+            metadata={"title": event["title"], "reason": reason, **in_community(event)},
         )
     message = f"\"{event['title']}\" on {_day(event['event_date'])} is cancelled."
     told = await tell_people(conn, event, str(member["id"]), "An event is cancelled", f"{message} {reason}" if reason else message)
@@ -70,6 +72,8 @@ async def tell_people(conn, event: Dict[str, Any], done_by: str, title: str, mes
         people = set(await EventModel(conn).registered_user_ids(event["event_id"]))
         if event.get("created_by"):
             people.add(str(event["created_by"]))
+        if event["community_id"]:
+            people = set(await readers(conn, event["community_id"], list(people)))
         return await NotificationService(conn).notify_bulk(sorted(people - {done_by}), NotificationType.EVENT_UPDATE, {
             "title": title, "message": message, "link": f"/events/{event['event_id']}",
         })
@@ -78,8 +82,10 @@ async def tell_people(conn, event: Dict[str, Any], done_by: str, title: str, mes
         return 0
 
 
-async def _open_event(model: EventModel, event_id: str) -> Dict[str, Any]:
+async def _open_event(model: EventModel, event_id: str, member: Dict[str, Any]) -> Dict[str, Any]:
     event = await model.get_for_change(event_id)
+    if event:
+        await moderating(model.conn, member, event["community_id"], "Event")
     if not event or event["approval_status"] != "approved":
         raise ApprovalError(404, "NOT_FOUND", "Event not found")
     if event["status"] == "cancelled":

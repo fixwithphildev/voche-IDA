@@ -372,6 +372,10 @@ export interface Event {
   recording_added_at?: string | null;
   cancel_reason?: string | null; // only on the event's own page
   starts_at?: string | null; // the moment itself. Null: its time zone is unknown
+  can_change?: boolean; // you may correct it, cancel it and add its recording. Only on the event's own page
+  calendar_key?: string | null; // opens the calendar file of an event of a community
+  community_slug?: string | null; // null: for all of VOCHE
+  community_name?: string | null;
   is_registered?: boolean; // UI Convenience
 }
 
@@ -386,7 +390,8 @@ export interface EventSuggestion {
   location?: string;
   virtual_link?: string;
   tags?: string[];
-  // Only admins: an event that already took place
+  community_id?: string; // only for the people who can read this community
+  // Only those whose events need no approval: one that already took place
   recording_link?: string;
   people_agreed?: boolean;
 }
@@ -426,6 +431,9 @@ export interface Resource {
   submitted_by?: string | null;
   rejection_reason?: string | null;
   reviewed_at?: string | null;
+  can_rate?: boolean; // only on the resource's own page
+  community_slug?: string | null; // null: for all of VOCHE
+  community_name?: string | null;
   created_at: string;
   updated_at: string;
   ratings_count?: number;

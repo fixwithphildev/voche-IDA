@@ -11,6 +11,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.schemas.community_spaces import InCommunity
+
 
 # ─── Enums ────────────────────────────────────────────────────────────────────
 
@@ -80,7 +82,7 @@ class EventListResponse(BaseModel):
 
 # ─── Response: Event Details ─────────────────────────────────────────────────
 
-class EventDetailResponse(BaseModel):
+class EventDetailResponse(InCommunity):
     event_id: UUID
     title: str
     description: str
@@ -103,6 +105,8 @@ class EventDetailResponse(BaseModel):
     recording_added_at: Optional[datetime] = None
     cancel_reason: Optional[str] = None
     starts_at: Optional[datetime] = None
+    can_change: bool = False  # this person may correct it, cancel it and add its recording
+    calendar_key: Optional[str] = None  # opens the calendar file of an event of a community
     approval_status: str = "approved"
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
@@ -149,7 +153,8 @@ class EventSuggestionRequest(EventFields):
     max_participants: Optional[int] = Field(None, ge=1, le=100000)
     registration_deadline: Optional[datetime] = None
     tags: List[str] = Field(default_factory=list, max_length=10)
-    # Only for admins: an event that already took place, with its recording
+    community_id: Optional[UUID] = None  # only for the people who can read this community
+    # Only for those whose events need no approval: one that already took place, with its recording
     recording_link: Optional[str] = Field(None, max_length=500)
     people_agreed: bool = False
 

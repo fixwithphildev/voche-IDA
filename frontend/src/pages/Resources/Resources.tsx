@@ -36,6 +36,7 @@ import {
 } from "../../components/ui/select";
 import { resourceService } from "../../services/resourceService";
 import type { Resource } from "../../types/db";
+import { RESOURCE_CATEGORIES } from "../../utils/resourceCategories";
 import { CardLink } from "../../components/ui/CardLink";
 
 const resourceTypes = [
@@ -51,14 +52,7 @@ const resourceTypes = [
   { id: "course", name: "Courses", icon: Award, color: "bg-purple-color" },
 ];
 
-const categories = [
-  "All",
-  "Education",
-  "Professional Development",
-  "Public Health",
-  "Advocacy",
-  "Disease Management",
-];
+const categories = ["All", ...RESOURCE_CATEGORIES];
 
 export default function ResourceLibrary() {
   const navigate = useNavigate();
@@ -125,8 +119,9 @@ export default function ResourceLibrary() {
     queryFn: resourceService.getMine,
     enabled: canSubmit,
   });
-  // Published ones are in the list below; show what is still waiting or was turned down
-  const openSubmissions = (mine?.data ?? []).filter((r) => r.approval_status !== "approved");
+  // Published ones are in the list below; show what is still waiting or was turned down.
+  // What was sent to a community is on the page of that community
+  const openSubmissions = (mine?.data ?? []).filter((r) => r.approval_status !== "approved" && !r.community_slug);
 
   const getTypeIcon = (type: string) => {
     const typeConfig = resourceTypes.find((t) => t.id === type);
@@ -208,7 +203,6 @@ export default function ResourceLibrary() {
         <SubmitResourceModal
           open={isSubmitOpen}
           onOpenChange={setIsSubmitOpen}
-          categories={categories.filter((c) => c !== "All")}
         />
       )}
 
