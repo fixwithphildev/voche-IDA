@@ -63,7 +63,8 @@ export default function AdminDashboard() {
   const tab: TabId = TABS.some(t => t.id === asked) ? (asked as TabId) : 'moderation';
   const queues = overview.data?.queues;
   const counts: Partial<Record<TabId, number>> = queues ? {
-    moderation: queues.open_flags + queues.pending_posts + queues.pending_resources + queues.pending_events + queues.pending_shares,
+    moderation: queues.open_flags + queues.pending_posts + queues.pending_resources + queues.pending_events + queues.pending_shares
+      + queues.pending_profiles,
     requests: queues.pending_requests,
     verifications: queues.pending_verifications,
     reports: queues.open_member_reports,
@@ -124,6 +125,7 @@ export default function AdminDashboard() {
             resourceCount={queues?.pending_resources}
             eventCount={queues?.pending_events}
             shareCount={queues?.pending_shares}
+            profileCount={queues?.pending_profiles}
           />
         )}
         {tab === 'requests' && <RequestsPanel waiting={queues?.pending_requests} />}

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Clock, Loader2, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
-import { Button } from '../ui/button';
+import { Button, type ButtonProps } from '../ui/button';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
 import { MESSAGING_KEY } from '../../hooks/useMessaging';
 import { messagingService } from '../../services/messagingService';
@@ -10,7 +10,7 @@ import { messagingService } from '../../services/messagingService';
  * Connect with someone, or see where the request stands. Shows nothing when you can't connect
  * (the company–patient firewall, blocks): the reason is never spelled out here.
  */
-export function ConnectButton({ userId }: { userId: string }) {
+export function ConnectButton({ userId, variant = 'ghost' }: { userId: string; variant?: ButtonProps['variant'] }) {
   const queryClient = useQueryClient();
   const { handleError } = useErrorHandler();
   const relationship = useQuery({
@@ -40,7 +40,7 @@ export function ConnectButton({ userId }: { userId: string }) {
   }
   if (rel.connection === 'none' && !rel.can_connect) return null;
   return (
-    <Button size="sm" variant="ghost" className="cursor-pointer" disabled={connect.isPending} onClick={() => connect.mutate()}>
+    <Button size="sm" variant={variant} className="cursor-pointer" disabled={connect.isPending} onClick={() => connect.mutate()}>
       {connect.isPending ? <Loader2 className="animate-spin" /> : <UserPlus />}
       {rel.connection === 'pending_incoming' ? 'Accept request' : 'Connect'}
     </Button>

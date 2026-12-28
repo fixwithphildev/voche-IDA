@@ -269,6 +269,30 @@ COMMENT ON COLUMN user_profiles.interests IS 'JSONB array of disease areas/topic
 COMMENT ON COLUMN user_profiles.location IS 'Used for geographic matching against trial sites';
 
 
+-- -----------------------------------------------------------------------------
+-- directory_profiles: The people directory (migration 046)
+-- -----------------------------------------------------------------------------
+-- Nobody is in it unless they ask to be: someone who isn't has no row here. They write what others may read, apart
+-- from the bio, interests and location above. The VOCHE Team reads it first. Taking yourself out deletes the row.
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE directory_profiles (
+    user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    status VARCHAR(20) NOT NULL DEFAULT 'pending', -- pending, listed, refused (also: taken out by the VOCHE Team)
+    role_title VARCHAR(120),
+    country VARCHAR(2),                           -- ISO code, as KE
+    about VARCHAR(600),
+    languages TEXT[] NOT NULL DEFAULT '{}',       -- ISO codes, as sw
+    topics TEXT[] NOT NULL DEFAULT '{}',
+    link VARCHAR(300),
+    submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), -- the last change
+    decided_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    decided_at TIMESTAMPTZ,
+    reason TEXT,                                  -- why it was refused or taken out: they read it
+    CONSTRAINT check_directory_profile_status CHECK (status IN ('pending', 'listed', 'refused'))
+);
+
+
 -- ============================================================================
 -- 3. CLINICAL TRIALS
 -- ============================================================================

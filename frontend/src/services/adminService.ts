@@ -33,6 +33,8 @@ export interface AdminOverview {
     pending_events: number;
     /** What communities want to share with all of VOCHE */
     pending_shares: number;
+    /** People who want to be in the directory */
+    pending_profiles: number;
     /** Requests waiting for the Security check */
     pending_requests: number;
   };
@@ -51,7 +53,7 @@ export interface AdminOverview {
 }
 
 export type AuditCategory =
-  | 'moderation' | 'verification' | 'request' | 'resource' | 'event' | 'trial' | 'organisation' | 'community' | 'survey'
+  | 'moderation' | 'verification' | 'request' | 'resource' | 'event' | 'trial' | 'organisation' | 'community' | 'directory' | 'survey'
   | 'file' | 'account' | 'staff' | 'system' | 'audit';
 
 export interface AuditFilters {

@@ -21,6 +21,7 @@ import {
   ShieldAlert,
   BellDot,
   ClipboardList,
+  Contact,
   MessageSquare
 } from "lucide-react";
 
@@ -249,6 +250,12 @@ export default function Navigation() {
                     <span className="font-bold text-xs">Staff area</span>
                   </DropdownMenuItem>
                 )}
+
+                <DropdownMenuItem onClick={() => navigate("/directory")}
+                  className="px-4 py-2.5 rounded-xl focus:bg-primary-color/10 focus:text-primary-color cursor-pointer transition-colors gap-3">
+                  <Contact className="h-4 w-4 opacity-70" />
+                  <span className="font-bold text-xs">People directory</span>
+                </DropdownMenuItem>
 
                 <DropdownMenuItem onClick={() => navigate("/surveys")}
                   className="px-4 py-2.5 rounded-xl focus:bg-primary-color/10 focus:text-primary-color cursor-pointer transition-colors gap-3">

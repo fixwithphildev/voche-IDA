@@ -179,6 +179,8 @@ RECORDED_AS = {
     ("PATCH", "/api/v1/verifications/{verification_id}"): "verification.<decision>",
     ("POST", "/api/v1/requests/{request_id}/review"): "request.<decision>",
     ("POST", "/api/v1/requests/{request_id}/responses/{response_id}/suggest"): "request.answer_suggested",
+    ("POST", "/api/v1/directory/{user_id}/decision"): "directory.approved / .refused",
+    ("POST", "/api/v1/directory/{user_id}/take-out"): "directory.taken_out",
 }
 # The moderators of a community can call these too, for what belongs to their community. The service checks who it is
 # (item_access.moderating), and test_community_items.py that a moderator's work is recorded as well

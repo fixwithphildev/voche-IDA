@@ -124,7 +124,7 @@ class UserModel(DBModel):
     # Posts, comments, likes, ratings, reports, survey answers and event registrations
     # are kept and now belong to "Deleted User".
     _PERSONAL_DATA_TABLES = (
-        "user_profiles", "password_reset_tokens", "notifications",
+        "user_profiles", "directory_profiles", "password_reset_tokens", "notifications",
         "trial_saves", "trial_alerts", "organization_members", "working_group_members", "community_members",
         "user_oauth_accounts",
     )

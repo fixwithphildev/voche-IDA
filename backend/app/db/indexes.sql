@@ -325,6 +325,11 @@ CREATE INDEX idx_resources_submitted_by ON resources(submitted_by);
 CREATE INDEX idx_resources_community ON resources(community_id) WHERE community_id IS NOT NULL;
 
 
+-- directory_profiles table
+-- Purpose: Who is listed, and what waits for the VOCHE Team
+CREATE INDEX idx_directory_profiles_status ON directory_profiles(status, submitted_at);
+
+
 -- community_shares table
 -- Purpose: Once with each community and once with all of VOCHE, and what a community received or shared
 CREATE UNIQUE INDEX uq_community_shares_post ON community_shares

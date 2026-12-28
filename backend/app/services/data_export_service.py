@@ -37,6 +37,10 @@ SECTIONS: List[Section] = [
                profile_visibility, show_saved_trials, show_organization AS show_my_organisations,
                notification_enabled AS notifications, email_alerts, push_notifications, updated_at AS changed
         FROM user_profiles WHERE user_id = $1"""),
+    Section("Your profile in the people directory", """
+        SELECT status, role_title AS role, country, about, languages, topics, link, submitted_at AS changed, decided_at AS checked,
+               reason AS why_not
+        FROM directory_profiles WHERE user_id = $1"""),
     Section("Signing in with Google", """
         SELECT provider, provider_email AS email, provider_user_id AS account_number, created_at AS connected
         FROM user_oauth_accounts WHERE user_id = $1"""),
@@ -220,6 +224,7 @@ LEFT_OUT: Dict[str, str] = {
     "resources.reviewed_by": _TEAM_WORK,
     "community_shares.decided_by": "what a moderator accepted or not is their work, listed for them in the audit log",
     "verifications.reviewed_by": _TEAM_WORK,
+    "directory_profiles.decided_by": _TEAM_WORK,
     "requests.security_reviewed_by": _TEAM_WORK,
     "staff_access.added_by": "the staff area is separate from VOCHE accounts: HR gives staff their information",
     "survey_assignments.assigned_by_id": "whom a professional invited is the patient's information",

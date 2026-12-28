@@ -9,6 +9,10 @@ interface InterestSelectorProps {
     selectedInterests: string[];
     onChange: (interests: string[]) => void;
     isEditing: boolean;
+    title?: string;
+    hint?: string;
+    /** How many can be chosen. No limit if not given. */
+    most?: number;
 }
 
 const predefinedInterests = [
@@ -35,8 +39,11 @@ const predefinedInterests = [
     'Genomics'
 ];
 
-export function InterestSelector({ selectedInterests, onChange, isEditing }: InterestSelectorProps) {
+export function InterestSelector({
+    selectedInterests, onChange, isEditing, title = 'Disease Interests', hint = 'Select areas of health you are interested in following.', most,
+}: InterestSelectorProps) {
     const [customInterest, setCustomInterest] = useState('');
+    const full = most !== undefined && selectedInterests.length >= most;
 
     // The button that was used disappears: put the keyboard on the one beside it
     const toggleFrom = (button: HTMLElement, interest: string) => {
@@ -50,13 +57,13 @@ export function InterestSelector({ selectedInterests, onChange, isEditing }: Int
 
         if (selectedInterests.includes(interest)) {
             onChange(selectedInterests.filter(i => i !== interest));
-        } else {
+        } else if (!full) {
             onChange([...selectedInterests, interest]);
         }
     };
 
     const addCustomInterest = () => {
-        if (customInterest.trim() && !selectedInterests.includes(customInterest.trim())) {
+        if (!full && customInterest.trim() && !selectedInterests.includes(customInterest.trim())) {
             onChange([...selectedInterests, customInterest.trim()]);
             setCustomInterest('');
         }
@@ -64,8 +71,8 @@ export function InterestSelector({ selectedInterests, onChange, isEditing }: Int
 
     return (
         <div className="space-y-4">
-            <Label className="text-base font-semibold">Disease Interests</Label>
-            <p className="text-sm text-muted-foreground">Select areas of health you are interested in following.</p>
+            <Label className="text-base font-semibold">{title}</Label>
+            <p className="text-sm text-muted-foreground">{hint}{most !== undefined && ` ${selectedInterests.length} of at most ${most} chosen.`}</p>
 
             <div className="flex flex-wrap gap-2 mb-4">
                 {selectedInterests.map((interest) => isEditing ? (
@@ -93,7 +100,8 @@ export function InterestSelector({ selectedInterests, onChange, isEditing }: Int
                                 <button
                                     key={interest}
                                     type="button"
-                                    className={badgeVariants({ variant: 'outline', className: 'py-1 cursor-pointer hover:bg-primary hover:text-primary-foreground' })}
+                                    disabled={full}
+                                    className={badgeVariants({ variant: 'outline', className: 'py-1 cursor-pointer hover:bg-primary hover:text-primary-foreground disabled:pointer-events-none disabled:opacity-50' })}
                                     onClick={e => toggleFrom(e.currentTarget, interest)}
                                 >
                                     <Plus size={12} className="mr-1" />
@@ -105,16 +113,17 @@ export function InterestSelector({ selectedInterests, onChange, isEditing }: Int
 
                     <div className="flex items-end gap-2">
                         <div className="flex-1 space-y-2">
-                            <Label htmlFor="custom-interest">Add custom interest</Label>
+                            <Label htmlFor="custom-interest">Add your own</Label>
                             <Input
                                 id="custom-interest"
                                 placeholder="e.g. Rare Diseases"
+                                maxLength={60}
                                 value={customInterest}
                                 onChange={(e) => setCustomInterest(e.target.value)}
                                 onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addCustomInterest())}
                             />
                         </div>
-                        <Button type="button" size="icon" aria-label="Add this interest" onClick={addCustomInterest} disabled={!customInterest.trim()}>
+                        <Button type="button" size="icon" aria-label="Add this interest" onClick={addCustomInterest} disabled={full || !customInterest.trim()}>
                             <Plus size={18} />
                         </Button>
                     </div>

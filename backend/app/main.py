@@ -18,6 +18,7 @@ from app.api.v1.users import router as users_router
 from app.api.v1.clinical import router as clinical_router
 from app.api.v1.community import router as community_router
 from app.api.v1.community_shares import router as community_shares_router
+from app.api.v1.directory import router as directory_router
 from app.api.v1.community_spaces import router as community_spaces_router
 from app.api.v1.moderation import router as moderation_router
 from app.api.v1.doctors import router as doctor_verification_router
@@ -132,6 +133,7 @@ app.include_router(verifications_router, prefix="/api/v1")
 app.include_router(files_router, prefix="/api/v1")
 app.include_router(requests_router, prefix="/api/v1")
 app.include_router(connections_router, prefix="/api/v1")
+app.include_router(directory_router, prefix="/api/v1")
 app.include_router(messaging_router, prefix="/api/v1")
 app.include_router(clinical_observations_router, prefix="/api/v1")
 app.include_router(resources_router, prefix="/api/v1")

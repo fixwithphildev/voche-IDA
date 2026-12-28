@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Loader2, UserMinus, X } from 'lucide-react';
@@ -105,7 +106,10 @@ export function ConnectionsPanel() {
 
         <Section title="My connections">
           {connections.isLoading ? loading : !connections.data?.length ? (
-            <Empty text="No connections yet. Connect with people you meet through Requests and your organisations." />
+            <p className="text-sm text-muted-foreground">
+              No connections yet. Find people in the <Link to="/directory" className="font-medium text-primary-color hover:underline">people directory</Link>,
+              or connect with those you meet through Requests and your organisations.
+            </p>
           ) : (
             <ul className="divide-y divide-border">
               {connections.data.map(c => (

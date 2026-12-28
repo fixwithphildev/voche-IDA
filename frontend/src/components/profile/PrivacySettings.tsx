@@ -7,18 +7,26 @@ import { Card } from '../ui/card';
 import { Skeleton } from '../ui/skeleton';
 import { Switch } from '../ui/switch';
 import { useAuthContext } from '../../contexts/AuthContext';
+import { useMyDirectoryProfile } from '../../hooks/useDirectory';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
 import { MESSAGING_KEY } from '../../hooks/useMessaging';
 import { messagingService } from '../../services/messagingService';
 import { userService } from '../../services/userService';
 import { MESSAGE_PERMISSIONS } from '../../types/messaging';
 
-/** Only choices the server applies. Who can message me is changed on the Connections page, and shown here. */
+const LISTED = {
+    listed: 'You are in it: signed-in members can find you.',
+    pending: "Your profile is waiting for the VOCHE Team. Other members can't find you yet.",
+    refused: "You aren't in it: the VOCHE Team asks you to change your profile.",
+};
+
+/** Only choices the server applies. Who can message me and the directory are changed on their own pages, and shown here. */
 export function PrivacySettings() {
     const queryClient = useQueryClient();
     const { user } = useAuthContext();
     const { handleError } = useErrorHandler();
     const messaging = useQuery({ queryKey: [...MESSAGING_KEY, 'settings'], queryFn: messagingService.settings });
+    const directory = useMyDirectoryProfile();
 
     const save = useMutation({
         mutationFn: (show: boolean) => userService.updateProfile({ show_organization: show }),
@@ -75,6 +83,25 @@ export function PrivacySettings() {
                     <Link
                         to="/messages?tab=connections"
                         aria-label="Change who can start a chat with me"
+                        className="shrink-0 text-sm font-medium text-primary-color hover:underline"
+                    >
+                        Change
+                    </Link>
+                </div>
+
+                <div className="flex items-start justify-between gap-4">
+                    <div className="space-y-0.5">
+                        <div className="font-medium">People directory</div>
+                        {directory.isLoading ? <Skeleton className="h-5 w-56" /> : (
+                            <div className="text-sm text-muted-foreground">
+                                {!directory.data ? 'Your current choice could not be loaded.'
+                                    : directory.data.status ? LISTED[directory.data.status] : "You aren't in it. Nobody is without asking for it."}
+                            </div>
+                        )}
+                    </div>
+                    <Link
+                        to="/directory/me"
+                        aria-label="Change my profile in the people directory"
                         className="shrink-0 text-sm font-medium text-primary-color hover:underline"
                     >
                         Change

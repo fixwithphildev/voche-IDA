@@ -18,6 +18,8 @@ const Messages = lazy(() => import('./pages/Messages/Messages'));
 const Community = lazy(() => import('./pages/Community/Community'));
 const PostDetails = lazy(() => import('./pages/Community/PostDetails'));
 const CommunitySpace = lazy(() => import('./pages/Community/CommunitySpace'));
+const Directory = lazy(() => import('./pages/Directory/Directory'));
+const MyDirectoryProfile = lazy(() => import('./pages/Directory/MyProfile'));
 const Resources = lazy(() => import('./pages/Resources/Resources'));
 const ResourceDetails = lazy(() => import('./pages/Resources/ResourceDetails'));
 const Events = lazy(() => import('./pages/Events/Events'));
@@ -72,6 +74,8 @@ export default function App() {
         <Route path="/community" element={page('Communities', Community)} />
         <Route path="/community/:slug" element={page('Community', CommunitySpace)} />
         <Route path="/community/:communityId/posts/:postId" element={page('Discussion', PostDetails)} />
+        <Route path="/directory" element={page('People directory', Directory)} />
+        <Route path="/directory/me" element={page('My profile in the directory', MyDirectoryProfile)} />
         <Route path="/resources" element={page('Resources', Resources)} />
         <Route path="/resources/:id" element={page('Resource', ResourceDetails)} />
         <Route path="/events" element={page('Events', Events)} />

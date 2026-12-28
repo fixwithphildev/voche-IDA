@@ -35,9 +35,11 @@ class Reportable:
 REPORTABLE: Dict[str, Reportable] = {
     "user": Reportable(
         """
-        SELECT u.id AS target_id, u.id AS author_id, u.display_name AS title, up.bio AS content,
+        SELECT u.id AS target_id, u.id AS author_id, u.display_name AS title,
+               COALESCE(NULLIF(CONCAT_WS(E'\n', d.role_title, d.about, NULLIF(ARRAY_TO_STRING(d.topics, ', '), ''), d.link), ''), up.bio) AS content,
                u.status = 'active' AS visible
         FROM users u LEFT JOIN user_profiles up ON up.user_id = u.id
+        LEFT JOIN directory_profiles d ON d.user_id = u.id AND d.status = 'listed'
         WHERE u.id = ANY($1::uuid[])
         """
     ),

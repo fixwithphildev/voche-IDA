@@ -80,6 +80,17 @@ export const CONNECTIONS = {
   BLOCK: (userId: string) => `${API_BASE}/connections/blocks/${userId}`,
 };
 
+// People who asked to be found by other members
+export const DIRECTORY = {
+  LIST: `${API_BASE}/directory`,
+  FILTERS: `${API_BASE}/directory/filters`,
+  ME: `${API_BASE}/directory/me`,
+  PERSON: (userId: string) => `${API_BASE}/directory/${userId}`,
+  WAITING: `${API_BASE}/directory/waiting`,
+  DECISION: (userId: string) => `${API_BASE}/directory/${userId}/decision`,
+  TAKE_OUT: (userId: string) => `${API_BASE}/directory/${userId}/take-out`,
+};
+
 // Chats and messages
 export const MESSAGING = {
   SETTINGS: `${API_BASE}/messaging/settings`,

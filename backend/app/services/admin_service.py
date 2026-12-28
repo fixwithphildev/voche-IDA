@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from app.db.redis import get_redis_client
 from app.models.community_share_model import CommunityShareModel
+from app.models.directory_model import DirectoryModel
 from app.models.moderation_model import OPEN_REPORT_STATUSES
 from app.services.connection_manager import manager as live_notifications
 from app.services.system_service import _app_start_time
@@ -119,7 +120,11 @@ async def admin_overview(conn) -> Dict[str, Any]:
             "live_connections": live_notifications.connection_count(),
             "live_via_redis": live_notifications.is_listening(),
         },
-        "queues": {**queues, "pending_shares": await CommunityShareModel(conn).count_waiting(None)},  # with all of VOCHE
+        "queues": {
+            **queues,
+            "pending_shares": await CommunityShareModel(conn).count_waiting(None),  # with all of VOCHE
+            "pending_profiles": await DirectoryModel(conn).count_waiting(),  # for the people directory
+        },
         "users": {
             "total": sum(r["total"] for r in by_type),
             "by_type": {r["user_type"]: r["total"] for r in by_type},

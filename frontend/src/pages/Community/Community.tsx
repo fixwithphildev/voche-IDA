@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
 import { Skeleton } from "../../components/ui/skeleton";
 import { Card } from "../../components/ui/card";
 import { Button } from "../../components/ui/button";
@@ -161,7 +162,10 @@ export default function Community() {
         <section aria-labelledby="spaces-title" className="space-y-4">
           <div>
             <h2 id="spaces-title" className="text-xl font-semibold">Our communities</h2>
-            <p className="text-sm text-muted-foreground">Each has its own members, discussions and admins.</p>
+            <p className="text-sm text-muted-foreground">
+              Each has its own members, discussions and admins. To find one person, look in
+              the <Link to="/directory" className="font-medium text-primary-color hover:underline">people directory</Link>.
+            </p>
           </div>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {spaces.map((space) => <SpaceCard key={space.slug} space={space} />)}
