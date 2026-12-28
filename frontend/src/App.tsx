@@ -17,6 +17,7 @@ const RequestForm = lazy(() => import('./pages/Requests/RequestForm'));
 const Messages = lazy(() => import('./pages/Messages/Messages'));
 const Community = lazy(() => import('./pages/Community/Community'));
 const PostDetails = lazy(() => import('./pages/Community/PostDetails'));
+const CommunitySpace = lazy(() => import('./pages/Community/CommunitySpace'));
 const Resources = lazy(() => import('./pages/Resources/Resources'));
 const ResourceDetails = lazy(() => import('./pages/Resources/ResourceDetails'));
 const Events = lazy(() => import('./pages/Events/Events'));
@@ -68,7 +69,8 @@ export default function App() {
         <Route path="/requests/new" element={page('New Request', RequestForm)} />
         <Route path="/requests/:id" element={page('Request', RequestDetail)} />
         <Route path="/requests/:id/edit" element={page('Edit your Request', RequestForm)} />
-        <Route path="/community" element={page('Community forum', Community)} />
+        <Route path="/community" element={page('Communities', Community)} />
+        <Route path="/community/:slug" element={page('Community', CommunitySpace)} />
         <Route path="/community/:communityId/posts/:postId" element={page('Discussion', PostDetails)} />
         <Route path="/resources" element={page('Resources', Resources)} />
         <Route path="/resources/:id" element={page('Resource', ResourceDetails)} />

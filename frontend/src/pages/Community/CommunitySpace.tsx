@@ -1,0 +1,208 @@
+import { useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, MessageSquare, Plus, SearchX, Users } from 'lucide-react';
+import { ConfirmDialog } from '../../components/community/ConfirmDialog';
+import { JoinPanel } from '../../components/community/JoinPanel';
+import { NewPostDialog } from '../../components/community/NewPostDialog';
+import { PostCard } from '../../components/community/PostCard';
+import { ReportModal, type ReportTarget } from '../../components/community/ReportModal';
+import { COLOURS, count, ROLES, VISIBILITIES } from '../../components/community/spaceInfo';
+import { SpaceLogo } from '../../components/community/SpaceLogo';
+import { SpaceManage } from '../../components/community/SpaceManage';
+import { SpaceMembers } from '../../components/community/SpaceMembers';
+import { Button } from '../../components/ui/button';
+import { Card } from '../../components/ui/card';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
+import { Skeleton } from '../../components/ui/skeleton';
+import { useAuthContext } from '../../contexts/AuthContext';
+import { useCommunityPosts } from '../../hooks/useCommunity';
+import { useLeaveSpace, usePinPost, useSpace } from '../../hooks/useCommunitySpaces';
+import type { Space } from '../../services/communitySpaceService';
+import { usePageTitle } from '../../utils/pageTitle';
+import ViewSwitch, { type View } from '../Staff/ViewSwitch';
+
+type Tab = 'discussions' | 'members' | 'about' | 'manage';
+
+/** The home of one community: /community/ida. */
+export default function CommunitySpace() {
+  const { slug = '' } = useParams<{ slug: string }>();
+  const [params, setParams] = useSearchParams();
+  const { isAuthenticated } = useAuthContext();
+  const invite = params.get('invite') ?? undefined;
+  const { data: space, isLoading, error } = useSpace(slug, invite);
+  const [leaving, setLeaving] = useState(false);
+  const leave = useLeaveSpace(slug);
+  usePageTitle(space?.name);
+
+  const back = (
+    <Link to="/community" className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-primary-color">
+      <ArrowLeft size={16} aria-hidden="true" />All communities
+    </Link>
+  );
+
+  if (isLoading) {
+    return <div className="container mx-auto max-w-5xl space-y-6 p-4 md:p-8"><Skeleton className="h-5 w-40" /><Skeleton className="h-44 w-full rounded-2xl" /><Skeleton className="h-64 w-full rounded-xl" /></div>;
+  }
+  if (!space) {
+    const missing = (error as { status?: number } | null)?.status === 404;
+    return (
+      <div className="container mx-auto max-w-5xl space-y-6 p-4 md:p-8">
+        {back}
+        <Card className="space-y-3 border-dashed p-10 text-center">
+          <SearchX size={48} className="mx-auto text-muted-foreground opacity-50" aria-hidden="true" />
+          <h1 className="text-xl font-semibold">{missing ? 'Community not found' : 'This community could not be loaded'}</h1>
+          <p className="mx-auto max-w-md text-muted-foreground">
+            {!missing ? 'Please check your internet connection and try again.'
+              : invite ? 'This invitation link no longer works. Ask the person who sent it for a new one.'
+                : `The address may be wrong, or only its members can see it.${isAuthenticated ? '' : ' If you are a member, sign in first.'}`}
+          </p>
+        </Card>
+      </div>
+    );
+  }
+
+  const isIn = space.my_status === 'active';
+  const waiting = space.waiting_posts + space.waiting_requests;
+  const views: View<Tab>[] = [
+    ...(space.can_read ? [{ id: 'discussions' as const, label: 'Discussions' }] : []),
+    // Someone from the VOCHE Team moderates every community, also without being in it
+    ...(isIn || space.can_moderate ? [{ id: 'members' as const, label: 'Members' }] : []),
+    { id: 'about', label: 'About' },
+    ...(space.can_moderate ? [{ id: 'manage' as const, label: 'Manage', waiting }] : []),
+  ];
+  const tab = views.find(view => view.id === params.get('tab'))?.id ?? views[0].id;
+  const { label, icon: Icon } = VISIBILITIES[space.visibility];
+
+  return (
+    <div className="container mx-auto max-w-5xl space-y-6 p-4 animate-in fade-in duration-300 md:p-8">
+      {back}
+      <Card className="overflow-hidden p-0">
+        <div aria-hidden="true" className={`h-3 ${COLOURS[space.colour].background}`} />
+        <div className="flex flex-wrap items-start gap-5 p-6">
+          <SpaceLogo space={space} className="h-20 w-20 text-xl" />
+          <div className="min-w-[220px] flex-1 space-y-2">
+            <h1 className="break-words text-2xl font-semibold tracking-tight md:text-3xl">{space.name}</h1>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+              <span className="flex items-center gap-1.5"><Icon size={16} aria-hidden="true" />{label}</span>
+              <span className="flex items-center gap-1.5"><Users size={16} aria-hidden="true" />{count(space.member_count, 'member')}</span>
+              {isIn && space.my_role && <span>Your role: <strong className="text-foreground">{ROLES[space.my_role].label}</strong></span>}
+            </div>
+          </div>
+          {isIn && <Button variant="outline" size="sm" className="cursor-pointer" onClick={() => setLeaving(true)}>Leave</Button>}
+        </div>
+      </Card>
+
+      {!isIn && <JoinPanel key={space.my_status ?? 'none'} space={space} invite={invite} />}
+
+      <ViewSwitch
+        views={views} view={tab} label="Parts of this community"
+        onChange={id => setParams(id === views[0].id ? {} : { tab: id }, { replace: true })}
+      />
+      {tab === 'discussions' && <Discussions space={space} />}
+      {tab === 'members' && <SpaceMembers space={space} />}
+      {tab === 'about' && <About space={space} />}
+      {tab === 'manage' && <SpaceManage space={space} />}
+
+      <ConfirmDialog
+        open={leaving}
+        title={`Leave ${space.name}?`}
+        text={`What you wrote stays.${space.visibility === 'public' ? '' : ' You can no longer read the discussions.'}${space.joining === 'open' ? '' : ' To come back, you need a yes from an admin or an invitation link.'}`}
+        yes="Yes, leave"
+        no="Stay"
+        pending={leave.isPending}
+        onClose={() => setLeaving(false)}
+        onYes={() => leave.mutate('leave', { onSettled: () => setLeaving(false) })}
+      />
+    </div>
+  );
+}
+
+function About({ space }: { space: Space }) {
+  return (
+    <Card className="space-y-5 p-6">
+      <div className="space-y-1">
+        <h2 className="text-lg font-semibold">About this community</h2>
+        <p className="whitespace-pre-wrap break-words text-muted-foreground">{space.description || 'Its admins have not written a description yet.'}</p>
+      </div>
+      {space.rules && (space.my_status === 'active' || space.can_moderate) && ( // the others read them where they join
+        <div className="space-y-1">
+          <h2 className="text-lg font-semibold">Its rules</h2>
+          <p className="whitespace-pre-wrap break-words text-muted-foreground">{space.rules}</p>
+        </div>
+      )}
+      <p className="text-sm text-muted-foreground">
+        {VISIBILITIES[space.visibility].hint} The <Link to="/code-of-conduct" className="text-primary-color underline">Code of Conduct</Link> of VOCHE applies here too.
+        {space.visibility !== 'public' && ' The VOCHE Team can also read it, to keep it safe.'}
+      </p>
+    </Card>
+  );
+}
+
+function Discussions({ space }: { space: Space }) {
+  const { isAuthenticated, openAuthModal } = useAuthContext();
+  const [page, setPage] = useState(1);
+  const [sort, setSort] = useState('recent');
+  const [writing, setWriting] = useState(false);
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
+  const [reported, setReported] = useState<string[]>([]);
+  const { data, isLoading, error } = useCommunityPosts(space.community_id, { page, limit: 10, sort });
+  const pin = usePinPost(space.slug);
+  const posts = data?.data ?? [];
+  const pages = data?.meta?.pages ?? 1;
+
+  const report = (id: string) => {
+    if (isAuthenticated) setReportTarget({ type: 'post', id });
+    else openAuthModal('Sign in to your Voche account to report inappropriate content.');
+  };
+  const turnTo = (next: number) => {
+    setPage(next);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Select value={sort} onValueChange={value => { setSort(value); setPage(1); }}>
+          <SelectTrigger aria-label="Sort discussions" className="w-[180px] bg-background"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="recent">Most Recent</SelectItem>
+            <SelectItem value="popular">Most Popular</SelectItem>
+            <SelectItem value="replies">Most Replies</SelectItem>
+          </SelectContent>
+        </Select>
+        {space.can_write && <Button className="cursor-pointer gap-2" onClick={() => setWriting(true)}><Plus size={18} />Start a discussion</Button>}
+      </div>
+
+      {isLoading ? <Skeleton className="h-48 w-full rounded-xl" /> : error ? (
+        <Card role="alert" className="p-10 text-center text-muted-foreground">The discussions could not be loaded. Please try again later.</Card>
+      ) : posts.length === 0 ? (
+        <Card className="space-y-2 border-dashed p-10 text-center">
+          <MessageSquare size={40} className="mx-auto text-muted-foreground opacity-40" aria-hidden="true" />
+          <h2 className="font-medium">No discussions yet</h2>
+          <p className="text-sm text-muted-foreground">{space.can_write ? 'Be the first to start one.' : 'Come back later.'}</p>
+        </Card>
+      ) : posts.map(post => (
+        <PostCard
+          key={post.post_id} post={post}
+          onReport={reported.includes(post.post_id) ? undefined : () => report(post.post_id)}
+          onPin={space.can_moderate && post.moderation_status === 'approved' ? () => pin.mutate({ postId: post.post_id, pinned: !post.is_pinned }) : undefined}
+        />
+      ))}
+
+      {pages > 1 && (
+        <div className="flex items-center justify-center gap-4 py-4">
+          <Button variant="outline" className="cursor-pointer" onClick={() => turnTo(page - 1)} disabled={page === 1}>Previous</Button>
+          <span className="text-sm font-medium">Page {page} of {pages}</span>
+          <Button variant="outline" className="cursor-pointer" onClick={() => turnTo(page + 1)} disabled={page >= pages}>Next</Button>
+        </div>
+      )}
+
+      <NewPostDialog
+        open={writing} onOpenChange={setWriting} onPosted={() => setPage(1)}
+        communities={[{ id: space.community_id, name: space.name }]} communityId={space.community_id}
+        canAnnounce={space.can_moderate} checkedFirst={space.can_moderate ? undefined : 'A moderator reads'}
+      />
+      <ReportModal target={reportTarget} onClose={() => setReportTarget(null)} onReported={target => setReported(old => [...old, target.id])} />
+    </div>
+  );
+}

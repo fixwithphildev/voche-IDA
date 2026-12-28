@@ -96,6 +96,8 @@ class PostSummaryResponse(BaseModel):
     author_avatar: Optional[str] = None
     author_is_verified_hcp: bool = False
     community_name: Optional[str] = None
+    community_slug: Optional[str] = None  # when the community has a space of its own
+    is_pinned: bool = False
     created_at: Optional[datetime] = None
     likes_count: int = 0
     replies_count: int = 0
@@ -151,6 +153,7 @@ class PostDetailsResponse(BaseModel):
     author_avatar: Optional[str] = None
     author_is_verified_hcp: bool = False
     community_name: Optional[str] = None
+    community_slug: Optional[str] = None
     is_liked_by_me: bool = False
 
     model_config = ConfigDict(from_attributes=True)

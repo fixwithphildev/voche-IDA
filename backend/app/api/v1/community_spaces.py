@@ -1,0 +1,162 @@
+"""Communities with a space of their own: who may do what is decided in community_space_service."""
+from contextlib import contextmanager
+from typing import List, Optional
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+
+from app.api.dependencies.connections import get_connection
+from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_optional, member_middleware
+from app.schemas.community_spaces import (
+    Invite, JoinRequest, JoinResponse, PinRequest, PostDecision, RequestDecision, RequestsResponse, RoleChange,
+    SpaceDetails, SpaceMemberList, SpaceSettings, SpaceSummary, WaitingPost,
+)
+from app.services import community_space_service as spaces
+from app.services.approval_service import ApprovalError
+from app.services.avatar_service import delete_avatar, save_avatar
+
+router = APIRouter(prefix="/community/spaces", tags=["Community spaces"])
+
+
+@contextmanager
+def _refusals():
+    try:
+        yield
+    except ApprovalError as e:
+        raise HTTPException(
+            status_code=e.status_code,
+            detail={"success": False, "error": {"code": e.code, "message": e.message}},
+        )
+
+
+@router.get("", response_model=List[SpaceSummary])
+async def list_spaces(conn=Depends(get_connection), user: Optional[dict] = Depends(auth_middleware_optional)):
+    return await spaces.list_spaces(conn, user)
+
+
+@router.get("/{slug}", response_model=SpaceDetails)
+async def show_space(
+    slug: str,
+    invite: Optional[str] = Query(None, max_length=64),
+    conn=Depends(get_connection),
+    user: Optional[dict] = Depends(auth_middleware_optional),
+):
+    """What everyone may know about it, and what this person may do in it."""
+    with _refusals():
+        return await spaces.show_space(conn, slug, user, invite)
+
+
+# ── Members ─────────────────────────────────────────────────────────────────
+@router.post("/{slug}/join", response_model=JoinResponse)
+async def join(slug: str, request: JoinRequest, conn=Depends(get_connection), user: dict = Depends(member_middleware)):
+    with _refusals():
+        return {"status": await spaces.join(conn, slug, user, request.invite, request.note or None)}
+
+
+@router.delete("/{slug}/join", status_code=status.HTTP_204_NO_CONTENT)
+async def leave(slug: str, conn=Depends(get_connection), user: dict = Depends(auth_middleware)):
+    """Leave, or take back a request to join."""
+    with _refusals():
+        await spaces.leave(conn, slug, user)
+
+
+@router.get("/{slug}/members", response_model=SpaceMemberList)
+async def list_members(
+    slug: str,
+    search: Optional[str] = Query(None, max_length=100),
+    page: int = Query(1, ge=1),
+    limit: int = Query(50, ge=1, le=100),
+    conn=Depends(get_connection),
+    user: dict = Depends(auth_middleware),
+):
+    with _refusals():
+        return await spaces.list_members(conn, slug, user, (search or "").strip() or None, page, limit)
+
+
+@router.patch("/{slug}/members/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def change_role(
+    slug: str, user_id: UUID, request: RoleChange, conn=Depends(get_connection), user: dict = Depends(member_middleware)
+):
+    with _refusals():
+        await spaces.change_role(conn, slug, user, str(user_id), request.role)
+
+
+@router.delete("/{slug}/members/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_member(slug: str, user_id: UUID, conn=Depends(get_connection), user: dict = Depends(member_middleware)):
+    with _refusals():
+        await spaces.remove_member(conn, slug, user, str(user_id))
+
+
+@router.get("/{slug}/requests", response_model=RequestsResponse)
+async def list_requests(slug: str, conn=Depends(get_connection), user: dict = Depends(auth_middleware)):
+    with _refusals():
+        return await spaces.list_requests(conn, slug, user)
+
+
+@router.post("/{slug}/requests/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def decide_request(
+    slug: str, user_id: UUID, request: RequestDecision, conn=Depends(get_connection), user: dict = Depends(member_middleware)
+):
+    with _refusals():
+        await spaces.decide_request(conn, slug, user, str(user_id), request.accept)
+
+
+@router.post("/{slug}/invite", response_model=Invite)
+async def new_invite(slug: str, conn=Depends(get_connection), user: dict = Depends(member_middleware)):
+    with _refusals():
+        return await spaces.new_invite(conn, slug, user)
+
+
+@router.delete("/{slug}/invite", status_code=status.HTTP_204_NO_CONTENT)
+async def stop_invite(slug: str, conn=Depends(get_connection), user: dict = Depends(member_middleware)):
+    with _refusals():
+        await spaces.stop_invite(conn, slug, user)
+
+
+# ── Settings ────────────────────────────────────────────────────────────────
+@router.put("/{slug}", status_code=status.HTTP_204_NO_CONTENT)
+async def change_settings(slug: str, request: SpaceSettings, conn=Depends(get_connection), user: dict = Depends(member_middleware)):
+    with _refusals():
+        await spaces.change_settings(conn, slug, user, {**request.model_dump(), "rules": request.rules or None})
+
+
+@router.put("/{slug}/logo", status_code=status.HTTP_204_NO_CONTENT)
+async def set_logo(slug: str, file: UploadFile = File(...), conn=Depends(get_connection), user: dict = Depends(member_middleware)):
+    """PNG, JPEG or WEBP, up to 2 MB. Anyone with its address can see it, like a profile picture."""
+    with _refusals():
+        await spaces.managed(conn, slug, user)  # before a file is stored
+        url = await save_avatar(f"community-{slug}", file)
+        try:
+            await delete_avatar(await spaces.set_logo(conn, slug, user, url))
+        except ApprovalError:
+            await delete_avatar(url)
+            raise
+
+
+@router.delete("/{slug}/logo", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_logo(slug: str, conn=Depends(get_connection), user: dict = Depends(member_middleware)):
+    with _refusals():
+        await delete_avatar(await spaces.set_logo(conn, slug, user, None))
+
+
+# ── Posts, for its moderators ───────────────────────────────────────────────
+@router.get("/{slug}/waiting-posts", response_model=List[WaitingPost])
+async def list_waiting_posts(slug: str, conn=Depends(get_connection), user: dict = Depends(auth_middleware)):
+    with _refusals():
+        return await spaces.list_waiting_posts(conn, slug, user)
+
+
+@router.post("/{slug}/waiting-posts/{post_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def decide_post(
+    slug: str, post_id: UUID, request: PostDecision, conn=Depends(get_connection), user: dict = Depends(member_middleware)
+):
+    with _refusals():
+        await spaces.decide_post(conn, slug, user, str(post_id), request.publish, request.reason or None)
+
+
+@router.put("/{slug}/posts/{post_id}/pin", status_code=status.HTTP_204_NO_CONTENT)
+async def pin_post(
+    slug: str, post_id: UUID, request: PinRequest, conn=Depends(get_connection), user: dict = Depends(member_middleware)
+):
+    with _refusals():
+        await spaces.pin_post(conn, slug, user, str(post_id), request.pinned)

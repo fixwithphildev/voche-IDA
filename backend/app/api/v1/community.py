@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import List, Optional, Tuple
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -9,6 +9,7 @@ from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_
 from app.models.community_model import CommunityModel, can_view_content
 from app.models.user_model import UserModel
 from app.services.audit_service import AuditService
+from app.services.community_space_service import Access, access_to
 from app.schemas.community import (
     CommunityListResponse,
     CommunityResponse,
@@ -21,6 +22,7 @@ from app.schemas.community import (
     PostListResponse,
     CommunitySortOption,
     PostSortOption,
+    PostType,
 )
 
 router = APIRouter(prefix="/community", tags=["Community"])
@@ -55,13 +57,51 @@ _POST_NOT_FOUND = {
 }
 
 
-async def _visible_post(model: CommunityModel, post_id: UUID, current_user: Optional[dict]) -> dict:
-    """The post, if this viewer may see it (held and flagged posts only show to their author and admins)."""
+async def _visible_post(model: CommunityModel, post_id: UUID, current_user: Optional[dict]) -> Tuple[dict, Access]:
+    """The post, if this viewer may read its community and the post itself (held and flagged posts only show to their
+    author and the VOCHE Team, and those waiting for approval also to the community's moderators)."""
     user_id = current_user["id"] if current_user else None
     post = await model.get_post_details(str(post_id), user_id=user_id)
-    if not post or not can_view_content(post, current_user):
+    access = await access_to(model.conn, current_user, community_id=post["community_id"]) if post else None
+    if not access or not access.can_read or not (
+        can_view_content(post, current_user) or (access.can_moderate and post["moderation_status"] == "pending")
+    ):
         raise HTTPException(status_code=404, detail=_POST_NOT_FOUND)
-    return post
+    return post, access
+
+
+async def _readable(conn, community_id: UUID, current_user: Optional[dict]) -> Access:
+    access = await access_to(conn, current_user, community_id=community_id)
+    if not access or not access.can_read:
+        raise HTTPException(
+            status_code=404,
+            detail={"success": False, "error": {"code": "NOT_FOUND", "message": "Community not found"}},
+        )
+    return access
+
+
+def _must_write(access: Access) -> None:
+    if not access.can_write:
+        message = "Guests can read this community, but not write in it" if access.role else "Join this community to write in it"
+        raise HTTPException(
+            status_code=403, detail={"success": False, "error": {"code": "MEMBERS_ONLY", "message": message}}
+        )
+
+
+async def _author_reads(conn, author_id, community_id) -> bool:
+    """Someone who left a private community no longer hears what happens there."""
+    access = await access_to(conn, {"id": author_id}, community_id=community_id) if author_id else None
+    return bool(access and access.can_read)
+
+
+async def _access_of(conn, target_type: str, target_id: UUID, current_user: dict) -> Optional[Access]:
+    """What they may do in the community of a post or reply. None if it doesn't exist."""
+    community_id = await conn.fetchval(
+        "SELECT community_id FROM forum_posts WHERE post_id = $1" if target_type == "post" else
+        "SELECT p.community_id FROM comments c JOIN forum_posts p USING (post_id) WHERE c.comment_id = $1",
+        target_id,
+    )
+    return await access_to(conn, current_user, community_id=community_id) if community_id else None
 
 
 # ======================================================================
@@ -81,7 +121,7 @@ async def list_communities(
     ),
     conn=Depends(get_connection),
 ):
-    """List all active communities. Public endpoint."""
+    """The open forums. Public endpoint. Communities with a space of their own: GET /community/spaces."""
     model = CommunityModel(conn)
     result = await model.list_active_communities(
         page=page,
@@ -111,7 +151,7 @@ async def global_feed(
     conn=Depends(get_connection),
     current_user: Optional[dict] = Depends(auth_middleware_optional),
 ):
-    """Global post feed across all communities. Public endpoint with optional auth."""
+    """Posts from every community this person can read. Public endpoint with optional auth."""
     model = CommunityModel(conn)
     user_id = current_user["id"] if current_user else None
     result = await model.list_forum_posts(
@@ -131,8 +171,10 @@ async def global_feed(
 async def get_community(
     community_id: UUID,
     conn=Depends(get_connection),
+    current_user: Optional[dict] = Depends(auth_middleware_optional),
 ):
-    """Get a single community by ID. Public endpoint."""
+    """Get a single community by ID. Public endpoint with optional auth."""
+    await _readable(conn, community_id, current_user)
     model = CommunityModel(conn)
     community = await model.get_community_by_id(str(community_id))
     if not community:
@@ -166,6 +208,7 @@ async def list_community_posts(
     current_user: Optional[dict] = Depends(auth_middleware_optional),
 ):
     """List posts for a specific community. Public endpoint with optional auth."""
+    await _readable(conn, community_id, current_user)
     model = CommunityModel(conn)
     user_id = current_user["id"] if current_user else None
     result = await model.list_forum_posts(
@@ -174,6 +217,7 @@ async def list_community_posts(
         limit=limit,
         category=str(community_id),
         sort=sort.value,
+        one_community=True,
     )
     return result
 
@@ -188,7 +232,13 @@ async def create_post(
     conn=Depends(get_connection),
     current_user: dict = Depends(member_middleware),
 ):
-    """Create a new forum post. It appears once the VOCHE Team approved it (an admin's own post at once)."""
+    """Create a new forum post. It appears once a moderator approved it (a moderator's own post at once)."""
+    access = await _readable(conn, community_id, current_user)
+    _must_write(access)
+    if access.is_space and request.post_type == PostType.announcement and not access.can_moderate:
+        raise HTTPException(status_code=403, detail={"success": False, "error": {
+            "code": "MODERATORS_ONLY", "message": "Only the moderators of this community write announcements",
+        }})
     model = CommunityModel(conn)
     try:
         payload = request.model_dump()
@@ -196,7 +246,7 @@ async def create_post(
         post = await model.create_post(
             user_id=current_user["id"],
             payload=payload,
-            by_admin=_is_admin(current_user),
+            by_moderator=access.can_moderate,
         )
         return {"success": True, "data": post}
     except ValueError as e:
@@ -226,7 +276,7 @@ async def get_post(
     model = CommunityModel(conn)
 
     user_id = current_user["id"] if current_user else None
-    post = await _visible_post(model, post_id, current_user)
+    post, _ = await _visible_post(model, post_id, current_user)
 
     # Increment views
     await model.increment_post_views(str(post_id))
@@ -264,12 +314,16 @@ async def edit_post(
             },
         )
     author_id = await _author(conn, "post", str(post_id)) if _is_admin(current_user) else None
+    access = await _access_of(conn, "post", post_id, current_user)
+    if access:
+        _must_write(access)
     try:
         post = await model.edit_post(
             post_id=str(post_id),
             user_id=current_user["id"],
             payload=updates,
             is_admin=_is_admin(current_user),
+            by_moderator=bool(access and access.can_moderate),
         )
         if not post:
             raise HTTPException(
@@ -302,14 +356,16 @@ async def delete_post(
     conn=Depends(get_connection),
     current_user: dict = Depends(auth_middleware),
 ):
-    """Soft delete a post. Only author or admin. Auth required."""
+    """Soft delete a post. Only its author, a moderator of its community or an admin. Auth required."""
     model = CommunityModel(conn)
-    author_id = await _author(conn, "post", str(post_id)) if _is_admin(current_user) else None
+    access = await _access_of(conn, "post", post_id, current_user)
+    moderates = bool(access and access.can_moderate)
+    author_id = await _author(conn, "post", str(post_id)) if moderates else None
     try:
         deleted = await model.soft_delete_post(
             post_id=str(post_id),
             user_id=current_user["id"],
-            is_admin=_is_admin(current_user),
+            is_admin=moderates,
         )
         if not deleted:
             raise HTTPException(
@@ -351,7 +407,8 @@ async def reply_to_post(
     from app.services.notification_service import NotificationService
     from app.schemas.notification import NotificationType
 
-    await _visible_post(model, post_id, current_user)
+    _, access = await _visible_post(model, post_id, current_user)
+    _must_write(access)
 
     try:
         comment = await model.create_comment(
@@ -366,7 +423,8 @@ async def reply_to_post(
         # TRIGGER NOTIFICATION: COMMUNITY_REPLY (not for a reply held for review)
         try:
             post = await model.get_post_details(str(post_id))
-            if comment["moderation_status"] == "approved" and post and post["user_id"] != current_user["id"]:
+            if comment["moderation_status"] == "approved" and post and post["user_id"] != current_user["id"] \
+                    and await _author_reads(conn, post["user_id"], post["community_id"]):
                 notif_service = NotificationService(conn)
                 await notif_service.notify_user(
                     user_id=post["user_id"],
@@ -406,6 +464,9 @@ async def edit_reply(
     """Edit a reply/comment. Only author or admin. Auth required."""
     model = CommunityModel(conn)
     author_id = await _author(conn, "comment", str(comment_id)) if _is_admin(current_user) else None
+    access = await _access_of(conn, "comment", comment_id, current_user)
+    if access:
+        _must_write(access)
     try:
         comment = await model.edit_comment(
             comment_id=str(comment_id),
@@ -443,14 +504,16 @@ async def delete_reply(
     conn=Depends(get_connection),
     current_user: dict = Depends(auth_middleware),
 ):
-    """Soft delete a reply/comment. Only author or admin. Auth required."""
+    """Soft delete a reply/comment. Only its author, a moderator of its community or an admin. Auth required."""
     model = CommunityModel(conn)
-    author_id = await _author(conn, "comment", str(comment_id)) if _is_admin(current_user) else None
+    access = await _access_of(conn, "comment", comment_id, current_user)
+    moderates = bool(access and access.can_moderate)
+    author_id = await _author(conn, "comment", str(comment_id)) if moderates else None
     try:
         deleted = await model.soft_delete_comment(
             comment_id=str(comment_id),
             user_id=current_user["id"],
-            is_admin=_is_admin(current_user),
+            is_admin=moderates,
         )
         if not deleted:
             raise HTTPException(
@@ -507,13 +570,15 @@ async def like_post(
     from app.services.notification_service import NotificationService
     from app.schemas.notification import NotificationType
 
+    await _visible_post(model, post_id, current_user)
+
     try:
         result = await model.like_post(str(post_id), current_user["id"])
 
         # TRIGGER NOTIFICATION: COMMUNITY_LIKE
         try:
             post = await model.get_post_details(str(post_id))
-            if post and post["user_id"] != current_user["id"]:
+            if post and post["user_id"] != current_user["id"] and await _author_reads(conn, post["user_id"], post["community_id"]):
                  notif_service = NotificationService(conn)
                  await notif_service.notify_user(
                      user_id=post["user_id"],
@@ -574,6 +639,10 @@ async def like_reply(
     from app.services.notification_service import NotificationService
     from app.schemas.notification import NotificationType
 
+    access = await _access_of(conn, "comment", comment_id, current_user)
+    if access and not access.can_read:
+        raise HTTPException(status_code=404, detail=_POST_NOT_FOUND)
+
     try:
         result = await model.like_comment(str(comment_id), current_user["id"])
 
@@ -582,7 +651,7 @@ async def like_reply(
              # Need author of comment
              comment_sql = "SELECT user_id, post_id FROM comments WHERE comment_id = $1"
              row = await conn.fetchrow(comment_sql, str(comment_id))
-             if row and row["user_id"] != current_user["id"]:
+             if row and row["user_id"] != current_user["id"] and await _author_reads(conn, row["user_id"], access.community["community_id"]):
                   notif_service = NotificationService(conn)
                   await notif_service.notify_user(
                       user_id=row["user_id"],

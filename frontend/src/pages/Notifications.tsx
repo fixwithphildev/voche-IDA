@@ -7,7 +7,7 @@ import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import {
   Bell, Check, Trash2, MessageSquare,
-  FlaskConical, Calendar, Info, Clock, ShieldAlert, BadgeCheck, BookOpen, Building2,
+  FlaskConical, Calendar, Info, Clock, ShieldAlert, BadgeCheck, BookOpen, Building2, Users,
 } from 'lucide-react';
 import { PageHeader } from '../components/ui/PageHeader';
 import { toast } from 'sonner';
@@ -85,6 +85,7 @@ export default function Notifications() {
       case 'trial_alert': return FlaskConical;
       case 'community_reply':
       case 'community_like': return MessageSquare;
+      case 'community_update': return Users;
       case 'event_reminder':
       case 'event_update': return Calendar;
       case 'system_announcement': return Info;
@@ -101,6 +102,7 @@ export default function Notifications() {
       case 'trial_match':
       case 'trial_alert': return 'bg-primary-color/10 text-primary-color';
       case 'community_reply':
+      case 'community_update':
       case 'community_like': return 'bg-secondary text-secondary-foreground';
       case 'event_reminder':
       case 'event_update': return 'trust-coral';

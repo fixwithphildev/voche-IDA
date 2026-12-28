@@ -506,7 +506,17 @@ CREATE TABLE communities (
     name VARCHAR(255) UNIQUE NOT NULL,
     description TEXT,
     type VARCHAR(50) NOT NULL,                    -- disease_specific, general, hcp_only
-    icon VARCHAR(255),
+    icon VARCHAR(255),                            -- the logo of a community with a space
+
+    -- A space of its own (migration 041). Without a slug it is an open forum, without members
+    slug VARCHAR(60),                             -- its address: /community/<slug>
+    short_name VARCHAR(20),
+    visibility VARCHAR(20) NOT NULL DEFAULT 'public', -- public: anyone reads. listed: members read. hidden: only members know it
+    joining VARCHAR(20) NOT NULL DEFAULT 'open',  -- open, request (an admin accepts), invite (only with its link)
+    rules TEXT,
+    colour VARCHAR(20) NOT NULL DEFAULT 'blue',
+    invite_token VARCHAR(64),
+    invite_expires_at TIMESTAMPTZ,
     
     -- Moderation
     moderation_level VARCHAR(50) DEFAULT 'pre_moderated',  -- open: posts appear at once. pre_moderated, restricted: the VOCHE Team approves each post
@@ -524,11 +534,39 @@ CREATE TABLE communities (
     
     -- Constraints
     CONSTRAINT check_community_type CHECK (type IN ('disease_specific', 'general', 'hcp_only')),
-    CONSTRAINT check_moderation_level CHECK (moderation_level IN ('open', 'pre_moderated', 'restricted'))
+    CONSTRAINT check_moderation_level CHECK (moderation_level IN ('open', 'pre_moderated', 'restricted')),
+    CONSTRAINT check_community_visibility CHECK (visibility IN ('public', 'listed', 'hidden')),
+    CONSTRAINT check_community_joining CHECK (joining IN ('open', 'request', 'invite')),
+    CONSTRAINT check_community_space CHECK (
+        (visibility <> 'hidden' OR joining = 'invite') AND (slug IS NOT NULL OR visibility = 'public')
+    )
 );
 
 COMMENT ON TABLE communities IS 'Forum categories and discussion groups organized by topic or disease area';
 COMMENT ON COLUMN communities.moderation_level IS 'Level of content moderation required before posts appear';
+
+
+-- -----------------------------------------------------------------------------
+-- community_members: Who is in a community with a space of its own (migration 041)
+-- -----------------------------------------------------------------------------
+-- Roles: guest reads. member also writes. moderator also approves posts. admin also decides who enters and changes
+--        the settings. owner also chooses the admins.
+-- Status: requested waits for an admin. removed was put out, and only comes back when an admin accepts.
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE community_members (
+    community_id UUID NOT NULL REFERENCES communities(community_id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role VARCHAR(20) NOT NULL DEFAULT 'member',
+    status VARCHAR(20) NOT NULL DEFAULT 'active',
+    request_note VARCHAR(500),                    -- what they wrote to the admins when they asked to join
+    was_removed BOOLEAN NOT NULL DEFAULT FALSE,   -- an admin put them out, and none has let them in again
+    joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (community_id, user_id),
+    CONSTRAINT check_community_member_role CHECK (role IN ('guest', 'member', 'moderator', 'admin', 'owner')),
+    CONSTRAINT check_community_member_status CHECK (status IN ('active', 'requested', 'removed'))
+);
 
 
 -- -----------------------------------------------------------------------------
@@ -1856,7 +1894,7 @@ CREATE TABLE notifications (
         'community_reply', 'community_like', 
         'event_reminder', 'event_update', 'org_request_update', 
         'resource_update', 'survey_available', 'system_announcement',
-        'verification_update', 'moderation_action', 'request_update', 'connection_update'
+        'verification_update', 'moderation_action', 'request_update', 'connection_update', 'community_update'
     ))
 );
 

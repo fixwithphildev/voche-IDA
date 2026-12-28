@@ -1,31 +1,12 @@
 import { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
 import { Skeleton } from "../../components/ui/skeleton";
 import { Card } from "../../components/ui/card";
-import { CardLink } from "../../components/ui/CardLink";
 import { Button } from "../../components/ui/button";
-import { Badge } from "../../components/ui/badge";
-import { Avatar, AvatarFallback } from "../../components/ui/avatar";
-import {
-  MessageSquare,
-  Heart,
-  Reply,
-  Plus,
-  TrendingUp,
-  Clock,
-  Users,
-  Search,
-  Flag,
-  MoreHorizontal,
-} from "lucide-react";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "../../components/ui/dropdownmenu";
+import { MessageSquare, Reply, Plus, TrendingUp, Users, Search } from "lucide-react";
+import { NewPostDialog } from "../../components/community/NewPostDialog";
+import { PostCard } from "../../components/community/PostCard";
 import { ReportModal, type ReportTarget } from "../../components/community/ReportModal";
-import { ModerationStatusBadge, VerifiedHcpBadge } from "../../components/community/ModerationBadges";
+import { SpaceCard } from "../../components/community/SpaceCard";
 import { Input } from "../../components/ui/input";
 import {
   Select,
@@ -34,43 +15,24 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../../components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "../../components/ui/dialog";
-import { Textarea } from "../../components/ui/textarea";
-import { Label } from "../../components/ui/label";
-import { toast } from "sonner";
 import { PageHeader } from "../../components/ui/PageHeader";
 import { useAuthContext } from "../../contexts/AuthContext";
 import { useTheme } from "../../contexts/ThemeContext";
-import type { PostType } from "../../types/db";
 import {
   useCommunities,
   useCommunityFeed,
   useCommunityPosts,
-  useCreatePost,
-  useLikePost,
 } from "../../hooks/useCommunity";
-
-const postTypeOptions: { id: PostType; name: string }[] = [
-  { id: "question", name: "Question" },
-  { id: "story", name: "Story" },
-  { id: "discussion", name: "Discussion" },
-  { id: "announcement", name: "Announcement" },
-];
+import { useSpaces } from "../../hooks/useCommunitySpaces";
 
 export default function Community() {
-  const navigate = useNavigate();
   const { user, isAuthenticated, openAuthModal } = useAuthContext();
   const { theme } = useTheme();
   const isDark = theme === "dark";
 
   const { data: communities = [], isLoading: isLoadingCommunities } =
     useCommunities();
+  const { data: spaces = [] } = useSpaces();
 
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [sortBy, setSortBy] = useState("recent");
@@ -117,14 +79,6 @@ export default function Community() {
   const totalPosts = feedData?.meta?.total ?? feedPosts.length;
   const totalPages = feedData?.meta?.pages ?? Math.ceil(totalPosts / itemsPerPage);
 
-  const [selectedCommunityId, setSelectedCommunityId] = useState<string>("");
-  const activeCommunityId =
-    selectedCommunityId || (selectedCategory !== "all" ? selectedCategory : (communities[0]?.community_id || ""));
-
-  const createPost = useCreatePost(activeCommunityId);
-  const likePost = useLikePost(activeCommunityId);
-
-  const [likedPosts, setLikedPosts] = useState<string[]>([]);
   const [isNewPostOpen, setIsNewPostOpen] = useState(false);
 
   // Reporting a post from the feed
@@ -139,56 +93,19 @@ export default function Community() {
     setReportTarget({ type: "post", id: postId });
   };
 
-  // New Post Form State
-  const [newPostTitle, setNewPostTitle] = useState("");
-  const [newPostContent, setNewPostContent] = useState("");
-  const [newPostType, setNewPostType] = useState<PostType | "">("");
+  const startPost = () => {
+    if (!isAuthenticated) {
+      openAuthModal("Sign in to your Voche account to start a discussion.");
+      return;
+    }
+    setIsNewPostOpen(true);
+  };
 
   const handlePageChange = (newPage: number) => {
     if (newPage > 0 && newPage <= totalPages) {
       setCurrentPage(newPage);
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
-  };
-
-  const handleToggleLike = (postId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!isAuthenticated) {
-      openAuthModal("Sign in to your Voche account to react to community posts.");
-      return;
-    }
-    const isLiked = likedPosts.includes(postId);
-    if (!isLiked) {
-      likePost.mutate(postId);
-      setLikedPosts((prev) => [...prev, postId]);
-    } else {
-      setLikedPosts((prev) => prev.filter((id) => id !== postId));
-    }
-  };
-
-  const handleCreatePost = async () => {
-    if (!newPostTitle || !newPostContent || !newPostType) {
-      toast.error("Please fill in all fields");
-      return;
-    }
-    if (!activeCommunityId) {
-      toast.error("No community available");
-      return;
-    }
-
-    await createPost.mutateAsync({
-      title: newPostTitle,
-      content: newPostContent,
-      post_type: newPostType,
-      tags: ["discussion", "community"],
-    });
-
-    setIsNewPostOpen(false);
-    setNewPostTitle("");
-    setNewPostContent("");
-    setNewPostType("");
-    setSelectedCommunityId("");
-    setCurrentPage(1);
   };
 
   // Client-side search filtering on the paginated/filtered dataset
@@ -218,138 +135,39 @@ export default function Community() {
   return (
     <div className="container mx-auto p-4 md:p-8 space-y-8 animate-in fade-in duration-500">
       <PageHeader
-        title="Community Forum"
+        title="Communities"
         description="Connect, share experiences, and support each other on the journey to better health."
         badgeText="Safe & Supportive Community"
         action={
-          <Dialog 
-            open={isNewPostOpen} 
-            onOpenChange={(open) => {
-              if (open && !isAuthenticated) {
-                openAuthModal("Sign in to your Voche account to start a discussion.");
-                return;
-              }
-              setIsNewPostOpen(open);
-            }}
+          <Button
+            variant="hero"
+            className="gap-2 font-semibold transition-transform hover:scale-105 cursor-pointer"
+            onClick={startPost}
           >
-            <Button
-              variant="hero"
-              className="gap-2 font-semibold transition-transform hover:scale-105 cursor-pointer"
-              onClick={() => {
-                if (!isAuthenticated) {
-                  openAuthModal("Sign in to your Voche account to start a discussion.");
-                } else {
-                  setIsNewPostOpen(true);
-                }
-              }}
-            >
-              <Plus size={20} />
-              Start Discussion
-            </Button>
-            <DialogContent className={`sm:max-w-[525px] border shadow-xl ${
-              !isDark 
-                ? "bg-white text-zinc-950 border-zinc-200" 
-                : "bg-zinc-900 text-white border-zinc-800"
-            }`}>
-              <DialogHeader>
-                <DialogTitle className={!isDark ? 'text-zinc-950' : 'text-white'}>Start a New Discussion</DialogTitle>
-              </DialogHeader>
-              <div className="grid gap-4 py-4">
-                {/* Community selector */}
-                {communities.length > 1 && (
-                  <div className="grid grid-cols-4 items-center gap-4">
-                    <Label htmlFor="post-community" className="text-right">Community</Label>
-                    <Select
-                      value={activeCommunityId}
-                      onValueChange={setSelectedCommunityId}
-                    >
-                      <SelectTrigger id="post-community" className="col-span-3">
-                        <SelectValue placeholder="Select community" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {communities.map((c) => (
-                          <SelectItem
-                            key={c.community_id}
-                            value={c.community_id}
-                          >
-                            {c.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-                <div className="grid grid-cols-4 items-center gap-4">
-                  <Label htmlFor="title" className="text-right">
-                    Title
-                  </Label>
-                  <Input
-                    id="title"
-                    className="col-span-3"
-                    placeholder="What's on your mind?"
-                    value={newPostTitle}
-                    onChange={(e) => setNewPostTitle(e.target.value)}
-                  />
-                </div>
-                <div className="grid grid-cols-4 items-center gap-4">
-                  <Label htmlFor="post-type" className="text-right">
-                    Type
-                  </Label>
-                  <Select
-                    onValueChange={(v) => setNewPostType(v as PostType)}
-                    value={newPostType}
-                  >
-                    <SelectTrigger id="post-type" className="col-span-3">
-                      <SelectValue placeholder="Select a post type" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {postTypeOptions.map((opt) => (
-                        <SelectItem key={opt.id} value={opt.id}>
-                          {opt.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid grid-cols-4 items-start gap-4">
-                  <Label htmlFor="content" className="text-right pt-2">
-                    Content
-                  </Label>
-                  <Textarea
-                    id="content"
-                    className="col-span-3 min-h-[120px]"
-                    placeholder="Share your detailed thoughts or question..."
-                    value={newPostContent}
-                    onChange={(e) => setNewPostContent(e.target.value)}
-                  />
-                </div>
-                <p className={`text-xs ${!isDark ? 'text-zinc-600' : 'text-zinc-400'}`}>
-                  Please follow the{" "}
-                  <Link to="/code-of-conduct" target="_blank" rel="noreferrer" className="text-primary-color hover:underline">Code of Conduct</Link>.{" "}
-                  {user?.platform_role !== "admin" && "The VOCHE Team checks every post before others can see it."}
-                </p>
-              </div>
-              <DialogFooter className="gap-2">
-                <Button 
-                  type="button" 
-                  variant="ghost" 
-                  onClick={() => setIsNewPostOpen(false)} 
-                  className={`cursor-pointer ${!isDark ? 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100' : 'text-zinc-400 hover:text-white hover:bg-zinc-800'}`}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  onClick={handleCreatePost}
-                  disabled={createPost.isPending || !newPostTitle.trim() || !newPostContent.trim() || !newPostType || !activeCommunityId}
-                  className="cursor-pointer"
-                >
-                  {createPost.isPending ? "Posting..." : "Post Discussion"}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+            <Plus size={20} />
+            Start Discussion
+          </Button>
         }
       />
+
+      {spaces.length > 0 && (
+        <section aria-labelledby="spaces-title" className="space-y-4">
+          <div>
+            <h2 id="spaces-title" className="text-xl font-semibold">Our communities</h2>
+            <p className="text-sm text-muted-foreground">Each has its own members, discussions and admins.</p>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {spaces.map((space) => <SpaceCard key={space.slug} space={space} />)}
+          </div>
+        </section>
+      )}
+
+      <div>
+        <h2 className="text-xl font-semibold">Open forum</h2>
+        <p className="text-sm text-muted-foreground">
+          Everyone can read and join in. "All Discussions" also shows posts from the communities you can read.
+        </p>
+      </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
         {isLoadingCommunities
@@ -512,140 +330,14 @@ export default function Community() {
 
           {/* Posts List */}
           <div className="space-y-4">
-            {filteredPosts.map((post) => {
-              const isAuthor = post.user_id === user?.id;
-              const isLiked = likedPosts.includes(post.post_id);
-
-              return (
-                <Card
-                  key={post.post_id}
-                  className="group p-6 hover:shadow-lg transition-all duration-300 cursor-pointer border-transparent hover:border-primary/10 relative"
-                  onClick={() =>
-                    navigate(
-                      `/community/${post.community_id}/posts/${post.post_id}`,
-                    )
-                  }
-                >
-                  <div className="flex gap-4">
-                    <Avatar className="w-12 h-12 shadow-sm bg-primary-color group-hover:scale-105 transition-transform">
-                      <AvatarFallback className="bg-primary-muted text-primary font-bold">
-                        {(post.author_name ?? "AN")
-                          .split(" ")
-                          .map((n: string) => n[0])
-                          .join("")}
-                      </AvatarFallback>
-                    </Avatar>
-
-                    <div className="flex-1 min-w-0 space-y-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="space-y-1 min-w-0">
-                          <h2 className="text-lg font-bold text-foreground group-hover:text-primary transition-colors">
-                            <CardLink to={`/community/${post.community_id}/posts/${post.post_id}`}>{post.title}</CardLink>
-                          </h2>
-                          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                            <span className="font-medium text-foreground flex flex-wrap items-center gap-1.5">
-                              {post.author_name ?? "Anonymous"}
-                              <VerifiedHcpBadge show={post.author_is_verified_hcp} />
-                              {isAuthor && (
-                                <Badge variant="secondary" className="bg-primary-color/10 text-primary-color border-primary-color/30 text-[10px] py-0 px-2 font-semibold">
-                                  Author
-                                </Badge>
-                              )}
-                              <ModerationStatusBadge status={post.moderation_status} />
-                            </span>
-                            <span>•</span>
-                            <Clock size={12} />
-                            <span>
-                              {new Date(post.created_at).toLocaleDateString()}
-                            </span>
-                            <Badge
-                              variant="secondary"
-                              className="bg-muted text-muted-foreground"
-                            >
-                              {post.post_type}
-                            </Badge>
-                          </div>
-                        </div>
-
-                        {!isAuthor && !reportedPosts.includes(post.post_id) && (
-                          // The menu renders in a portal, but React still bubbles its clicks to the card
-                          <div onClick={(e) => e.stopPropagation()}>
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-8 w-8 shrink-0 text-muted-foreground cursor-pointer"
-                                  aria-label="More options for this post"
-                                >
-                                  <MoreHorizontal size={18} />
-                                </Button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent
-                                align="end"
-                                className="rounded-xl border border-border bg-background text-foreground shadow-lg p-1"
-                              >
-                                <DropdownMenuItem
-                                  className="cursor-pointer gap-2"
-                                  onSelect={() => openReport(post.post_id)}
-                                >
-                                  <Flag size={14} />
-                                  Report post
-                                </DropdownMenuItem>
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </div>
-                        )}
-                      </div>
-
-                      <p className="text-muted-foreground leading-relaxed line-clamp-2">
-                        {post.content}
-                      </p>
-
-                      <div className="flex flex-wrap gap-2">
-                        {post.tags?.map((tag: string) => (
-                          <Badge
-                            key={tag}
-                            variant="outline"
-                            className="text-xs bg-muted/20 border-muted"
-                          >
-                            #{tag}
-                          </Badge>
-                        ))}
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-dashed border-border">
-                        <div className="flex items-center gap-4 text-sm font-medium">
-                          <button
-                            className={`flex items-center gap-1.5 transition-colors hover:text-destructive ${isLiked ? "text-destructive" : "text-muted-foreground"}`}
-                            onClick={(e) => handleToggleLike(post.post_id, e)}
-                            aria-pressed={isLiked}
-                            aria-label={`Like, ${post.likes_count + (isLiked ? 1 : 0)} so far`}
-                          >
-                            <Heart
-                              size={16}
-                              className={isLiked ? "fill-current" : ""}
-                            />
-                            {post.likes_count + (isLiked ? 1 : 0)}
-                          </button>
-                          <div className="flex items-center gap-1.5 text-muted-foreground">
-                            <Reply size={16} />
-                            {post.replies_count} Replies
-                          </div>
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="text-primary-color hover:text-primary hover:bg-primary/5"
-                        >
-                          View Discussion
-                        </Button>
-                      </div>
-                    </div>
-                  </div>
-                </Card>
-              );
-            })}
+            {filteredPosts.map((post) => (
+              <PostCard
+                key={post.post_id}
+                post={post}
+                showSpace
+                onReport={reportedPosts.includes(post.post_id) ? undefined : () => openReport(post.post_id)}
+              />
+            ))}
           </div>
 
           {/* Pagination */}
@@ -684,13 +376,7 @@ export default function Community() {
               </p>
               <Button
                 className="gap-2 shadow-md cursor-pointer"
-                onClick={() => {
-                  if (!isAuthenticated) {
-                    openAuthModal("Sign in to your Voche account to start a discussion.");
-                  } else {
-                    setIsNewPostOpen(true);
-                  }
-                }}
+                onClick={startPost}
               >
                 <Plus size={16} />
                 Start New Discussion
@@ -699,6 +385,15 @@ export default function Community() {
           )}
         </>
       )}
+
+      <NewPostDialog
+        open={isNewPostOpen}
+        onOpenChange={setIsNewPostOpen}
+        communities={communities.map((c) => ({ id: c.community_id, name: c.name }))}
+        communityId={isFeed ? communities[0]?.community_id ?? "" : selectedCategory}
+        checkedFirst={user?.platform_role === "admin" ? undefined : "The VOCHE Team checks"}
+        onPosted={() => setCurrentPage(1)}
+      />
 
       <ReportModal
         target={reportTarget}

@@ -1,0 +1,107 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { useAuthContext } from '../contexts/AuthContext';
+import { communitySpaceService as service, type SpaceRole, type SpaceSettings } from '../services/communitySpaceService';
+import { useErrorHandler } from './useErrorHandler';
+
+// Everything about communities is under 'community', so one invalidation refreshes posts, members and settings together
+const KEY = ['community', 'spaces'];
+
+export function useSpaces() {
+  const { user } = useAuthContext();
+  return useQuery({ queryKey: [...KEY, 'list', user?.id], queryFn: service.list });
+}
+
+/** Nothing is asked without a slug: a post in an open forum has no community page. */
+export function useSpace(slug: string, invite?: string) {
+  const { user } = useAuthContext();
+  return useQuery({
+    queryKey: [...KEY, slug, user?.id, invite], // what they may see and do depends on who they are
+    queryFn: () => service.get(slug, invite),
+    enabled: !!slug,
+    retry: false,
+  });
+}
+
+export function useSpaceMembers(slug: string, params: { search?: string; page: number }) {
+  return useQuery({ queryKey: [...KEY, slug, 'members', params], queryFn: () => service.members(slug, params), placeholderData: old => old });
+}
+
+export function useSpaceRequests(slug: string) {
+  return useQuery({ queryKey: [...KEY, slug, 'requests'], queryFn: () => service.requests(slug) });
+}
+
+export function useWaitingPosts(slug: string) {
+  return useQuery({ queryKey: [...KEY, slug, 'waiting-posts'], queryFn: () => service.waitingPosts(slug) });
+}
+
+/** A change to a community: what it says when it worked, and when it didn't. */
+function useSpaceChange<Input, Result = void>(
+  change: (input: Input) => Promise<Result>, done: string | ((result: Result, input: Input) => string | null), failed: string,
+) {
+  const queryClient = useQueryClient();
+  const { handleError } = useErrorHandler();
+  return useMutation({
+    mutationFn: change,
+    onSuccess: (result, input) => {
+      const message = typeof done === 'string' ? done : done(result, input);
+      if (message) toast.success(message);
+    },
+    onError: err => handleError(err, failed),
+    // Also after a refusal: the page may be showing something that changed
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['community'] }),
+  });
+}
+
+export const useJoinSpace = (slug: string) => useSpaceChange(
+  ({ invite, note }: { invite?: string; note?: string }) => service.join(slug, invite, note),
+  ({ status }) => (status === 'active' ? 'Welcome! You are in.' : 'Your request is sent. We will tell you what the admins decide.'),
+  'Could not join. Please try again.',
+);
+
+export const useLeaveSpace = (slug: string) => useSpaceChange(
+  (_: 'leave' | 'take back') => service.leave(slug),
+  (_, what) => (what === 'leave' ? 'You left the community' : 'You took your request back'),
+  'That did not work. Please try again.',
+);
+
+export const useChangeRole = (slug: string) => useSpaceChange(
+  ({ userId, role }: { userId: string; role: SpaceRole }) => service.changeRole(slug, userId, role),
+  'Role changed', 'Could not change the role. Please try again.',
+);
+
+export const useRemoveMember = (slug: string) => useSpaceChange(
+  (userId: string) => service.removeMember(slug, userId), 'Removed from the community', 'Could not remove this person. Please try again.',
+);
+
+export const useDecideRequest = (slug: string) => useSpaceChange(
+  ({ userId, accept }: { userId: string; accept: boolean }) => service.decideRequest(slug, userId, accept),
+  (_, { accept }) => (accept ? 'They are in now' : 'Request declined'), 'Could not save your answer. Please try again.',
+);
+
+export const useNewInvite = (slug: string) => useSpaceChange(
+  (_: void) => service.newInvite(slug), 'New link ready', 'Could not make a link. Please try again.',
+);
+
+export const useStopInvite = (slug: string) => useSpaceChange(
+  (_: void) => service.stopInvite(slug), 'The link no longer works', 'Could not stop the link. Please try again.',
+);
+
+export const useChangeSettings = (slug: string) => useSpaceChange(
+  (settings: SpaceSettings) => service.changeSettings(slug, settings), 'Settings saved', 'Could not save the settings. Please try again.',
+);
+
+export const useSetLogo = (slug: string) => useSpaceChange(
+  (file: File | null) => (file ? service.setLogo(slug, file) : service.removeLogo(slug)),
+  (_, file) => (file ? 'Logo saved' : 'Logo removed'), 'Could not change the logo. Please try again.',
+);
+
+export const useDecidePost = (slug: string) => useSpaceChange(
+  ({ postId, publish, reason }: { postId: string; publish: boolean; reason?: string }) => service.decidePost(slug, postId, publish, reason),
+  (_, { publish }) => (publish ? 'Post published' : 'Post not published'), 'Could not save your decision. Please try again.',
+);
+
+export const usePinPost = (slug: string) => useSpaceChange(
+  ({ postId, pinned }: { postId: string; pinned: boolean }) => service.pinPost(slug, postId, pinned),
+  (_, { pinned }) => (pinned ? 'Pinned to the top' : 'No longer pinned'), 'Could not change that. Please try again.',
+);

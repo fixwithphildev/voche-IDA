@@ -27,6 +27,7 @@ const notificationTypes = [
     { key: 'trial_alert', label: 'Trial alerts', desc: 'Updates from the trial alerts you created.' },
     { key: 'community_reply', label: 'Community replies', desc: 'Someone replies to your posts or comments.' },
     { key: 'community_like', label: 'Community likes', desc: 'Someone likes your posts or comments.' },
+    { key: 'community_update', label: 'Your communities', desc: 'Answers when you ask to join, a new role, and what waits for you if you run one.' },
     { key: 'event_reminder', label: 'Event reminders', desc: 'Reminders for events you registered for.' },
     { key: 'event_update', label: 'Event updates', desc: 'Changes to events you registered for.' },
     { key: 'org_request_update', label: 'Organization requests', desc: 'Decisions on your requests to join a group.' },

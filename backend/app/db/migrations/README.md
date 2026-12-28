@@ -49,3 +49,4 @@ Each `.sql` file here runs **once** per database, in number order, when the back
 | 038 | Philip (Code of Conduct) |
 | 039 | Philip (Event recordings) |
 | 040 | Philip (Why an event was cancelled) |
+| 041 | Philip (Communities with a space of their own) |

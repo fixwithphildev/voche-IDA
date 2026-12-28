@@ -47,6 +47,7 @@ import {
   useDeletePost,
   useDeleteReply,
 } from '../../hooks/useCommunity';
+import { useSpace } from '../../hooks/useCommunitySpaces';
 import { usePageTitle } from '../../utils/pageTitle';
 
 export default function PostDetail() {
@@ -58,6 +59,11 @@ export default function PostDetail() {
 
   const { data: post, isLoading, error } = usePostById(communityId, postId);
   usePageTitle(post?.title);
+  // Only for a post from a community with its own members: what this person may do there
+  const { data: space } = useSpace(post?.community_slug ?? '');
+  const home = post?.community_slug ? `/community/${post.community_slug}` : '/community';
+  const canModerate = !!space?.can_moderate;
+  const mustJoin = !!space && !space.can_write;
   const { data: replies = [], isLoading: isLoadingReplies } = useReplies(communityId, postId);
   const createReply = useCreateReply(communityId ?? '', postId ?? '');
   const likePost = useLikePost(communityId ?? '');
@@ -167,7 +173,7 @@ export default function PostDetail() {
       if (deleteTarget.type === 'post') {
         await deletePostMutation.mutateAsync(deleteTarget.id);
         setDeleteTarget(null);
-        navigate('/community');
+        navigate(home);
       } else {
         await deleteReplyMutation.mutateAsync(deleteTarget.id);
         setDeleteTarget(null);
@@ -262,9 +268,9 @@ export default function PostDetail() {
 
   return (
     <div className="container mx-auto p-4 md:p-8 max-w-4xl space-y-6 animate-in fade-in duration-300">
-      <Button variant="ghost" onClick={() => navigate('/community')} className="gap-2 pl-0 hover:bg-transparent hover:text-primary">
+      <Button variant="ghost" onClick={() => navigate(home)} className="gap-2 pl-0 hover:bg-transparent hover:text-primary">
         <ArrowLeft size={16} />
-        Back to Community
+        Back to {post.community_slug ? post.community_name : 'Community'}
       </Button>
 
       <PageHeader
@@ -272,8 +278,8 @@ export default function PostDetail() {
         description={`Posted by ${post.author_name ?? 'Anonymous'} • ${new Date(post.created_at).toLocaleDateString()}`}
         badgeText={post.post_type}
         action={
-          <div className="flex items-center gap-2">
-            {post.user_id === user?.id && (
+          <div className="flex flex-wrap items-center gap-2">
+            {(post.user_id === user?.id || canModerate) && (
               <Button
                 variant="destructive"
                 className="cursor-pointer bg-red-700 hover:bg-red-800 text-white flex items-center gap-1.5"
@@ -307,9 +313,9 @@ export default function PostDetail() {
             </AvatarFallback>
           </Avatar>
 
-          <div className="flex-1 space-y-4">
+          <div className="flex-1 min-w-0 space-y-4">
             <div>
-              <h2 className="text-2xl font-bold mb-2 tracking-tight">{post.title}</h2>
+              <h2 className="text-2xl font-bold mb-2 tracking-tight break-words">{post.title}</h2>
               <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
                 <span className="font-semibold text-foreground flex flex-wrap items-center gap-1.5">
                   {post.author_name ?? 'Anonymous'}
@@ -340,11 +346,11 @@ export default function PostDetail() {
             )}
 
             <div className="prose dark:prose-invert max-w-none text-foreground/90 leading-relaxed">
-              <p className="whitespace-pre-wrap">{post.content}</p>
+              <p className="whitespace-pre-wrap break-words">{post.content}</p>
             </div>
 
-            <div className="flex items-center justify-between pt-6 border-t border-dashed">
-              <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-6 border-t border-dashed">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <Button
                   variant={isLiked ? 'secondary' : 'ghost'}
                   size="sm"
@@ -361,14 +367,14 @@ export default function PostDetail() {
                   <span>{replies.length} Replies</span>
                 </div>
               </div>
-              <Button
+              {!mustJoin && <Button
                 onClick={() => document.getElementById('reply-area')?.focus()}
                 variant="default"
                 size="sm"
                 className="shadow-sm"
               >
-                Reply to Discussion
-              </Button>
+                Reply
+              </Button>}
             </div>
           </div>
         </div>
@@ -400,7 +406,7 @@ export default function PostDetail() {
         ) : replies.length === 0 ? (
           <Card className="p-8 text-center border-dashed text-muted-foreground">
             <Reply size={32} className="mx-auto mb-3 opacity-30" />
-            <p className="text-sm">No replies yet. Be the first to respond!</p>
+            <p className="text-sm">No replies yet.{!mustJoin && ' Be the first to respond!'}</p>
           </Card>
         ) : (
           replies.map((reply) => {
@@ -425,7 +431,7 @@ export default function PostDetail() {
                     </AvatarFallback>
                   </Avatar>
 
-                  <div className="flex-1">
+                  <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between mb-2">
                       <div className="flex flex-wrap items-center gap-2 text-sm">
                         <span className="font-semibold">{reply.author_name ?? 'Community Member'}</span>
@@ -442,14 +448,14 @@ export default function PostDetail() {
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5">
-                        {reply.user_id === user?.id && (
+                        {(reply.user_id === user?.id || canModerate) && (
                           <Button
                             variant="ghost"
                             size="icon"
                             className="h-7 w-7 text-red-500 hover:text-red-700 hover:bg-red-500/10 cursor-pointer"
                             onClick={() => handleDeleteReplyClick(reply.comment_id)}
-                            aria-label="Delete your reply"
-                            title="Delete your reply"
+                            aria-label={reply.user_id === user?.id ? 'Delete your reply' : 'Delete this reply'}
+                            title={reply.user_id === user?.id ? 'Delete your reply' : 'Delete this reply'}
                             disabled={deleteReplyMutation.isPending}
                           >
                             <Trash2 size={13} />
@@ -470,7 +476,7 @@ export default function PostDetail() {
                       </div>
                     </div>
 
-                    <p className="text-sm text-foreground/90 leading-relaxed mb-4">
+                    <p className="text-sm text-foreground/90 leading-relaxed mb-4 break-words">
                       {reply.content}
                     </p>
 
@@ -494,7 +500,12 @@ export default function PostDetail() {
         )}
       </div>
 
-      <Card className="p-6 bg-muted/30 border-muted">
+      {mustJoin ? (
+        <Card className="p-6 bg-muted/30 border-muted text-sm">
+          {space.my_role ? 'Guests can read this community, but not write in it.'
+            : <>Only members can reply. <Link to={home} className="text-primary-color underline">Join {space.name}</Link></>}
+        </Card>
+      ) : <Card className="p-6 bg-muted/30 border-muted">
         <h2 id="reply-title" className="font-semibold mb-4 flex items-center gap-2">
           <User size={18} /> Add your reply
         </h2>
@@ -519,7 +530,7 @@ export default function PostDetail() {
             </Button>
           </div>
         </div>
-      </Card>
+      </Card>}
 
       {/* Code of Conduct */}
       <div className="flex items-start gap-4 p-4 rounded-xl bg-info/10 border border-info/20">

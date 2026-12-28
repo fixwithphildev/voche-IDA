@@ -19,6 +19,7 @@ from app.core.roles import is_admin, is_security
 from app.models.moderation_model import ModerationModel, OPEN_REPORT_STATUSES, REPORTABLE
 from app.schemas.notification import NotificationType
 from app.services.audit_service import AuditService
+from app.services.community_space_service import tell_moderators_post_waiting
 from app.services.notification_service import NotificationService
 
 logger = logging.getLogger(__name__)
@@ -159,7 +160,7 @@ async def flag_for_review(conn, target_type: str, target_id: str, content: Optio
 
 
 async def send_for_approval(conn, post_id: str, content: str) -> None:
-    """A new post in a forum where the VOCHE Team approves each one. Nothing is wrong with it."""
+    """A new post where each one is approved first. Nothing is wrong with it."""
     await ModerationModel(conn).save_auto_report(
         target_type="post", target_id=post_id, content=content, reason="other",
         description="Waiting for approval", priority="normal", source="approval",
@@ -167,8 +168,11 @@ async def send_for_approval(conn, post_id: str, content: str) -> None:
 
 
 async def tell_team_post_waiting(conn, post: Dict[str, Any]) -> None:
-    """Like a new event or resource: the whole VOCHE Team is told. A failure never undoes the post."""
+    """The moderators of its community are told. For the open forums, and a community without any, the whole VOCHE Team.
+    A failure never undoes the post."""
     try:
+        if await tell_moderators_post_waiting(conn, post):
+            return
         await NotificationService(conn).notify_admins(NotificationType.MODERATION_ACTION, {
             "title": "New post to review",
             "message": f"\"{post['title']}\" is waiting for approval.",
@@ -493,13 +497,13 @@ class ModerationService:
             if old_status and old_status != VISIBLE and new_status == VISIBLE:
                 return {
                     "title": f"Your {thing} is now visible",
-                    "message": f"A moderator reviewed your {thing} and it is now visible to everyone.",
+                    "message": f"A moderator reviewed your {thing} and published it.",
                 }
             return None
         if old_status == "pending" and action in ("hide_content", "delete_content"):  # nobody else ever saw it
             return {
                 "title": f"Your {thing} was not published",
-                "message": f"The VOCHE Team checked your {thing} and did not publish it.{because}",
+                "message": f"A moderator checked your {thing} and did not publish it.{because}",
             }
         if action == "hide_content":
             return {

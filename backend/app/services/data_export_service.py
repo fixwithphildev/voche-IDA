@@ -51,6 +51,10 @@ SECTIONS: List[Section] = [
     Section("Working groups", """
         SELECT g.name AS working_group, m.role, m.status, m.joined_at AS joined
         FROM working_group_members m JOIN working_groups g USING (group_id) WHERE m.user_id = $1 ORDER BY m.joined_at"""),
+    Section("Communities", """
+        SELECT c.name AS community, m.role, m.status, m.request_note AS what_you_wrote_to_the_admins,
+               m.was_removed AS removed_by_an_admin, m.joined_at AS joined
+        FROM community_members m JOIN communities c USING (community_id) WHERE m.user_id = $1 ORDER BY m.joined_at"""),
     Section("Posts", """
         SELECT c.name AS community, p.title, p.content AS text, p.post_type AS type, p.tags, p.moderation_status AS status,
                p.is_deleted AS deleted, p.created_at AS written, p.edited_at AS edited

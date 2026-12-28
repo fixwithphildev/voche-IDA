@@ -161,6 +161,21 @@ export const COMMUNITY = {
   DELETE_REPLY: (communityId: string, replyId: string) => `${API_BASE}/community/${communityId}/replies/${replyId}`,
 };
 
+// Communities with their own page, members and admins
+export const COMMUNITY_SPACES = {
+  LIST: `${API_BASE}/community/spaces`,
+  GET: (slug: string) => `${API_BASE}/community/spaces/${slug}`,
+  JOIN: (slug: string) => `${API_BASE}/community/spaces/${slug}/join`,
+  MEMBERS: (slug: string) => `${API_BASE}/community/spaces/${slug}/members`,
+  MEMBER: (slug: string, userId: string) => `${API_BASE}/community/spaces/${slug}/members/${userId}`,
+  REQUESTS: (slug: string) => `${API_BASE}/community/spaces/${slug}/requests`,
+  REQUEST: (slug: string, userId: string) => `${API_BASE}/community/spaces/${slug}/requests/${userId}`,
+  INVITE: (slug: string) => `${API_BASE}/community/spaces/${slug}/invite`,
+  LOGO: (slug: string) => `${API_BASE}/community/spaces/${slug}/logo`,
+  WAITING_POSTS: (slug: string) => `${API_BASE}/community/spaces/${slug}/waiting-posts`,
+  PIN: (slug: string, postId: string) => `${API_BASE}/community/spaces/${slug}/posts/${postId}/pin`,
+};
+
 export const ORGANIZATIONS = {
   LIST: `${API_BASE}/organizations`,
   DETAILS: (id: string) => `${API_BASE}/organizations/${id}`,

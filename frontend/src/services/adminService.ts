@@ -49,7 +49,7 @@ export interface AdminOverview {
 }
 
 export type AuditCategory =
-  | 'moderation' | 'verification' | 'request' | 'resource' | 'event' | 'trial' | 'organisation' | 'survey'
+  | 'moderation' | 'verification' | 'request' | 'resource' | 'event' | 'trial' | 'organisation' | 'community' | 'survey'
   | 'file' | 'account' | 'staff' | 'system' | 'audit';
 
 export interface AuditFilters {

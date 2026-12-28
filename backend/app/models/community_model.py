@@ -4,6 +4,7 @@ from typing import Any, Dict, List, Optional
 from app.core.roles import HEALTH_WORKER, is_security
 from app.models.base_model import DBModel
 from app.models.moderation_model import ModerationModel, VISIBLE_STATUSES_FOR_AUTHOR
+from app.services.community_space_service import READABLE_SQL
 from app.services.moderation_service import (
     FilterResult, flag_for_review, score_content, send_for_approval, tell_team_post_waiting,
 )
@@ -35,7 +36,7 @@ class CommunityModel(DBModel):
     """
 
     # ------------------------------------------------------------------
-    # 1. LIST ACTIVE COMMUNITIES (paginated, filtered, sorted)
+    # 1. LIST THE OPEN FORUMS (paginated, filtered, sorted). Communities with a space: community_space_service
     # ------------------------------------------------------------------
     async def list_active_communities(
         self,
@@ -51,7 +52,7 @@ class CommunityModel(DBModel):
             params.append(value)
             return f"${len(params)}"
 
-        conditions = ["is_active = TRUE"]
+        conditions = ["is_active = TRUE", "slug IS NULL"]
 
         if community_type:
             ph = add_param(community_type)
@@ -130,7 +131,9 @@ class CommunityModel(DBModel):
         limit: int = 20,
         category: Optional[str] = None,
         sort: str = "recent",
+        one_community: bool = False,
     ) -> Dict[str, Any]:
+        """one_community: the caller checked that this person can read `category`. Its pinned posts come first."""
         params: list = []
 
         def add_param(value: Any) -> str:
@@ -150,6 +153,9 @@ class CommunityModel(DBModel):
         else:
             conditions.append("fp.moderation_status = 'approved'")
 
+        if not one_community:
+            conditions.append(READABLE_SQL.format(me=viewer_ph if user_id else "NULL"))
+
         if category:
             # Support both community_id (UUID) and community name
             cat_ph = add_param(category)
@@ -166,6 +172,8 @@ class CommunityModel(DBModel):
             "replies": "fp.replies_count DESC",
         }
         order_by = sort_map.get(sort, "fp.created_at DESC")
+        if one_community:
+            order_by = f"fp.is_pinned DESC, {order_by}"
 
         count_sql = f"""
             SELECT COUNT(*)
@@ -200,6 +208,8 @@ class CommunityModel(DBModel):
                 u.avatar AS author_avatar,
                 {VERIFIED_HCP_SQL},
                 c.name AS community_name,
+                c.slug AS community_slug,
+                fp.is_pinned,
                 fp.created_at,
                 fp.likes_count,
                 fp.replies_count,
@@ -269,7 +279,8 @@ class CommunityModel(DBModel):
                 u.display_name AS author_name,
                 u.avatar AS author_avatar,
                 {VERIFIED_HCP_SQL},
-                c.name AS community_name
+                c.name AS community_name,
+                c.slug AS community_slug
                 {is_liked_clause}
             FROM forum_posts fp
             JOIN users u ON fp.user_id = u.id
@@ -351,9 +362,9 @@ class CommunityModel(DBModel):
     # 4. CREATE POST
     # ------------------------------------------------------------------
     async def create_post(
-        self, user_id: str, payload: Dict[str, Any], by_admin: bool = False
+        self, user_id: str, payload: Dict[str, Any], by_moderator: bool = False
     ) -> Dict[str, Any]:
-        """The VOCHE Team approves each post, unless the forum is open or an admin writes it."""
+        """Each post is approved first, unless the forum is open or one of its moderators writes it."""
         community_id = str(payload["community_id"])
 
         # Validate community exists
@@ -369,7 +380,7 @@ class CommunityModel(DBModel):
 
         # The automatic filter can hold any post, and sends borderline ones to the queue
         check = score_content(title, content)
-        needs_approval = community["moderation_level"] != "open" and not by_admin
+        needs_approval = community["moderation_level"] != "open" and not by_moderator
         moderation_status = "pending" if check.held or needs_approval else "approved"
         only_waits = needs_approval and not check.needs_review
 
@@ -427,6 +438,7 @@ class CommunityModel(DBModel):
         user_id: str,
         payload: Dict[str, Any],
         is_admin: bool = False,
+        by_moderator: bool = False,
     ) -> Optional[Dict[str, Any]]:
         # Verify ownership or admin
         post = await self.conn.fetchrow(
@@ -457,7 +469,7 @@ class CommunityModel(DBModel):
 
         set_parts.append("updated_at = NOW()")
 
-        # An author's edit is checked again, also by the VOCHE Team where it approves each post.
+        # An author's edit is checked again, and approved again where each post is (not a moderator's).
         # It can be held, but an edit never releases held content
         check = FilterResult()
         waits_again = False
@@ -469,7 +481,8 @@ class CommunityModel(DBModel):
             set_parts.append(f"moderation_score = ${len(vals) - 1}")
             set_parts.append(f"flagged_reason = ${len(vals)}")
             set_parts.append("edited_at = NOW()")
-            waits_again = post["moderation_status"] == "approved" and (check.held or post["moderation_level"] != "open")
+            needs_approval = post["moderation_level"] != "open" and not by_moderator
+            waits_again = post["moderation_status"] == "approved" and (check.held or needs_approval)
             if waits_again:
                 set_parts.append("moderation_status = 'pending'")
         only_waits = waits_again and not check.needs_review

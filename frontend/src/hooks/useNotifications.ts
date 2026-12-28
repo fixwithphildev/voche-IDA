@@ -110,7 +110,7 @@ export function useLiveNotifications() {
         queryClient.invalidateQueries({ queryKey: ['events'] });
         queryClient.invalidateQueries({ queryKey: ['event'] });
       }
-      if (notification.type === 'moderation_action') queryClient.invalidateQueries({ queryKey: ['community'] });
+      if (['moderation_action', 'community_update'].includes(notification.type)) queryClient.invalidateQueries({ queryKey: ['community'] });
       // Admins: new submissions and urgent reports refresh the admin portal
       if (['resource_update', 'event_update', 'verification_update', 'moderation_action'].includes(notification.type)) {
         queryClient.invalidateQueries({ queryKey: ['admin'] });

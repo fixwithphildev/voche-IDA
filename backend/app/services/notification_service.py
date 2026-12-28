@@ -247,6 +247,12 @@ class NotificationService:
                 "message": f"{data.get('user_name', 'Someone')} liked your post.",
                 "link": data.get("link"),
             },
+            # Joining and running a community (community_space_service writes the wording)
+            NotificationType.COMMUNITY_UPDATE: {
+                "title": data.get("title", "Community update"),
+                "message": data.get("message", "There is an update on one of your communities."),
+                "link": data.get("link"),
+            },
 
             # Events
             NotificationType.EVENT_REMINDER: {

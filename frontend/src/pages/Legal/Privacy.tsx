@@ -55,7 +55,8 @@ const SECTIONS: LegalSection[] = [
           are not stored.
         </p>
         <p>
-          Community posts and comments can be read by anyone, including people without an account. Please don't
+          Posts and comments in the open forum and in public communities can be read by anyone, including people
+          without an account. In other communities, only the members and the VOCHE Team can read them. Please don't
           put anything there that you want to keep private.
         </p>
       </>
@@ -105,7 +106,8 @@ const SECTIONS: LegalSection[] = [
     title: 'Who can see your information on VOCHE',
     body: (
       <ul>
-        <li><strong>Everyone:</strong> your posts and comments, with your display name and picture. If you are a member of an organisation or working group on VOCHE, its member list shows your display name, your role and when you joined, but not your email address. You can leave these lists under "Privacy & Security" on your dashboard.</li>
+        <li><strong>Everyone:</strong> your posts and comments in the open forum and in public communities, with your display name and picture. If you are a member of an organisation or working group on VOCHE, its member list shows your display name, your role and when you joined, but not your email address. You can leave these lists under "Privacy & Security" on your dashboard.</li>
+        <li><strong>The members of a community you join:</strong> your display name, picture and role there, when you joined, whether you are a verified health worker, and what you write in it. Its admins also see what you write to them when you ask to join. The VOCHE Team can see this too.</li>
         <li><strong>Signed-in members:</strong> the Requests you publish. Answers to a Request are seen by the person who posted it and the VOCHE Team.</li>
         <li><strong>People you chat with:</strong> the messages in that chat. The VOCHE Team does not read chats, but if someone reports a message, the team sees that message.</li>
         <li><strong>Companies:</strong> can't connect with patients or caregivers. They can only write to each other about a Request that the VOCHE Team approved and the patient or caregiver answered.</li>
@@ -237,7 +239,7 @@ const SECTIONS: LegalSection[] = [
         </p>
         <p>When your account is deleted:</p>
         <ul>
-          <li><strong>Removed:</strong> your name, email address, country, picture, profile, licence details and documents, saved trials, alerts, notifications, memberships of organisations and working groups, and the link to your Google account.</li>
+          <li><strong>Removed:</strong> your name, email address, country, picture, profile, licence details and documents, saved trials, alerts, notifications, memberships of organisations, working groups and communities, and the link to your Google account.</li>
           <li><strong>Kept, shown as "Deleted User":</strong> your posts, comments, messages, Requests and answers, so that conversations with other people still make sense.</li>
           <li><strong>Kept, but not shown to other members:</strong> assistant chats you did not delete, your connections and the people you blocked, survey answers, event registrations, trial referrals and signed consent forms, which include the name you signed with, and the record of actions taken on VOCHE.</li>
         </ul>

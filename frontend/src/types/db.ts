@@ -61,7 +61,7 @@ export type NotificationType =
   | 'event_reminder' | 'event_update' 
   | 'org_request_update' | 'resource_update'
   | 'survey_available' | 'system_announcement'
-  | 'moderation_action' | 'verification_update';
+  | 'moderation_action' | 'verification_update' | 'community_update';
 export type FeedbackCategory = 'platform' | 'trial' | 'patient' | 'feature' | 'bug' | 'other';
 
 
@@ -284,6 +284,9 @@ export interface ForumPost {
   author_name?: string; // UI convenience
   author_is_verified_hcp?: boolean;
   is_liked_by_me?: boolean;
+  community_name?: string;
+  /** When it is from a community with its own page: /community/<slug> */
+  community_slug?: string | null;
 }
 
 export interface Comment {
