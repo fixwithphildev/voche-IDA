@@ -17,7 +17,7 @@ DETAIL_COLUMNS = """
     timezone, type, organizer, location, virtual_link,
     participants, max_participants, registration_deadline,
     status, tags, banner_image, approval_status, created_by,
-    rejection_reason, reviewed_at, recording_link, recording_added_at,
+    rejection_reason, reviewed_at, recording_link, recording_added_at, cancel_reason,
     created_at, updated_at
 """
 
@@ -106,8 +106,8 @@ class EventModel(DBModel):
             ph = add_param(status)
             conditions.append(f"e.status = {ph}")
         else:
-            # Default: hide cancelled events
-            conditions.append("e.status != 'cancelled'")
+            # A cancelled event stays until its day has passed, so that people see that it doesn't take place
+            conditions.append("(e.status != 'cancelled' OR e.event_date >= CURRENT_DATE)")
 
         where_clause = "WHERE " + " AND ".join(conditions) if conditions else ""
 
@@ -561,6 +561,36 @@ class EventModel(DBModel):
             WHERE event_id = $1
             """,
             event_id,
+        )
+
+    # ──────────────────────────────────────────────────────────────────────
+    # 8. CHANGING AND CANCELLING
+    # ──────────────────────────────────────────────────────────────────────
+    async def get_for_change(self, event_id: str) -> Optional[Dict[str, Any]]:
+        row = await self.conn.fetchrow(f"SELECT {DETAIL_COLUMNS} FROM events WHERE event_id = $1 FOR UPDATE", event_id)
+        return self._record_to_dict(row) if row else None
+
+    async def change_event(self, event_id: str, values: Dict[str, Any]) -> Dict[str, Any]:
+        """The deadline to register moves as many days as the event, or a postponed event would stay closed."""
+        row = await self.conn.fetchrow(
+            f"""
+            UPDATE events
+            SET title = $2, description = $3, type = $4, organizer = $5,
+                event_date = $6::date, event_time = $7, timezone = $8, location = $9, virtual_link = $10,
+                registration_deadline = registration_deadline + ($6::date - event_date) * INTERVAL '1 day',
+                updated_at = NOW()
+            WHERE event_id = $1
+            RETURNING {DETAIL_COLUMNS}
+            """,
+            event_id, values["title"], values["description"], values["type"], values["organizer"],
+            values["event_date"], values["event_time"], values["timezone"], values["location"], values["virtual_link"],
+        )
+        return self._record_to_dict(row)
+
+    async def cancel_event(self, event_id: str, reason: Optional[str]) -> None:
+        await self.conn.execute(
+            "UPDATE events SET status = 'cancelled', cancel_reason = $2, updated_at = NOW() WHERE event_id = $1",
+            event_id, reason,
         )
 
     async def registered_user_ids(self, event_id: str) -> List[str]:

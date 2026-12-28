@@ -34,6 +34,18 @@ export const eventService = {
     return response.data;
   },
 
+  /** The VOCHE Team only. Tells everyone who registered when the date, the time, the place or the link changes. */
+  change: async (id: string, event: EventSuggestion): Promise<{ people_told: number }> => {
+    const response = await apiClient.put(EVENTS.DETAILS(id), event);
+    return response.data;
+  },
+
+  /** The VOCHE Team only. Tells everyone who registered. */
+  cancel: async (id: string, reason: string): Promise<{ people_told: number }> => {
+    const response = await apiClient.post(EVENTS.CANCEL(id), { reason });
+    return response.data;
+  },
+
   /** The VOCHE Team only. Tells everyone who registered, the first time. */
   setRecording: async (id: string, link: string): Promise<{ people_told: number }> => {
     const response = await apiClient.put(EVENTS.RECORDING(id), { link, people_agreed: true });

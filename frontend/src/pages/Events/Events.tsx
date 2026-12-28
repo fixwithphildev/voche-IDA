@@ -41,6 +41,8 @@ const cancelRegistration = async (id: string): Promise<void> => {
   await apiClient.delete(EVENTS.REGISTER(id));
 };
 
+const isCancelled = (event: Event) => event.status === 'cancelled';
+
 type View = 'upcoming' | 'recordings' | 'past';
 
 const VIEWS: Record<View, { label: string; heading: string; icon: LucideIcon; empty: string }> = {
@@ -145,8 +147,11 @@ export default function Events() {
   const byView: Record<View, Event[]> = {
     upcoming: events.filter(event => !isEventOver(event)),
     recordings: events.filter(event => event.recording_link).sort(newestFirst),
-    past: events.filter(isEventOver).sort(newestFirst),
+    past: events.filter(event => isEventOver(event) && !isCancelled(event)).sort(newestFirst),
   };
+  // A cancelled event stays in the list until its day, but it doesn't count
+  const count = (key: View) => byView[key].filter(event => !isCancelled(event)).length;
+  const featured = byView.upcoming.filter(event => !isCancelled(event)).slice(0, 3);
   const filteredEvents = byView[view].filter(event => {
     const matchesSearch =
       event.title.toLowerCase().includes(debouncedSearchQuery.toLowerCase()) ||
@@ -174,7 +179,7 @@ export default function Events() {
       <PageHeader
         title="Global Events & Training"
         description="Join webinars, conferences, and training sessions from leading experts worldwide."
-        badgeText={`${byView.upcoming.length} upcoming ${byView.upcoming.length === 1 ? 'event' : 'events'}`}
+        badgeText={`${count('upcoming')} upcoming ${count('upcoming') === 1 ? 'event' : 'events'}`}
         action={
           isAuthenticated ? (
             <SuggestEventModal>
@@ -213,7 +218,7 @@ export default function Events() {
             >
               <Icon size={18} className="shrink-0" />
               {label}
-              {!isLoading && <span className="ml-auto font-normal">{byView[key].length}</span>}
+              {!isLoading && <span className="ml-auto font-normal">{count(key)}</span>}
             </button>
           );
         })}
@@ -250,7 +255,7 @@ export default function Events() {
       </Card>
 
       {/* Featured Events */}
-      {view === 'upcoming' && (isLoading || byView.upcoming.length > 0) && <div className="space-y-4">
+      {view === 'upcoming' && (isLoading || featured.length > 0) && <div className="space-y-4">
         <h2 className="text-xl font-bold flex items-center gap-2">
           <Video className="text-accent" /> Featured Events
         </h2>
@@ -272,7 +277,7 @@ export default function Events() {
               </Card>
             ))
           ) : (
-            byView.upcoming.slice(0, 3).map(event => (
+            featured.map(event => (
             <Card
               key={event.event_id}
               className="group overflow-hidden cursor-pointer hover:shadow-xl transition-all duration-300 border-border/60"
@@ -380,10 +385,13 @@ export default function Events() {
 
               <div className="flex-1 flex flex-col justify-between">
                 <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <Badge variant="outline" className="text-xs font-normal text-muted-foreground">
-                      {event.type}
-                    </Badge>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <Badge variant="outline" className="text-xs font-normal text-muted-foreground">
+                        {event.type}
+                      </Badge>
+                      {isCancelled(event) && <Badge variant="destructive">Cancelled</Badge>}
+                    </span>
                     <span className="text-xs text-muted-foreground flex items-center gap-1">
                       <Clock size={12} /> {eventTime(event)}
                     </span>
@@ -408,7 +416,7 @@ export default function Events() {
               <div className="flex flex-col justify-center gap-2 min-w-[140px]">
                 {event.recording_link ? (
                   <WatchRecording link={event.recording_link} size="sm" className="w-full gap-2 shadow-sm" />
-                ) : !isEventOver(event) && <Button
+                ) : !isEventOver(event) && !isCancelled(event) && <Button
                   size="sm"
                   className={`w-full shadow-sm cursor-pointer ${event.is_registered ? 'bg-success hover:bg-success/90 text-success-foreground' : ''}`}
                   variant={event.is_registered ? 'default' : 'outline'}

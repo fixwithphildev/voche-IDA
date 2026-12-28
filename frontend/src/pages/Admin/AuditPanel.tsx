@@ -61,6 +61,8 @@ const ACTION_LABELS: Record<string, { label: string; tone: Tone }> = {
   'event.rejected': { label: 'Rejected an event', tone: 'red' },
   'resource.published': { label: 'Published their own resource', tone: 'green' },
   'event.published': { label: 'Published their own event', tone: 'green' },
+  'event.changed': { label: 'Changed an event', tone: 'blue' },
+  'event.cancelled': { label: 'Cancelled an event', tone: 'red' },
   'event.recording_added': { label: 'Added the recording of an event', tone: 'green' },
   'event.recording_changed': { label: 'Changed the recording of an event', tone: 'blue' },
   'event.recording_removed': { label: 'Removed the recording of an event', tone: 'red' },

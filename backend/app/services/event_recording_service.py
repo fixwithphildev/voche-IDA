@@ -3,17 +3,13 @@ Recordings of events: the VOCHE Team adds a link to the video after the event.
 
 The people who registered are told once, when the first link is added. Correcting or removing the link tells nobody.
 """
-import logging
 from datetime import date
 from typing import Any, Dict
 
 from app.models.event_model import EventModel
-from app.schemas.notification import NotificationType
 from app.services.approval_service import ApprovalError
 from app.services.audit_service import AuditService
-from app.services.notification_service import NotificationService
-
-logger = logging.getLogger(__name__)
+from app.services.event_change_service import tell_people
 
 
 async def set_recording(conn, event_id: str, member: Dict[str, Any], link: str) -> Dict[str, Any]:
@@ -35,7 +31,9 @@ async def set_recording(conn, event_id: str, member: Dict[str, Any], link: str) 
             metadata={"title": event["title"], "link": link, "people_agreed": True},
         )
 
-    told = await _tell_registered(conn, event, str(member["id"])) if first_time else 0
+    told = await tell_people(
+        conn, event, str(member["id"]), "The recording is ready", f"You can now watch the recording of \"{event['title']}\".",
+    ) if first_time else 0
     return {**saved, "people_told": told}
 
 
@@ -60,17 +58,3 @@ async def _published_event(model: EventModel, event_id: str) -> Dict[str, Any]:
     if not event or event["approval_status"] != "approved":
         raise ApprovalError(404, "NOT_FOUND", "Event not found")
     return event
-
-
-async def _tell_registered(conn, event: Dict[str, Any], added_by: str) -> int:
-    """A failure is logged and never undoes the link."""
-    try:
-        people = [p for p in await EventModel(conn).registered_user_ids(event["event_id"]) if p != added_by]
-        return await NotificationService(conn).notify_bulk(people, NotificationType.EVENT_UPDATE, {
-            "title": "The recording is ready",
-            "message": f"You can now watch the recording of \"{event['title']}\".",
-            "link": f"/events/{event['event_id']}",
-        })
-    except Exception as e:  # noqa: BLE001
-        logger.warning(f"Could not tell people about the recording of event {event['event_id']}: {e}")
-        return 0

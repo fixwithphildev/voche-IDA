@@ -18,7 +18,10 @@ from app.services.audit_service import AuditService
 from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_optional, member_middleware
 from app.models.event_model import EventModel, can_join_event, can_view_event
 from app.schemas.events import (
+    EventCancelRequest,
+    EventChangeResponse,
     EventDetailResponse,
+    EventFields,
     EventListResponse,
     EventStatus,
     EventSubmissionListResponse,
@@ -34,6 +37,7 @@ from app.schemas.events import (
 from app.schemas.resources import ApprovalDecisionRequest, ApprovalDecisionResponse
 from app.services.approval_service import ApprovalError, decide_event, tell_admins_event_suggested
 from app.services.event_calendar_service import add_start_times, calendar_file, file_name
+from app.services.event_change_service import cancel_event, change_event
 from app.services.event_recording_service import remove_recording, set_recording
 from app.services.storage_service import content_disposition
 
@@ -142,6 +146,36 @@ async def decide_on_event(
     except ApprovalError as e:
         raise _refused(e)
     return {"success": True, **result}
+
+
+@router.put("/{event_id}", response_model=EventChangeResponse)
+async def correct_event(
+    event_id: UUID,
+    request: EventFields,
+    conn=Depends(get_connection),
+    member: dict = Depends(team_required),
+):
+    """Correct a published event. The VOCHE Team only. Everyone who registered gets a notification when the date,
+    the time, the place or the link to join changes."""
+    try:
+        return await change_event(conn, str(event_id), member, request.model_dump(mode="python"))
+    except ApprovalError as e:
+        raise _refused(e)
+
+
+@router.post("/{event_id}/cancel", response_model=EventChangeResponse)
+async def call_off_event(
+    event_id: UUID,
+    request: EventCancelRequest,
+    conn=Depends(get_connection),
+    member: dict = Depends(team_required),
+):
+    """Cancel an event. The VOCHE Team only. It stays on VOCHE, marked as cancelled, and everyone who registered
+    gets a notification."""
+    try:
+        return await cancel_event(conn, str(event_id), member, request.reason)
+    except ApprovalError as e:
+        raise _refused(e)
 
 
 @router.put("/{event_id}/recording", response_model=RecordingResponse)

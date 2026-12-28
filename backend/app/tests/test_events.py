@@ -140,15 +140,15 @@ async def seed_events() -> list[str]:
 
 @pytest.mark.asyncio
 async def test_list_events_success(client: AsyncClient, setup_test_db):
-    """Test listing events returns the seeded events, without the cancelled one."""
+    """Test listing events returns the seeded events. The cancelled one is still to come, so it stays, with its status."""
     ids = await seed_events()
 
     res = await client.get("/api/v1/events/")
     assert res.status_code == 200
     data = res.json()
-    assert len(data["data"]) == 4
-    assert data["meta"]["total"] == 4
-    assert ids[4] not in [e["event_id"] for e in data["data"]]
+    assert len(data["data"]) == 5
+    assert data["meta"]["total"] == 5
+    assert [e["event_id"] for e in data["data"] if e["status"] == "cancelled"] == [ids[4]]
 
 
 @pytest.mark.asyncio
@@ -215,7 +215,7 @@ async def test_list_events_pagination(client: AsyncClient, setup_test_db):
     assert len(data["data"]) == 2
     assert data["meta"]["page"] == 1
     assert data["meta"]["limit"] == 2
-    assert data["meta"]["total"] == 4
+    assert data["meta"]["total"] == 5
 
 
 # ──────────────────────────────────────────────────────────────────────────────

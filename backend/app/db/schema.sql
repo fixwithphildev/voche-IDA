@@ -1409,6 +1409,8 @@ CREATE TABLE events (
     recording_added_by UUID REFERENCES users(id) ON DELETE SET NULL,
     recording_told_at TIMESTAMPTZ,                -- when the people who registered were told, so nobody is told twice
 
+    cancel_reason VARCHAR(500),                   -- shown on the event's page when its status is cancelled
+
     -- Timestamps
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW(),

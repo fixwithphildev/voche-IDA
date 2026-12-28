@@ -12,6 +12,8 @@ import {
   Video,
   Building,
   ArrowLeft,
+  Ban,
+  Pencil,
   Share2,
   CheckCircle2,
   PlayCircle,
@@ -21,6 +23,8 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { toast } from 'sonner';
 import { useAuthContext } from '../../contexts/AuthContext';
 import { AddToCalendar } from '../../components/events/AddToCalendar';
+import { CancelEventModal } from '../../components/events/CancelEventModal';
+import { ChangeEventModal } from '../../components/events/ChangeEventModal';
 import { RecordingModal } from '../../components/events/RecordingModal';
 import { WatchRecording } from '../../components/events/WatchRecording';
 import {
@@ -101,6 +105,43 @@ function RecordingCard({ event, isTeam }: { event: Event; isTeam: boolean }) {
   );
 }
 
+/** For the VOCHE Team: correct it, or call it off. */
+function TeamCard({ event, onCancelled }: { event: Event; onCancelled: () => void }) {
+  if (event.status === 'cancelled' || (event.approval_status ?? 'approved') !== 'approved') return null;
+  return (
+    <Card className="p-4 border-dashed shadow-none flex flex-wrap items-center gap-2">
+      <span className="text-sm text-muted-foreground mr-auto pl-2">For the VOCHE Team</span>
+      <ChangeEventModal event={event}>
+        <Button size="sm" variant="outline" className="gap-2 cursor-pointer"><Pencil size={14} /> Change event</Button>
+      </ChangeEventModal>
+      {!isEventOver(event) && (
+        <CancelEventModal event={event} onCancelled={onCancelled}>
+          <Button size="sm" variant="ghost" className="gap-2 cursor-pointer"><Ban size={14} /> Cancel event</Button>
+        </CancelEventModal>
+      )}
+    </Card>
+  );
+}
+
+/** Takes the keyboard when the button that cancelled the event has just disappeared. */
+function CancelledCard({ reason, takeFocus }: { reason?: string | null; takeFocus: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!takeFocus) return;
+    const timer = setTimeout(() => box.current?.focus(), 300);
+    return () => clearTimeout(timer);
+  }, [takeFocus]);
+  return (
+    <Card ref={box} tabIndex={-1} className="p-6 border-destructive/40 bg-destructive/5 shadow-none flex items-start gap-4">
+      <Ban className="text-destructive shrink-0 mt-0.5" size={24} />
+      <div className="min-w-0">
+        <h2 className="text-xl font-bold">This event is cancelled</h2>
+        {reason && <p className="mt-1 whitespace-pre-line break-words">{reason}</p>}
+      </div>
+    </Card>
+  );
+}
+
 /** How to get in. The server only sends the link to people who may join. */
 function JoinOnline({ event, isRegistered }: { event: Event; isRegistered: boolean }) {
   if (!canBePlanned(event) || !event.is_online) return null;
@@ -141,6 +182,7 @@ export default function EventDetail() {
   usePageTitle(event?.title);
   const registerMutation = useRegisterEvent(id);
   const cancelMutation = useCancelRegistration(id);
+  const [justCancelled, setJustCancelled] = useState(false);
 
   const isRegistered = !!event?.registration_status;
 
@@ -201,6 +243,7 @@ export default function EventDetail() {
     event.location || (event.type === 'webinar' ? 'Online' : 'Global');
 
   const distanceText = event.timezone ?? 'Online';
+  const cancelled = event.status === 'cancelled';
   const over = isEventOver(event);
   const myTime = timeForMe(event);
 
@@ -223,6 +266,8 @@ export default function EventDetail() {
 
       <div className="grid lg:grid-cols-3 gap-8">
         <div className="lg:col-span-2 space-y-8 min-w-0">
+          {cancelled && <CancelledCard reason={event.cancel_reason} takeFocus={justCancelled} />}
+          {isSecurity(user) && <TeamCard event={event} onCancelled={() => setJustCancelled(true)} />}
           <RecordingCard event={event} isTeam={isSecurity(user)} />
           <Card className="p-8 border-border/60 shadow-sm">
             <h2 className="text-xl font-bold mb-6 flex items-center gap-2">
@@ -290,9 +335,13 @@ export default function EventDetail() {
         {/* Sidebar */}
         <div className="space-y-6">
           <Card className="p-6 border-border/60 shadow-sm sticky top-24">
-            <h2 className="font-bold mb-4">{over ? 'This event is over' : 'Registration Status'}</h2>
+            <h2 className="font-bold mb-4">{cancelled ? 'Registration' : over ? 'This event is over' : 'Registration Status'}</h2>
 
-            {over ? (
+            {cancelled ? (
+              <p className="text-sm text-muted-foreground mb-4">
+                {isRegistered ? "You were registered. You don't need to do anything." : 'Nobody can register any more.'}
+              </p>
+            ) : over ? (
               <p className="text-sm text-muted-foreground mb-4">
                 {event.recording_link
                   ? 'You can still watch the recording.'

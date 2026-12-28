@@ -3,6 +3,7 @@ import { eventService } from '../services/eventService';
 import { toast } from 'sonner';
 import { useErrorHandler } from './useErrorHandler';
 import { useAuthContext } from '../contexts/AuthContext';
+import type { EventSuggestion } from '../types/db';
 
 export function useEvents() {
   return useQuery({
@@ -89,6 +90,39 @@ export function useCancelRegistration(id?: string) {
     onError: (err) => {
       handleError(err, 'Could not cancel. Please try again.');
     },
+  });
+}
+
+const peopleTold = (count: number) =>
+  count ? `${count} ${count === 1 ? 'person' : 'people'} got a notification.` : undefined;
+
+/** The VOCHE Team corrects an event. */
+export function useChangeEvent(id: string) {
+  const queryClient = useQueryClient();
+  const { handleError } = useErrorHandler();
+  return useMutation({
+    mutationFn: (event: EventSuggestion) => eventService.change(id, event),
+    onSuccess: ({ people_told }) => {
+      toast.success('Event changed', { description: peopleTold(people_told) });
+      queryClient.invalidateQueries({ queryKey: ['events'] });
+      queryClient.invalidateQueries({ queryKey: ['event', id] });
+    },
+    onError: (err) => handleError(err, 'Could not save the changes. Please try again.'),
+  });
+}
+
+/** The VOCHE Team calls an event off. */
+export function useCancelEvent(id: string) {
+  const queryClient = useQueryClient();
+  const { handleError } = useErrorHandler();
+  return useMutation({
+    mutationFn: (reason: string) => eventService.cancel(id, reason),
+    onSuccess: ({ people_told }) => {
+      toast.success('Event cancelled', { description: peopleTold(people_told) });
+      queryClient.invalidateQueries({ queryKey: ['events'] });
+      queryClient.invalidateQueries({ queryKey: ['event', id] });
+    },
+    onError: (err) => handleError(err, 'Could not cancel the event. Please try again.'),
   });
 }
 

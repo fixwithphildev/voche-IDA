@@ -32,7 +32,7 @@ async def make_event(days: int = -1, **columns) -> str:
             INSERT INTO events (title, description, type, organizer, event_date, event_time, status, approval_status)
             VALUES ('Living with malaria', $1, 'webinar', 'IDA', $2, '15:00', $3, $4) RETURNING event_id
             """,
-            "What patients told us. " * 30, date.today() + timedelta(days=days), values["status"], values["approval_status"],
+            ("What patients told us. " * 30).strip(), date.today() + timedelta(days=days), values["status"], values["approval_status"],
         ))
 
 

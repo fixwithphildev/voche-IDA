@@ -101,6 +101,7 @@ class EventDetailResponse(BaseModel):
     registration_status: Optional[str] = None
     recording_link: Optional[str] = None
     recording_added_at: Optional[datetime] = None
+    cancel_reason: Optional[str] = None
     starts_at: Optional[datetime] = None
     approval_status: str = "approved"
     created_at: Optional[datetime] = None
@@ -111,22 +112,17 @@ class EventDetailResponse(BaseModel):
 
 # ─── Suggesting an event, and the admin's decision ──────────────────────────
 
-class EventSuggestionRequest(BaseModel):
+class EventFields(BaseModel):
+    """What someone fills in about an event."""
     title: str = Field(..., min_length=5, max_length=500)
     description: str = Field(..., min_length=20, max_length=5000)
     type: EventType
     organizer: str = Field(..., min_length=2, max_length=255)
     event_date: date
     event_time: time
-    timezone: str = Field("UTC", min_length=1, max_length=50)
+    timezone: str = Field(..., min_length=1, max_length=50)
     location: Optional[str] = Field(None, max_length=255)
     virtual_link: Optional[str] = Field(None, max_length=500)
-    max_participants: Optional[int] = Field(None, ge=1, le=100000)
-    registration_deadline: Optional[datetime] = None
-    tags: List[str] = Field(default_factory=list, max_length=10)
-    # Only for admins: an event that already took place, with its recording
-    recording_link: Optional[str] = Field(None, max_length=500)
-    people_agreed: bool = False
 
     @field_validator("title", "description", "organizer", "location", "virtual_link", "timezone", mode="before")
     @classmethod
@@ -146,6 +142,16 @@ class EventSuggestionRequest(BaseModel):
         if not value.lower().startswith(("https://", "http://")):
             raise ValueError("The online link must start with https://")
         return value
+
+
+class EventSuggestionRequest(EventFields):
+    timezone: str = Field("UTC", min_length=1, max_length=50)
+    max_participants: Optional[int] = Field(None, ge=1, le=100000)
+    registration_deadline: Optional[datetime] = None
+    tags: List[str] = Field(default_factory=list, max_length=10)
+    # Only for admins: an event that already took place, with its recording
+    recording_link: Optional[str] = Field(None, max_length=500)
+    people_agreed: bool = False
 
     @field_validator("recording_link")
     @classmethod
@@ -173,6 +179,20 @@ class EventSuggestionRequest(BaseModel):
         if self.registration_deadline and self.registration_deadline.date() > self.event_date:
             raise ValueError("The registration deadline must be on or before the event date")
         return self
+
+
+class EventCancelRequest(BaseModel):
+    reason: Optional[str] = Field(None, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: Optional[str]) -> Optional[str]:
+        return (value or "").strip() or None
+
+
+class EventChangeResponse(BaseModel):
+    changed: List[str] = []
+    people_told: int
 
 
 class RecordingRequest(BaseModel):
