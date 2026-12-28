@@ -239,7 +239,8 @@ async def test_event_details_valid(client: AsyncClient, setup_test_db):
     assert isinstance(data["tags"], list)
     assert "research" in data["tags"]
     assert data["max_participants"] == 200
-    assert data["virtual_link"] == "https://zoom.us/tb-webinar"
+    assert data["is_online"] is True
+    assert data["virtual_link"] is None  # only for people who may join: test_event_join_link.py
 
 
 @pytest.mark.asyncio

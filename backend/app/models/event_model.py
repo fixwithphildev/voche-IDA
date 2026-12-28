@@ -31,6 +31,14 @@ def can_view_event(event: Dict[str, Any], viewer: Optional[Dict[str, Any]]) -> b
     return is_security(viewer) or str(event.get("created_by")) == str(viewer.get("id"))
 
 
+def can_join_event(event: Dict[str, Any], viewer: Optional[Dict[str, Any]]) -> bool:
+    """Who gets the link to an online event: people who registered, whoever suggested it, and the VOCHE Team.
+    Nobody else, or strangers could walk in."""
+    if not viewer:
+        return False
+    return bool(event.get("registration_status")) or is_security(viewer) or str(event.get("created_by")) == str(viewer["id"])
+
+
 class EventModel(DBModel):
     """
     Model for Events & Webinars domain.
@@ -123,7 +131,7 @@ class EventModel(DBModel):
 
         query = f"""
             SELECT
-                e.event_id, e.title, e.event_date, e.event_time,
+                e.event_id, e.title, e.event_date, e.event_time, e.timezone,
                 e.type, e.organizer, e.location, e.participants, e.status,
                 e.registration_deadline, e.recording_link,
                 LEFT(e.description, 300) AS description

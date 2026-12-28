@@ -16,7 +16,7 @@ from app.api.dependencies.connections import get_connection
 from app.api.middleware.admin_middleware import team_required
 from app.services.audit_service import AuditService
 from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_optional, member_middleware
-from app.models.event_model import EventModel, can_view_event
+from app.models.event_model import EventModel, can_join_event, can_view_event
 from app.schemas.events import (
     EventDetailResponse,
     EventListResponse,
@@ -33,7 +33,7 @@ from app.schemas.events import (
 )
 from app.schemas.resources import ApprovalDecisionRequest, ApprovalDecisionResponse
 from app.services.approval_service import ApprovalError, decide_event, tell_admins_event_suggested
-from app.services.event_calendar_service import calendar_file, file_name, starts_at
+from app.services.event_calendar_service import add_start_times, calendar_file, file_name
 from app.services.event_recording_service import remove_recording, set_recording
 from app.services.storage_service import content_disposition
 
@@ -77,6 +77,7 @@ async def list_events(
         status=status.value if status else None,
         user_id=user_id,
     )
+    await add_start_times(conn, result["data"])
     return result
 
 
@@ -196,19 +197,23 @@ async def get_event_details(
                 },
             },
         )
-    return {**event, "starts_at": await starts_at(conn, event)}
+    await add_start_times(conn, [event])
+    event["is_online"] = bool(event["virtual_link"])
+    if not can_join_event(event, current_user):
+        event["virtual_link"] = None
+    return event
 
 
 @router.get("/{event_id}/calendar.ics", response_class=Response)
 async def event_for_a_calendar(event_id: UUID, conn=Depends(get_connection)):
     """A published event as a calendar file. Public, because phones and calendar programs open it without a sign-in."""
     event = await EventModel(conn).get_event_details(str(event_id))
-    listed = event and event["approval_status"] == "approved" and event["status"] != "cancelled"
-    start = await starts_at(conn, event) if listed else None
-    if not start:
+    if event:
+        await add_start_times(conn, [event])
+    if not event or event["approval_status"] != "approved" or event["status"] == "cancelled" or not event["starts_at"]:
         raise HTTPException(status_code=404, detail="Event not found")
     # "inline", or an iPhone saves a file instead of asking to add the event
-    return Response(calendar_file(event, start), media_type="text/calendar; charset=utf-8", headers={
+    return Response(calendar_file(event), media_type="text/calendar; charset=utf-8", headers={
         "Content-Disposition": content_disposition(file_name(event), download=False),
         "Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff",
     })

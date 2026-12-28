@@ -46,8 +46,9 @@ export function useToggleRegistration() {
 }
 
 export function useEventById(id?: string) {
+  const { user } = useAuthContext();
   return useQuery({
-    queryKey: ['event', id],
+    queryKey: ['event', id, user?.id], // the link to join is not for everyone, so signing in loads it again
     queryFn: () => eventService.getById(id!),
     enabled: !!id,
   });

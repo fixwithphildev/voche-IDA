@@ -25,15 +25,10 @@ import { useEvents, useMyEventIds, useToggleRegistration } from '../hooks/useEve
 import { useTrials } from '../hooks/useTrials';
 import { useNotificationFeed } from '../hooks/useNotifications';
 import { useSavedTrials } from '../hooks/useSavedTrials';
-import { isEventPassed } from '../utils/events';
+import { eventDay, isEventOver, isEventPassed } from '../utils/events';
 import type { ClinicalTrial, Event } from '../types/db';
 import { userTypeLabel } from '../utils/userTypes';
 import { dashboardPathFor } from '../utils/dashboard';
-
-function todayLocal(): string {
-  const now = new Date();
-  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-}
 
 function eventPlace(event: Event): string {
   return event.location || (event.virtual_link ? 'Online' : 'Location to be announced');
@@ -66,7 +61,7 @@ export default function Dashboard() {
   const featuredTrials = trials.slice(0, 2);
   // Upcoming by date; an event whose registration has closed is still upcoming
   const upcomingEvents = events
-    .filter(event => event.event_date >= todayLocal() && !['completed', 'cancelled'].includes(event.status))
+    .filter(event => !isEventOver(event) && event.status !== 'cancelled')
     .sort((a, b) => a.event_date.localeCompare(b.event_date))
     .slice(0, 3);
   const notifications = notificationPage?.data ?? [];
@@ -178,7 +173,7 @@ export default function Dashboard() {
                     <div className="w-12 h-12 rounded-2xl bg-primary-color/5 flex items-center justify-center group-hover/item:bg-primary-color group-hover/item:text-primary-foreground transition-all duration-700">
                        <Clock size={20} />
                     </div>
-                    <span className="text-foreground">{event.event_date ? new Date(event.event_date).toLocaleDateString() : 'Now'}</span>
+                    <span className="text-foreground">{eventDay(event).toLocaleDateString()}</span>
                   </div>
                   <div className="flex items-center gap-4">
                     <div className="w-12 h-12 rounded-2xl bg-primary-color/5 flex items-center justify-center group-hover/item:bg-primary-color group-hover/item:text-primary-foreground transition-all duration-700">
@@ -428,7 +423,7 @@ export default function Dashboard() {
                     <div className="w-12 h-12 rounded-2xl bg-primary-color/5 flex items-center justify-center border border-primary-color/5 group-hover/ev:bg-primary-color group-hover/ev:text-primary-foreground transition-all duration-700">
                       <Clock size={22} />
                     </div>
-                    <span className="text-foreground">{event.event_date ? new Date(event.event_date).toLocaleDateString() : 'Now'}</span>
+                    <span className="text-foreground">{eventDay(event).toLocaleDateString()}</span>
                   </div>
                   <div className="flex items-center gap-5">
                      <div className="w-12 h-12 rounded-2xl bg-primary-color/5 flex items-center justify-center border border-primary-color/5 group-hover/ev:bg-primary-color group-hover/ev:text-primary-foreground transition-all duration-700">

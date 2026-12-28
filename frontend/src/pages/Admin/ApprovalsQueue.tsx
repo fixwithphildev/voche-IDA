@@ -210,12 +210,12 @@ function EventCard({ event, onDecide }: { event: PendingEvent; onDecide: (decisi
       </div>
       <p className="font-semibold text-lg">{event.title}</p>
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-        <span className="flex items-center gap-1.5"><Calendar size={14} /> {formatDate(event.event_date, false)}</span>
+        <span className="flex items-center gap-1.5"><Calendar size={14} /> {formatDate(`${event.event_date}T00:00`, false)}</span>
         {event.event_time && (
           <span className="flex items-center gap-1.5"><Clock size={14} /> {event.event_time.slice(0, 5)} {event.timezone}</span>
         )}
         {online ? (
-          <a href={event.virtual_link} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-primary-color hover:underline break-all">
+          <a href={event.virtual_link ?? undefined} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 text-primary-color hover:underline break-all">
             <Globe size={14} /> {event.virtual_link}
           </a>
         ) : (

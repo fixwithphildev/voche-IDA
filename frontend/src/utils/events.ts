@@ -1,10 +1,8 @@
 import type { Event } from '../types/db';
 
 /** YYYY-MM-DD where the visitor is. */
-export function today(): string {
-  const now = new Date();
-  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-}
+const dayHere = (moment: Date) => new Date(moment.getTime() - moment.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+export const today = () => dayHere(new Date());
 
 /** Nobody can register any more: the deadline has passed, or the event has started. */
 export const isEventPassed = (event: Event) => {
@@ -13,6 +11,7 @@ export const isEventPassed = (event: Event) => {
       return true;
     }
   }
+  if (event.starts_at) return new Date(event.starts_at) < new Date();
   if (event.event_date) {
     const eventDateTime = new Date(`${event.event_date}T${event.event_time || '23:59:59'}`);
     if (!isNaN(eventDateTime.getTime())) {
@@ -26,8 +25,36 @@ export const isEventPassed = (event: Event) => {
   return false;
 };
 
-/** It has taken place. An event whose registration has closed can still be upcoming. */
-export const isEventOver = (event: Event) => event.status === 'completed' || event.event_date < today();
+const HOUR = 60 * 60_000;
+
+/** It has taken place: its day has passed where the visitor is, and it is not still going on around midnight.
+ *  An event whose registration has closed can still be upcoming. */
+export function isEventOver(event: Event): boolean {
+  if (event.status === 'completed') return true;
+  if (!event.starts_at) return event.event_date < today();
+  const start = new Date(event.starts_at);
+  return dayHere(start) < today() && Date.now() > start.getTime() + 3 * HOUR;
+}
+
+/** Its day on the calendar of the organiser. A date alone would count as midnight in London: a day too early in America. */
+export const eventDay = (event: Event) => new Date(`${event.event_date}T00:00`);
+
+const CLOCK: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
+
+/** "4:00 PM UTC" or "4:00 PM Lagos time": the clock of the organiser. */
+export function eventTime(event: Event): string {
+  const zone = event.timezone ?? '';
+  const place = zone.includes('/') ? `${zone.split('/').pop()!.replace(/_/g, ' ')} time` : zone;
+  return `${new Date(`${event.event_date}T${event.event_time}`).toLocaleTimeString(undefined, CLOCK)} ${place}`.trim();
+}
+
+/** The same moment on the clock of the visitor, with the day when that is another one. Null when both clocks agree. */
+export function timeForMe(event: Event): string | null {
+  if (!event.starts_at) return null;
+  const start = new Date(event.starts_at);
+  if (start.getTime() === new Date(`${event.event_date}T${event.event_time}`).getTime()) return null;
+  return dayHere(start) === event.event_date ? start.toLocaleTimeString(undefined, CLOCK) : startForMe(event.starts_at);
+}
 
 /** The server only allows a recording from the day of the event on. */
 export const canHaveRecording = (event: Event) => event.status !== 'cancelled' && event.event_date <= today();
@@ -38,11 +65,11 @@ export const canBePlanned = (event: Event) =>
 
 /** "Tuesday, December 29, 3:00 PM", on the clock of the visitor. */
 export const startForMe = (startsAt: string) => new Date(startsAt).toLocaleString(undefined, {
-  weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit',
+  weekday: 'long', month: 'long', day: 'numeric', ...CLOCK,
 });
 
 // Nobody is asked when an event ends. The calendar file uses the same length (event_calendar_service.py).
-const LENGTH = 60 * 60_000;
+const LENGTH = HOUR;
 
 /** Opens Google Calendar with the event filled in. */
 export function googleCalendarLink(event: Event, startsAt: string): string {

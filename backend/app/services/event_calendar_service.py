@@ -1,7 +1,7 @@
 """An event for someone's own calendar: when it really starts, and the file that iPhone, Outlook and others open."""
 import re
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List
 
 from app.core.config import settings
 
@@ -11,15 +11,18 @@ LENGTH = timedelta(hours=1)
 _zone_names: set[str] = set()
 
 
-async def starts_at(conn, event: Dict[str, Any]) -> Optional[datetime]:
-    """The moment it starts. None when its time zone is not a known one: better no calendar entry than a wrong hour."""
+async def add_start_times(conn, events: List[Dict[str, Any]]) -> None:
+    """Adds starts_at, the moment each one starts. None when its time zone is not a known one: better no hour than a
+    wrong one."""
     if not _zone_names:  # reading them takes the database half a second, so once
         _zone_names.update(r["name"] for r in await conn.fetch("SELECT name FROM pg_timezone_names"))
-    if event["timezone"] not in _zone_names:
-        return None
-    return await conn.fetchval(
-        "SELECT (event_date + event_time) AT TIME ZONE timezone FROM events WHERE event_id = $1", event["event_id"],
+    rows = await conn.fetch(
+        "SELECT event_id, (event_date + event_time) AT TIME ZONE timezone AS moment FROM events WHERE event_id = ANY($1::uuid[])",
+        [e["event_id"] for e in events if e["timezone"] in _zone_names],
     )
+    moments = {str(r["event_id"]): r["moment"] for r in rows}
+    for event in events:
+        event["starts_at"] = moments.get(str(event["event_id"]))
 
 
 def _text(value: str) -> str:
@@ -39,11 +42,12 @@ def _folded(line: str) -> str:
     return "\r\n ".join([*parts, part])
 
 
-def calendar_file(event: Dict[str, Any], start: datetime) -> str:
+def calendar_file(event: Dict[str, Any]) -> str:
     """The event in the iCalendar format (RFC 5545). In UTC: each calendar shows it at the hour where the person is."""
     def moment(value: datetime) -> str:
         return value.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
+    start = event["starts_at"]
     page = f"{settings.frontend_url.rstrip('/')}/events/{event['event_id']}"
     lines = [
         "BEGIN:VCALENDAR",

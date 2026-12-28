@@ -26,7 +26,7 @@ import type { Event } from '../../types/db';
 import { useAuthContext } from '../../contexts/AuthContext';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
 import { useMyEventIds } from '../../hooks/useEvents';
-import { isEventOver, isEventPassed } from '../../utils/events';
+import { eventDay, eventTime, isEventOver, isEventPassed } from '../../utils/events';
 
 const fetchEvents = async (): Promise<Event[]> => {
   const res = await apiClient.get(EVENTS.LIST);
@@ -296,7 +296,7 @@ export default function Events() {
                 <div className="space-y-2 text-sm text-muted-foreground mb-4">
                   <div className="flex items-center gap-2">
                     <Calendar size={14} className="text-accent" />
-                    {new Date(event.event_date).toLocaleDateString()} • {event.event_time}
+                    {eventDay(event).toLocaleDateString()} • {eventTime(event)}
                   </div>
                   <div className="flex items-center gap-2">
                     <Building size={14} />
@@ -368,13 +368,13 @@ export default function Events() {
             >
               <div className="flex-shrink-0 w-full md:w-48 bg-muted/30 rounded-lg flex flex-col items-center justify-center p-4">
                 <span className="text-2xl font-bold text-foreground">
-                  {new Date(event.event_date).getDate()}
+                  {eventDay(event).getDate()}
                 </span>
                 <span className="text-sm font-semibold text-muted-foreground uppercase">
-                  {new Date(event.event_date).toLocaleDateString('en-US', { month: 'short' })}
+                  {eventDay(event).toLocaleDateString('en-US', { month: 'short' })}
                 </span>
                 <span className="text-xs text-muted-foreground mt-1">
-                  {new Date(event.event_date).getFullYear()}
+                  {eventDay(event).getFullYear()}
                 </span>
               </div>
 
@@ -385,7 +385,7 @@ export default function Events() {
                       {event.type}
                     </Badge>
                     <span className="text-xs text-muted-foreground flex items-center gap-1">
-                      <Clock size={12} /> {event.event_time}
+                      <Clock size={12} /> {eventTime(event)}
                     </span>
                   </div>
                   <h3 className="font-bold text-lg mb-1 group-hover:text-primary transition-colors">

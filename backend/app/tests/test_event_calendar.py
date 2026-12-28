@@ -51,7 +51,9 @@ async def test_it_starts_at_the_right_moment(client: AsyncClient, setup_test_db,
     file = fields((await get_file(client, event_id)).text)
     assert file["DTSTART"] == f"{day:%Y%m%d}T{hour}Z"
     page = (await client.get(f"{BASE}/events/{event_id}")).json()
-    assert re.sub(r"[-:]", "", page["starts_at"]) == file["DTSTART"]
+    listed = (await client.get(f"{BASE}/events/")).json()["data"][0]
+    assert re.sub(r"[-:]", "", page["starts_at"]) == re.sub(r"[-:]", "", listed["starts_at"]) == file["DTSTART"]
+    assert listed["timezone"] == zone
 
 
 @pytest.mark.anyio
@@ -98,10 +100,13 @@ async def test_no_file(client: AsyncClient, setup_test_db, values):
 
 
 @pytest.mark.anyio
-async def test_an_unknown_time_zone_does_not_break_the_page(client: AsyncClient, setup_test_db):
-    res = await client.get(f"{BASE}/events/{await make_event(zone='nowhere')}")
+async def test_an_unknown_time_zone_does_not_break_the_pages(client: AsyncClient, setup_test_db):
+    unknown, known = await make_event(zone="nowhere"), await make_event(zone="UTC")
+    res = await client.get(f"{BASE}/events/{unknown}")
     assert res.status_code == 200
     assert res.json()["starts_at"] is None
+    listed = {e["event_id"]: e["starts_at"] for e in (await client.get(f"{BASE}/events/")).json()["data"]}
+    assert listed[unknown] is None and listed[known]
 
 
 @pytest.mark.anyio

@@ -9,6 +9,7 @@ import {
   Clock,
   MapPin,
   Users,
+  Video,
   Building,
   ArrowLeft,
   Share2,
@@ -22,7 +23,9 @@ import { useAuthContext } from '../../contexts/AuthContext';
 import { AddToCalendar } from '../../components/events/AddToCalendar';
 import { RecordingModal } from '../../components/events/RecordingModal';
 import { WatchRecording } from '../../components/events/WatchRecording';
-import { canBePlanned, canHaveRecording, isEventOver, isEventPassed, siteName } from '../../utils/events';
+import {
+  canBePlanned, canHaveRecording, eventDay, eventTime, isEventOver, isEventPassed, siteName, timeForMe,
+} from '../../utils/events';
 import { isSecurity } from '../../utils/userTypes';
 import type { Event } from '../../types/db';
 
@@ -98,6 +101,37 @@ function RecordingCard({ event, isTeam }: { event: Event; isTeam: boolean }) {
   );
 }
 
+/** How to get in. The server only sends the link to people who may join. */
+function JoinOnline({ event, isRegistered }: { event: Event; isRegistered: boolean }) {
+  if (!canBePlanned(event) || !event.is_online) return null;
+  const link = event.virtual_link;
+  if (!link) {
+    return (
+      <p className="text-sm text-muted-foreground mb-4">
+        {isEventPassed(event)
+          ? 'This event is online. Only people who registered can join.'
+          : 'This event is online. You get the link to join when you register.'}
+      </p>
+    );
+  }
+  return (
+    <div className="mb-4 space-y-2">
+      <Button asChild size="lg" variant={isRegistered ? 'default' : 'outline'} className="w-full gap-2 font-bold">
+        <a href={link} target="_blank" rel="noopener noreferrer">
+          <Video size={18} /> Join the event
+          <span className="sr-only"> (opens in a new tab)</span>
+        </a>
+      </Button>
+      <p className="text-xs text-muted-foreground">
+        It opens on {siteName(link)}, in a new tab.{' '}
+        {isRegistered
+          ? 'Please keep the link to yourself: it is only for people who registered.'
+          : 'You see it because you suggested this event or are in the VOCHE Team. Others get it when they register.'}
+      </p>
+    </div>
+  );
+}
+
 export default function EventDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -168,6 +202,7 @@ export default function EventDetail() {
 
   const distanceText = event.timezone ?? 'Online';
   const over = isEventOver(event);
+  const myTime = timeForMe(event);
 
   return (
     <div className="container mx-auto p-4 md:p-8 space-y-8 animate-in fade-in duration-500">
@@ -202,7 +237,7 @@ export default function EventDetail() {
                   <div>
                     <h3 className="font-semibold text-sm text-foreground">Date</h3>
                     <p className="text-foreground text-sm font-semibold mt-0.5">
-                      {new Date(event.event_date).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+                      {eventDay(event).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
                     </p>
                   </div>
                 </div>
@@ -212,8 +247,9 @@ export default function EventDetail() {
                   <div>
                     <h3 className="font-semibold text-sm text-foreground">Time</h3>
                     <p className="text-foreground text-sm font-semibold mt-0.5">
-                      {event.event_time}
+                      {eventTime(event)}
                     </p>
+                    {myTime && <p className="text-sm text-muted-foreground mt-0.5">Where you are: {myTime}</p>}
                   </div>
                 </div>
               </div>
@@ -286,6 +322,8 @@ export default function EventDetail() {
                 Register Now
               </Button>
             )}
+
+            <JoinOnline event={event} isRegistered={isRegistered} />
 
             <Button variant="outline" className="w-full cursor-pointer gap-2" onClick={handleShare}>
               <Share2 size={16} /> Share

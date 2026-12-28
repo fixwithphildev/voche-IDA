@@ -351,7 +351,8 @@ export interface Event {
   event_time: string;
   timezone: string;
   location?: string;
-  virtual_link?: string;
+  virtual_link?: string | null; // only for people who may join: registered, the VOCHE Team, or who suggested it
+  is_online?: boolean | null; // there is a link to join. Only on the event's own page
   participants: number;
   max_participants?: number;
   registration_deadline?: string;
@@ -366,7 +367,7 @@ export interface Event {
   registration_status?: string | null; // yours, only on the event's own page
   recording_link?: string | null;
   recording_added_at?: string | null;
-  starts_at?: string | null; // the moment itself, only on the event's own page. Null: its time zone is unknown
+  starts_at?: string | null; // the moment itself. Null: its time zone is unknown
   is_registered?: boolean; // UI Convenience
 }
 

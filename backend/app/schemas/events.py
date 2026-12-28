@@ -67,6 +67,8 @@ class EventSummaryResponse(BaseModel):
     registration_deadline: Optional[datetime] = None
     description: Optional[str] = None  # the first part: the list is a summary
     recording_link: Optional[str] = None
+    timezone: Optional[str] = None
+    starts_at: Optional[datetime] = None  # the moment itself, from the date, the time and the time zone
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -88,7 +90,8 @@ class EventDetailResponse(BaseModel):
     type: str
     organizer: str
     location: Optional[str] = None
-    virtual_link: Optional[str] = None
+    virtual_link: Optional[str] = None  # only for people who may join: see can_join_event
+    is_online: Optional[bool] = None  # there is a link to join. Only on the event's own page, like starts_at
     participants: int = 0
     max_participants: Optional[int] = None
     registration_deadline: Optional[datetime] = None
@@ -98,7 +101,7 @@ class EventDetailResponse(BaseModel):
     registration_status: Optional[str] = None
     recording_link: Optional[str] = None
     recording_added_at: Optional[datetime] = None
-    starts_at: Optional[datetime] = None  # the moment itself, from the date, the time and the time zone
+    starts_at: Optional[datetime] = None
     approval_status: str = "approved"
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
