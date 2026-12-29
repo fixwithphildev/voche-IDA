@@ -20,10 +20,6 @@ FIELDS = (
     "place_codes", "language", "audience",
 )
 
-# Topics are written by admins
-_TOPIC_TRUST_LABEL = "expert_reviewed"
-
-
 class Block(NamedTuple):
     section: str  # its key in the hub
     url: str      # where one of them is shown
@@ -77,7 +73,6 @@ def _topic(row: Any) -> Dict[str, Any]:
     topic = dict(row)
     if isinstance(topic["key_facts"], str):
         topic["key_facts"] = json.loads(topic["key_facts"])
-    topic["trust_label"] = _TOPIC_TRUST_LABEL
     return topic
 
 

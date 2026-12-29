@@ -4,14 +4,14 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from app.schemas.blocks import BlockLabels, BlockTags, TrustLabel
+from app.schemas.blocks import BlockTags, TrustLabel
 
 TopicType = Literal["condition", "theme"]
 
 _SLUG = r"^[a-z0-9]+(-[a-z0-9]+)*$"
 
 
-class BlockHit(BlockLabels):
+class BlockHit(BlockTags):
     """One block of any kind, as shown on a card."""
     block_type: str
     id: UUID
@@ -19,7 +19,7 @@ class BlockHit(BlockLabels):
     summary: Optional[str] = None
     url: str
     meta: dict = Field(default_factory=dict)
-    trust_label: Optional[TrustLabel] = None  # some Requests have none
+    trust_label: Optional[TrustLabel] = None  # topics and some Requests have none
 
 
 class BlockSection(BaseModel):
@@ -27,7 +27,7 @@ class BlockSection(BaseModel):
     total: int
 
 
-class TopicCard(BlockLabels):
+class TopicCard(BlockTags):
     id: UUID
     slug: str
     name: str

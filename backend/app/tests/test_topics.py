@@ -315,7 +315,8 @@ async def test_topic_list_puts_featured_first(client):
     res = await client.get(API)
     assert res.status_code == 200, res.text
     assert [item["slug"] for item in res.json()] == ["malaria", "asthma"]
-    assert res.json()[0]["trust_label"] == "expert_reviewed"
+    assert "trust_label" not in res.json()[0]
+    assert "trust_label" not in (await hub(client, slug="malaria"))["topic"]
     res = await client.get(API, params={"featured": "false"})
     assert [item["slug"] for item in res.json()] == ["asthma"]
     assert (await client.get(f"{API}/nothing")).status_code == 404
@@ -328,6 +329,7 @@ async def test_admin_creates_and_edits_a_topic(client):
     res = await client.post(API, json=body, headers=admin)
     assert res.status_code == 201, res.text
     created = res.json()
+    assert "trust_label" not in created
     assert created["key_facts"] == ["Treatable"] and created["place_codes"] == ["KE"]
 
     assert (await client.post(API, json=body, headers=admin)).status_code == 409
