@@ -170,7 +170,7 @@ export default function TopicPage() {
         action={
           <Button
             variant="hero"
-            className="btn-hero gap-2 font-semibold cursor-pointer"
+            className="btn-hero gap-2 font-semibold transition-transform hover:scale-105 cursor-pointer"
             onClick={toggleFollow}
             disabled={follow.isPending}
             aria-pressed={following}

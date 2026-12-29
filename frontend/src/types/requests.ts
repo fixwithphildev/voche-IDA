@@ -98,6 +98,7 @@ export interface RequestFilters {
   language?: Language;
   place?: string;
   q?: string;
+  topic_id?: string;
   sort?: 'newest' | 'deadline';
   page?: number;
   page_size?: number;

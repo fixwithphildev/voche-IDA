@@ -1,4 +1,5 @@
 import { Shapes } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { BlockCard } from '../../components/blocks/BlockCard';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
@@ -7,7 +8,10 @@ import { Skeleton } from '../../components/ui/skeleton';
 import { useTopics } from '../../hooks/useTopics';
 
 export default function Topics() {
-  const { data: topics = [], isLoading, isError, refetch } = useTopics();
+  const { data, isLoading, isError, refetch } = useTopics();
+  const topics = data ?? [];
+  // A failed refresh must not hide a list that already loaded
+  const failed = isError && !data;
 
   return (
     <div className="container mx-auto p-4 md:p-8 space-y-8 animate-in fade-in duration-500">
@@ -22,14 +26,19 @@ export default function Topics() {
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
           {[...Array(3)].map((_, i) => <Skeleton key={i} className="h-52 w-full" />)}
         </div>
-      ) : isError || topics.length === 0 ? (
+      ) : failed || topics.length === 0 ? (
         <Card className="p-12 text-center space-y-3 border border-[hsl(var(--border))] bg-[hsl(var(--card))]">
           <Shapes className="mx-auto text-muted-foreground" size={48} aria-hidden="true" />
-          <h2 className="text-xl font-bold">{isError ? 'Failed to load topics' : 'No topics yet'}</h2>
-          {isError ? (
+          <h2 className="text-xl font-bold">{failed ? 'Failed to load topics' : 'No topics yet'}</h2>
+          {failed ? (
             <Button className="cursor-pointer" onClick={() => refetch()}>Retry</Button>
           ) : (
-            <p className="text-sm text-muted-foreground">Topics are being prepared. Please check back soon.</p>
+            <>
+              <p className="text-sm text-muted-foreground">Topics are being prepared. Please check back soon.</p>
+              <Link to="/trials" className="inline-block text-sm font-semibold text-primary-color hover:underline">
+                Browse all trials
+              </Link>
+            </>
           )}
         </Card>
       ) : (

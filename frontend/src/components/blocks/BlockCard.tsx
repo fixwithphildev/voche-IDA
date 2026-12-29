@@ -37,7 +37,8 @@ export function BlockCard({ kind, title, summary, href, trustLabel, tags = [], a
         <span className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           <Icon size={14} aria-hidden="true" /> {name}
         </span>
-        <TrustBadge label={trustLabel} />
+        {/* Above the card-wide link, so the badge's hint can be read */}
+        {trustLabel && <span className="relative z-10"><TrustBadge label={trustLabel} /></span>}
       </div>
       <h3 className="font-bold text-lg leading-snug line-clamp-2">{title}</h3>
       {summary && <p className="text-sm text-muted-foreground line-clamp-3">{summary}</p>}
