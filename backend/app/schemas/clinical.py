@@ -80,7 +80,8 @@ class TrialDetail(BlockLabels):
     costs_and_compensation: Optional[str] = None
     lay_results_summary: Optional[str] = None
     sponsor_completion_record: Optional[Dict[str, Any]] = None
-    contact_url: str
+    external_contact_url: Optional[str] = None  # only what somebody set
+    contact_url: str                             # where the button leads
     topics: List[TopicCard] = []
     
     # Computed / Derived

@@ -153,7 +153,7 @@ async def update_trial_layers(
 ):
     """
     Edit the plain-language layers, contact link, topics and tags. Admins, or the verified HCP managing
-    the trial. The edit marks the trial as expert reviewed by that person.
+    the trial. Editing what a layer says marks the trial as expert reviewed by that person.
     """
     model = ClinicalModel(conn)
     if await model.get_trial_status(str(trial_id)) is None:

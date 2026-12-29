@@ -505,11 +505,12 @@ class ClinicalModel(DBModel):
         "Terminated": set(),
     }
 
-    # The columns PATCH /trials/{trial_id}/layers may write
-    LAYER_FIELDS = (
+    # The columns PATCH /trials/{trial_id}/layers may write: what the layers say, then the tags
+    CONTENT_FIELDS = (
         "plain_summary", "visits_and_time", "costs_and_compensation", "external_contact_url",
-        "lay_results_summary", "sponsor_completion_record", "place_codes", "language", "audience",
+        "lay_results_summary", "sponsor_completion_record",
     )
+    LAYER_FIELDS = CONTENT_FIELDS + ("place_codes", "language", "audience")
 
     async def get_trial_manager(self, trial_id) -> Optional[Any]:
         return await self.conn.fetchval("SELECT managed_by_id FROM clinical_trials WHERE trial_id = $1", trial_id)
@@ -561,18 +562,21 @@ class ClinicalModel(DBModel):
         return results
 
     async def update_layers(self, trial_id, fields: Dict[str, Any], reviewer_id) -> None:
-        """Write the layer fields and tags that were sent, and record who reviewed them."""
+        """Write the layer fields and tags that were sent. Changing what a layer says records who
+        reviewed it; changing only tags leaves the label as it was."""
         names = [name for name in self.LAYER_FIELDS if name in fields]
         values = [
             json.dumps(fields[name]) if name == "sponsor_completion_record" and fields[name] is not None
             else fields[name]
             for name in names
         ]
-        assignments = "".join(f"{name} = ${i}, " for i, name in enumerate(names, start=3))
+        assignments = "".join(f"{name} = ${i}, " for i, name in enumerate(names, start=2))
+        args = [trial_id, *values]
+        if any(name in fields for name in self.CONTENT_FIELDS):
+            args.append(reviewer_id)
+            assignments += f"trust_label = 'expert_reviewed', reviewed_by = ${len(args)}, "
         await self.conn.execute(
-            f"UPDATE clinical_trials SET {assignments}trust_label = 'expert_reviewed', reviewed_by = $2, "
-            "last_updated = NOW() WHERE trial_id = $1",
-            trial_id, reviewer_id, *values,
+            f"UPDATE clinical_trials SET {assignments}last_updated = NOW() WHERE trial_id = $1", *args,
         )
 
     async def get_trial_status(self, trial_id: str) -> Optional[str]:

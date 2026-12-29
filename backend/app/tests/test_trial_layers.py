@@ -218,6 +218,7 @@ async def test_trial_detail_has_layers_without_login(client):
     assert body["sponsor_completion_record"] == {"completed": True}
     assert body["registry_source"] == "manual"
     assert body["contact_url"] == "https://clinicaltrials.gov/study/NCT00000001"
+    assert body["external_contact_url"] is None  # the link shown is the fallback, not one somebody set
     assert [t["slug"] for t in body["topics"]] == ["hiv"] and body["topic_ids"] == [topic_id]
     assert (body["place_codes"], body["language"], body["audience"], body["trust_label"]) == (
         ["KE"], "en", "patient", "automated_feed")
@@ -243,12 +244,47 @@ async def test_manager_edits_layers_and_label_becomes_expert_reviewed(client):
     assert res.status_code == 200, res.text
     body = res.json()
     assert body["plain_summary"] == "In plain words." and body["contact_url"] == "https://team.example.org/join"
+    assert body["external_contact_url"] == "https://team.example.org/join"
     assert (body["trust_label"], body["place_codes"], body["language"], body["audience"]) == (
         "expert_reviewed", ["UG"], "fr", "everyone")
     assert [t["id"] for t in body["topics"]] == [topic_id]
     assert (await row("SELECT reviewed_by FROM clinical_trials WHERE trial_id = $1", trial_id))[0] == uid
     log = await row("SELECT user_id, target_id FROM audit_logs WHERE action = 'trial_layers_updated'")
     assert log["user_id"] == uid and str(log["target_id"]) == trial_id
+
+
+@pytest.mark.parametrize("field, value", [
+    ("plain_summary", "x"), ("visits_and_time", "x"), ("costs_and_compensation", "x"), ("lay_results_summary", "x"),
+    ("sponsor_completion_record", {"completed": True}), ("external_contact_url", "https://team.example.org/join"),
+    ("plain_summary", None),
+])
+async def test_editing_a_content_field_marks_the_trial_reviewed(client, field, value):
+    trial_id = await trial("Content")
+    admin, uid = await user(client, "admin@example.com", "admin")
+    res = await client.patch(layers_url(trial_id), headers=admin, json={field: value})
+    assert res.status_code == 200, res.text
+    saved = await row("SELECT trust_label, reviewed_by FROM clinical_trials WHERE trial_id = $1", trial_id)
+    assert tuple(saved) == ("expert_reviewed", uid)
+
+
+@pytest.mark.parametrize("body", [
+    {"place_codes": ["UG"]}, {"language": "fr"}, {"audience": "everyone"}, {"topic_ids": []},
+])
+async def test_tags_or_topics_alone_leave_the_review_label(client, body):
+    trial_id = await trial("Tags only")
+    admin, _ = await user(client, "admin@example.com", "admin")
+    res = await client.patch(layers_url(trial_id), headers=admin, json=body)
+    assert res.status_code == 200, res.text
+    assert res.json()["trust_label"] == "automated_feed"
+    saved = await row("SELECT trust_label, reviewed_by FROM clinical_trials WHERE trial_id = $1", trial_id)
+    assert tuple(saved) == ("automated_feed", None)
+
+    # A review already given stays with the person who gave it
+    manager_headers, manager_id = await manager(client, trial_id)
+    await client.patch(layers_url(trial_id), headers=manager_headers, json={"plain_summary": "Reviewed."})
+    await client.patch(layers_url(trial_id), headers=admin, json=body)
+    saved = await row("SELECT trust_label, reviewed_by FROM clinical_trials WHERE trial_id = $1", trial_id)
+    assert tuple(saved) == ("expert_reviewed", manager_id)
 
 
 async def test_only_sent_fields_change_and_null_clears(client):
