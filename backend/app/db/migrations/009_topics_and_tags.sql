@@ -109,4 +109,17 @@ LANGUAGE sql IMMUTABLE AS $$
     ) AS found
 $$;
 
+-- New and synced trials get their place codes too. Codes that were set by hand are kept.
+CREATE OR REPLACE FUNCTION fill_trial_place_codes() RETURNS trigger AS $$
+BEGIN
+    IF NEW.place_codes = '{}' THEN
+        NEW.place_codes := place_codes_from_countries(NEW.countries);
+    END IF;
+    RETURN NEW;
+END $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS clinical_trials_place_codes ON clinical_trials;
+CREATE TRIGGER clinical_trials_place_codes
+    BEFORE INSERT OR UPDATE OF countries ON clinical_trials
+    FOR EACH ROW EXECUTE FUNCTION fill_trial_place_codes();
+
 UPDATE clinical_trials SET place_codes = place_codes_from_countries(countries) WHERE place_codes = '{}';

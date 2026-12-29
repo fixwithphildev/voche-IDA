@@ -23,7 +23,7 @@ def test_place_code_for_names_and_codes():
 def test_schema_and_migration_define_the_same_place_code_function():
     def definition(path):
         sql = path.read_text(encoding="utf-8")
-        return re.search(r"CREATE OR REPLACE FUNCTION place_codes_from_countries.*?\$\$;", sql, re.S).group(0)
+        return re.search(r"CREATE OR REPLACE FUNCTION place_codes_from_countries.*?EXECUTE FUNCTION \w+\(\);", sql, re.S).group(0)
 
     assert definition(MIGRATION) == definition(MIGRATIONS_DIR.parent / "schema.sql")
 
@@ -51,13 +51,35 @@ async def test_place_codes_keep_order_and_drop_unknown_and_repeats(client, count
 async def test_migration_backfills_trial_place_codes(client):
     trial_id = await trial("Backfill me", countries=("Kenya", "Uganda"))
     async with PostgresDB.get_pool().acquire() as conn:
-        # Running the file again backfills the new row, and shows it is safe to run twice
+        # A row from before 009 has no place codes (changing place_codes alone doesn't fire the trigger)
+        await conn.execute("UPDATE clinical_trials SET place_codes = '{}' WHERE trial_id = $1", trial_id)
+        # Running the file again backfills the row, and shows it is safe to run twice
         await conn.execute(MIGRATION.read_text(encoding="utf-8"))
         row = await conn.fetchrow(
             "SELECT place_codes, language, audience, trust_label FROM clinical_trials WHERE trial_id = $1", trial_id
         )
     assert row["place_codes"] == ["KE", "UG"]
     assert (row["language"], row["audience"], row["trust_label"]) == ("en", "patient", "automated_feed")
+
+
+async def test_new_and_changed_trials_get_place_codes(client):
+    insert = """
+        INSERT INTO clinical_trials (title, disease_area, phase, status, sponsor, countries, place_codes)
+        VALUES ('t', 'Malaria', 'Phase 2', 'Recruiting', 's', '["Kenya"]', $1) RETURNING trial_id, place_codes
+    """
+    codes = "SELECT place_codes FROM clinical_trials WHERE trial_id = $1"
+    synced = await trial("Synced after 009", countries=("Kenya",))  # leaves place_codes to the database
+    async with PostgresDB.get_pool().acquire() as conn:
+        assert await conn.fetchval(codes, synced) == ["KE"]
+        assert (await conn.fetchrow(insert, []))["place_codes"] == ["KE"]
+        chosen = await conn.fetchrow(insert, ["US"])
+        assert chosen["place_codes"] == ["US"]
+        # Chosen codes survive a change of countries; empty ones are filled by it
+        await conn.execute("UPDATE clinical_trials SET countries = '[\"Uganda\"]' WHERE trial_id = $1", chosen["trial_id"])
+        assert await conn.fetchval(codes, chosen["trial_id"]) == ["US"]
+        await conn.execute("UPDATE clinical_trials SET countries = '[]', place_codes = '{}' WHERE trial_id = $1", synced)
+        await conn.execute("UPDATE clinical_trials SET countries = '[\"Uganda\"]' WHERE trial_id = $1", synced)
+        assert await conn.fetchval(codes, synced) == ["UG"]
 
 
 async def test_block_topics_rejects_unknown_block_type(client):
@@ -85,6 +107,16 @@ async def test_sample_data_has_topics_and_trial_place_codes(setup_test_db):
         assert await conn.fetchval(
             "SELECT COUNT(*) FROM clinical_trials WHERE place_codes = '{US,FR,GB}'"
         ) == 5
+        linked = await conn.fetch("""
+            SELECT t.slug, c.title, c.status, c.place_codes, c.nct_id
+            FROM block_topics b JOIN topics t ON t.id = b.topic_id JOIN clinical_trials c ON c.trial_id = b.block_id
+            WHERE b.block_type = 'trial' ORDER BY t.slug
+        """)
+        assert [(r["slug"], r["status"], r["nct_id"]) for r in linked] == [
+            ("hiv", "Recruiting", None), ("malaria", "Recruiting", None),
+        ]
+        assert linked[0]["title"] == "HIV Long-Acting Prevention Study"
+        assert linked[0]["place_codes"] == ["KE", "UG"]
         # Every trial whose disease area is a topic is linked to it
         assert await conn.fetchval("""
             SELECT COUNT(*) FROM clinical_trials c JOIN topics t ON lower(t.name) = lower(c.disease_area)

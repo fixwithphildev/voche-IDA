@@ -231,6 +231,43 @@ async def seed_db(conn):
             "max_enrollment": 2000,
             "contact": "study@heartgroup.org",
             "metadata": {"tags": ["cardiology", "prevention"]}
+        },
+        {
+            "nct_id": None,
+            "title": "HIV Long-Acting Prevention Study",
+            "summary": "This study looks at whether a long-acting injection is a practical way to prevent HIV. "
+                       "It compares how people manage injections and daily tablets.",
+            "disease_area": "HIV",
+            "phase": "Phase 3",
+            "status": "Recruiting",
+            "sponsor": "Infectious Disease Alliance",
+            "countries": ["Kenya", "Uganda"],
+            "eligibility_criteria": "Inclusion: Age 18-50, HIV-negative.\nExclusion: Living with HIV.",
+            "eligibility_rules": {"min_age": 18, "max_age": 50, "gender": "all", "conditions": [], "inclusion_list": ["HIV-negative test result"], "exclusion_list": ["Living with HIV"]},
+            "start_date": "2026-09-01",
+            "estimated_completion": "2028-09-01",
+            "enrollment": 40,
+            "max_enrollment": 300,
+            "contact": "hiv-study@example.org",
+            "metadata": {"tags": ["hiv", "prevention"]}
+        },
+        {
+            "nct_id": None,
+            "title": "Malaria Prevention in Young Children Study",
+            "summary": "This study looks at how well seasonal preventive medicine protects young children from malaria.",
+            "disease_area": "Malaria",
+            "phase": "Phase 3",
+            "status": "Recruiting",
+            "sponsor": "Infectious Disease Alliance",
+            "countries": ["Nigeria", "Ghana"],
+            "eligibility_criteria": "Inclusion: Children under 5.\nExclusion: Severe illness at enrolment.",
+            "eligibility_rules": {"max_age": 4, "gender": "all", "conditions": [], "inclusion_list": ["Lives in an area with seasonal malaria"], "exclusion_list": ["Severe illness at enrolment"]},
+            "start_date": "2026-07-01",
+            "estimated_completion": "2027-12-31",
+            "enrollment": 120,
+            "max_enrollment": 600,
+            "contact": "malaria-study@example.org",
+            "metadata": {"tags": ["malaria", "prevention"]}
         }
     ]
 
@@ -243,14 +280,15 @@ async def seed_db(conn):
                 sponsor, countries, eligibility_criteria, start_date, 
                 estimated_completion, enrollment, max_enrollment, contact, metadata, eligibility_rules
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, '["USA", "France", "UK"]'::jsonb, $8, $9, $10, $11, $12, $13, $14, $15)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $16::jsonb, $8, $9, $10, $11, $12, $13, $14, $15)
             ON CONFLICT (nct_id) DO UPDATE SET status = EXCLUDED.status
             RETURNING trial_id
         """, 
         t["nct_id"], t["title"], t["summary"], t["disease_area"], t["phase"], t["status"], 
         t["sponsor"], t["eligibility_criteria"], datetime.strptime(t["start_date"], "%Y-%m-%d").date(),
         datetime.strptime(t["estimated_completion"], "%Y-%m-%d").date(), t["enrollment"], t["max_enrollment"], 
-        t["contact"], json.dumps(t["metadata"]), json.dumps(t["eligibility_rules"])
+        t["contact"], json.dumps(t["metadata"]), json.dumps(t["eligibility_rules"]),
+        json.dumps(t.get("countries", ["USA", "France", "UK"]))
         )
         if tid:
             trial_ids.append(tid)
@@ -261,11 +299,6 @@ async def seed_db(conn):
             "UPDATE clinical_trials SET managed_by_id = $1 WHERE trial_id = ANY($2::uuid[])",
             user_ids["hcp"], trial_ids[:2],
         )
-
-    # The place tag, from each trial's countries
-    await conn.execute(
-        "UPDATE clinical_trials SET place_codes = place_codes_from_countries(countries) WHERE place_codes = '{}'"
-    )
 
     logger.info("✅ Clinical Trials seeded.")
 
