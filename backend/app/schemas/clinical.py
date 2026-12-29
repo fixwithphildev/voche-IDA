@@ -2,7 +2,10 @@ from datetime import date, datetime
 from typing import List, Optional, Dict, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr, Field, ConfigDict
+from pydantic import BaseModel, EmailStr, Field, ConfigDict, HttpUrl, TypeAdapter, field_validator
+
+from app.schemas.blocks import BlockLabels, BlockTags
+from app.schemas.topics import BlockHit, TopicCard
 
 
 # ----------------------------------------------------------------------
@@ -49,7 +52,7 @@ class TrialSummary(BaseModel):
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
-class TrialDetail(BaseModel):
+class TrialDetail(BlockLabels):
     """Full trial details for GET /trials/{trial_id}"""
     id: UUID = Field(..., alias="trial_id")
     nct_id: Optional[str] = None
@@ -69,12 +72,54 @@ class TrialDetail(BaseModel):
     contact: Optional[str] = None
     metadata: Dict[str, Any] = {}
     sites: List[TrialSite] = []
+
+    # The layers of the trial page
+    registry_source: str
+    plain_summary: Optional[str] = None
+    visits_and_time: Optional[str] = None
+    costs_and_compensation: Optional[str] = None
+    lay_results_summary: Optional[str] = None
+    sponsor_completion_record: Optional[Dict[str, Any]] = None
+    contact_url: str
+    topics: List[TopicCard] = []
     
     # Computed / Derived
     location: Optional[str] = None
     is_saved: bool = False  # If user is authenticated
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+
+_LINK = TypeAdapter(HttpUrl)
+
+
+class TrialLayersUpdate(BlockTags):
+    """Body for PATCH /trials/{trial_id}/layers. Only the fields that are sent are changed;
+    an empty text or null clears a layer."""
+    plain_summary: Optional[str] = Field(None, max_length=10000)
+    visits_and_time: Optional[str] = Field(None, max_length=10000)
+    costs_and_compensation: Optional[str] = Field(None, max_length=10000)
+    external_contact_url: Optional[str] = Field(None, max_length=2000)
+    lay_results_summary: Optional[str] = Field(None, max_length=10000)
+    sponsor_completion_record: Optional[Dict[str, Any]] = None
+
+    @field_validator("plain_summary", "visits_and_time", "costs_and_compensation",
+                     "external_contact_url", "lay_results_summary")
+    @classmethod
+    def blank_is_empty(cls, value: Optional[str]) -> Optional[str]:
+        return (value or "").strip() or None
+
+    @field_validator("external_contact_url")
+    @classmethod
+    def web_link_only(cls, value: Optional[str]) -> Optional[str]:
+        # Shown to patients as a link, so never javascript: and the like
+        return str(_LINK.validate_python(value)) if value else None
+
+
+class RelatedBlocks(BaseModel):
+    """What shares a topic with a trial."""
+    events: List[BlockHit]
+    resources: List[BlockHit]
 
 
 class SavedTrialItem(BaseModel):

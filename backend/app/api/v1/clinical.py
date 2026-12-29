@@ -10,6 +10,7 @@ from app.api.middleware.admin_middleware import admin_required
 from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_optional
 from app.api.middleware.hcp_middleware import verified_hcp_required
 from app.models.clinical_model import ClinicalModel
+from app.models.topic_model import TopicModel
 from app.schemas.clinical import (
     TrialSearchParams,
     PaginatedResponse,
@@ -33,18 +34,35 @@ from app.schemas.clinical import (
     ReferralResponse,
     ConsentForm,
     ConsentSign,
+    TrialLayersUpdate,
+    RelatedBlocks,
 )
+from app.schemas.blocks import Audience, Language
 from app.schemas.notification import NotificationType
 from app.db.postgres import PostgresDB
 from app.services import eligibility_service, trial_sync_service
 from app.services.audit_service import AuditService
 from app.services.email import EmailService
 from app.services.notification_service import NotificationService
+from app.services.ordering import viewer_for
 
 logger = logging.getLogger(__name__)
 
 # Assuming main.py mounts this with /api/v1 context
 router = APIRouter(tags=["Clinical"])
+
+
+async def _require_admin_or_manager(conn, trial_id: UUID, user: dict, action: str) -> None:
+    """403 unless the user is an admin or the verified HCP managing the trial."""
+    if is_admin(user):
+        return
+    is_manager = (
+        is_health_worker(user)
+        and str(await ClinicalModel(conn).get_trial_manager(trial_id)) == str(user["id"])
+        and await conn.fetchval("SELECT is_verified FROM users WHERE id = $1", user["id"])
+    )
+    if not is_manager:
+        raise HTTPException(status_code=403, detail=f"Only an admin or the trial's manager can {action}")
 
 
 # ----------------------------------------------------------------------
@@ -124,6 +142,64 @@ async def get_trial_by_id(
         raise HTTPException(status_code=404, detail="Trial not found")
         
     return trial
+
+
+@router.patch("/trials/{trial_id}/layers", response_model=TrialDetail)
+async def update_trial_layers(
+    trial_id: UUID,
+    request: TrialLayersUpdate,
+    conn=Depends(get_connection),
+    current_user: dict = Depends(auth_middleware),
+):
+    """
+    Edit the plain-language layers, contact link, topics and tags. Admins, or the verified HCP managing
+    the trial. The edit marks the trial as expert reviewed by that person.
+    """
+    model = ClinicalModel(conn)
+    if await model.get_trial_status(str(trial_id)) is None:
+        raise HTTPException(status_code=404, detail="Trial not found")
+    await _require_admin_or_manager(conn, trial_id, current_user, "edit its page")
+    fields = request.model_dump(mode="json", exclude_unset=True)
+    if not fields:
+        raise HTTPException(status_code=400, detail="No updates provided")
+
+    async with conn.transaction():
+        if "topic_ids" in fields and not await TopicModel(conn).set_block_topics("trial", trial_id, request.topic_ids):
+            raise HTTPException(status_code=400, detail="Unknown topic")
+        await model.update_layers(trial_id, fields, current_user["id"])
+        await AuditService(conn).log_action(
+            user_id=current_user["id"], action="trial_layers_updated", target_type="trial", target_id=str(trial_id),
+            metadata={"fields": sorted(fields)},
+        )
+    return await model.get_trial_by_id(str(trial_id), current_user["id"], include_drafts=True)
+
+
+@router.get("/trials/{trial_id}/related", response_model=RelatedBlocks)
+async def related_to_trial(
+    trial_id: UUID,
+    place: Optional[str] = Query(None, max_length=20, description="A place code, such as KE or EAST_AFRICA"),
+    language: Optional[Language] = None,
+    audience: Optional[Audience] = None,
+    conn=Depends(get_connection),
+    current_user: Optional[dict] = Depends(auth_middleware_optional),
+):
+    """Up to 3 upcoming events and 3 resources that share a topic with the trial."""
+    trial_status = await ClinicalModel(conn).get_trial_status(str(trial_id))
+    if trial_status is None or (trial_status == "Draft" and not is_admin(current_user)):
+        raise HTTPException(status_code=404, detail="Trial not found")
+
+    profile = None
+    if current_user:
+        profile = dict(await conn.fetchrow("SELECT country, audience FROM users WHERE id = $1", current_user["id"]))
+    viewer = viewer_for(
+        profile, place, language.value if language else None, audience.value if audience else None,
+    )
+    topics = TopicModel(conn)
+    topic_ids = [topic["id"] for topic in await topics.of_block("trial", trial_id)]
+    return {
+        "events": (await topics.linked_blocks(topic_ids, "event", viewer)).items,
+        "resources": (await topics.linked_blocks(topic_ids, "resource", viewer)).items,
+    }
 
 
 @router.post("/trials/{trial_id}/save", status_code=status.HTTP_201_CREATED, response_model=TrialSaveResponse)
@@ -291,14 +367,7 @@ async def change_trial_status(
     current = await model.get_trial_status(str(trial_id))
     if current is None:
         raise HTTPException(status_code=404, detail="Trial not found")
-    if not is_admin(current_user):
-        is_manager = (
-            is_health_worker(current_user)
-            and str(await model.get_trial_manager(trial_id)) == str(current_user["id"])
-            and await conn.fetchval("SELECT is_verified FROM users WHERE id = $1", current_user["id"])
-        )
-        if not is_manager:
-            raise HTTPException(status_code=403, detail="Only an admin or the trial's manager can change its status")
+    await _require_admin_or_manager(conn, trial_id, current_user, "change its status")
     if request.status not in model.STATUS_TRANSITIONS.get(current, set()):
         allowed = sorted(model.STATUS_TRANSITIONS.get(current, set()))
         raise HTTPException(

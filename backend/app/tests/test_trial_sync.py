@@ -132,6 +132,17 @@ async def test_sync_inserts_updates_logs_and_notifies_once(client, conditions, e
         assert await conn.fetchval("SELECT count(*) FROM trial_sync_logs") == 2
 
 
+async def test_sync_records_the_registry_on_new_and_updated_trials(client, conditions):
+    fetch = fake_fetch({"Malaria": [study("NCT90000001")]})
+    source = "SELECT registry_source FROM clinical_trials WHERE nct_id = 'NCT90000001'"
+    async with PostgresDB.get_pool().acquire() as conn:
+        await sync.run_sync(conn, fetch)
+        assert await conn.fetchval(source) == "clinicaltrials_gov"
+        await conn.execute("UPDATE clinical_trials SET registry_source = 'manual'")
+        await sync.run_sync(conn, fetch)
+        assert await conn.fetchval(source) == "clinicaltrials_gov"
+
+
 async def test_failed_fetch_is_logged(client, conditions):
     async def broken(condition):
         raise RuntimeError("ClinicalTrials.gov unreachable")

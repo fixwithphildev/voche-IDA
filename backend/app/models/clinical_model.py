@@ -2,6 +2,8 @@ import json
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from app.models.base_model import DBModel
+from app.models.topic_model import TopicModel
+from app.services.trial_links import contact_url_for
 
 
 class ClinicalModel(DBModel):
@@ -207,6 +209,17 @@ class ClinicalModel(DBModel):
                 t.metadata,
                 t.created_at,
                 t.last_updated AS updated_at,
+                t.registry_source,
+                t.plain_summary,
+                t.visits_and_time,
+                t.costs_and_compensation,
+                t.external_contact_url,
+                t.lay_results_summary,
+                t.sponsor_completion_record,
+                t.place_codes,
+                t.language,
+                t.audience,
+                t.trust_label,
                 {saved_expr} AS is_saved,
                 COALESCE(
                     (SELECT jsonb_agg(jsonb_build_object(
@@ -238,7 +251,8 @@ class ClinicalModel(DBModel):
         data = dict(record)
         
         # Deserialize JSON fields if they are strings
-        for field in ['sites', 'countries', 'metadata', 'eligibility_rules', 'objectives', 'safety_info']:
+        for field in ['sites', 'countries', 'metadata', 'eligibility_rules', 'objectives', 'safety_info',
+                      'sponsor_completion_record']:
             if field in data and isinstance(data[field], str):
                 try:
                     data[field] = json.loads(data[field])
@@ -251,6 +265,11 @@ class ClinicalModel(DBModel):
         # Ensure lists are lists
         if data.get('countries') is None: data['countries'] = []
         if data.get('sites') is None: data['sites'] = []
+
+        data['contact_url'] = contact_url_for(data)
+        data['topics'] = await TopicModel(self.conn).of_block('trial', data['id'])
+        # A response carries at most 10 topic ids; `topics` has them all
+        data['topic_ids'] = [topic['id'] for topic in data['topics']][:10]
         
         return data
 
@@ -486,6 +505,12 @@ class ClinicalModel(DBModel):
         "Terminated": set(),
     }
 
+    # The columns PATCH /trials/{trial_id}/layers may write
+    LAYER_FIELDS = (
+        "plain_summary", "visits_and_time", "costs_and_compensation", "external_contact_url",
+        "lay_results_summary", "sponsor_completion_record", "place_codes", "language", "audience",
+    )
+
     async def get_trial_manager(self, trial_id) -> Optional[Any]:
         return await self.conn.fetchval("SELECT managed_by_id FROM clinical_trials WHERE trial_id = $1", trial_id)
 
@@ -534,6 +559,21 @@ class ClinicalModel(DBModel):
                 d["feedback_data"] = json.loads(d["feedback_data"] or "{}")
             results.append(d)
         return results
+
+    async def update_layers(self, trial_id, fields: Dict[str, Any], reviewer_id) -> None:
+        """Write the layer fields and tags that were sent, and record who reviewed them."""
+        names = [name for name in self.LAYER_FIELDS if name in fields]
+        values = [
+            json.dumps(fields[name]) if name == "sponsor_completion_record" and fields[name] is not None
+            else fields[name]
+            for name in names
+        ]
+        assignments = "".join(f"{name} = ${i}, " for i, name in enumerate(names, start=3))
+        await self.conn.execute(
+            f"UPDATE clinical_trials SET {assignments}trust_label = 'expert_reviewed', reviewed_by = $2, "
+            "last_updated = NOW() WHERE trial_id = $1",
+            trial_id, reviewer_id, *values,
+        )
 
     async def get_trial_status(self, trial_id: str) -> Optional[str]:
         return await self.conn.fetchval("SELECT status FROM clinical_trials WHERE trial_id = $1", trial_id)

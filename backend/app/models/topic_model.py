@@ -2,7 +2,7 @@
 SQL for topics, the blocks linked to them and who follows them.
 
 BLOCKS is the one place that says which rows of each block the public may see. A new block
-type is one more entry: its query returns the columns named there, for the topic in $1.
+type is one more entry: its query returns the columns named there, for the topics in $1.
 """
 import json
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence
@@ -29,8 +29,9 @@ class Block(NamedTuple):
 
 
 def _linked(block_type: str, id_column: str) -> str:
-    return (f"JOIN block_topics bt ON bt.block_type = '{block_type}' AND bt.block_id = {id_column} "
-            "AND bt.topic_id = $1")
+    """True for a block linked to any of the topics in $1."""
+    return (f"EXISTS (SELECT 1 FROM block_topics bt WHERE bt.block_type = '{block_type}' "
+            f"AND bt.block_id = {id_column} AND bt.topic_id = ANY($1::uuid[]))")
 
 
 BLOCKS: Dict[str, Block] = {
@@ -40,8 +41,9 @@ BLOCKS: Dict[str, Block] = {
         SELECT t.trial_id AS id, t.title, t.summary, t.place_codes, t.language, t.audience,
                t.trust_label, t.created_at,
                jsonb_build_object('status', t.status, 'phase', t.phase) AS meta
-        FROM clinical_trials t {_linked('trial', 't.trial_id')}
-        WHERE t.status <> 'Draft'
+        FROM clinical_trials t
+        WHERE {_linked('trial', 't.trial_id')}
+          AND t.status <> 'Draft'
         """,
     ),
     "request": Block("requests", "/requests"),
@@ -51,8 +53,9 @@ BLOCKS: Dict[str, Block] = {
         SELECT e.event_id AS id, e.title, e.description AS summary, e.place_codes, e.language, e.audience,
                NULL AS trust_label, e.created_at,
                jsonb_build_object('date', e.event_date) AS meta
-        FROM events e {_linked('event', 'e.event_id')}
-        WHERE e.approval_status = 'approved' AND e.status IS DISTINCT FROM 'cancelled' AND e.event_date >= CURRENT_DATE
+        FROM events e
+        WHERE {_linked('event', 'e.event_id')}
+          AND e.approval_status = 'approved' AND e.status IS DISTINCT FROM 'cancelled' AND e.event_date >= CURRENT_DATE
         """,
     ),
     # Resources have no place or audience: they are for anywhere and everyone
@@ -62,8 +65,9 @@ BLOCKS: Dict[str, Block] = {
         SELECT r.resource_id AS id, r.title, r.description AS summary, '{{}}'::text[] AS place_codes,
                r.language, 'everyone' AS audience, NULL AS trust_label, r.created_at,
                jsonb_build_object('type', r.type) AS meta
-        FROM resources r {_linked('resource', 'r.resource_id')}
-        WHERE r.approval_status = 'approved'
+        FROM resources r
+        WHERE {_linked('resource', 'r.resource_id')}
+          AND r.approval_status = 'approved'
         """,
     ),
 }
@@ -91,6 +95,30 @@ class TopicModel:
     async def by_slug(self, slug: str) -> Optional[Dict[str, Any]]:
         row = await self.conn.fetchrow("SELECT * FROM topics WHERE slug = $1", slug)
         return _topic(row) if row else None
+
+    async def of_block(self, block_type: str, block_id: Any) -> List[Dict[str, Any]]:
+        """The topics one block belongs to, by name."""
+        rows = await self.conn.fetch(
+            "SELECT t.* FROM topics t JOIN block_topics bt ON bt.topic_id = t.id "
+            "WHERE bt.block_type = $1 AND bt.block_id = $2 ORDER BY t.name",
+            block_type, block_id,
+        )
+        return [_topic(row) for row in rows]
+
+    async def set_block_topics(self, block_type: str, block_id: Any, topic_ids: Sequence[Any]) -> bool:
+        """Replace the topics of one block. False, changing nothing, if any topic doesn't exist."""
+        ids = list(dict.fromkeys(topic_ids))
+        async with self.conn.transaction():
+            if await self.conn.fetchval("SELECT COUNT(*) FROM topics WHERE id = ANY($1::uuid[])", ids) != len(ids):
+                return False
+            await self.conn.execute(
+                "DELETE FROM block_topics WHERE block_type = $1 AND block_id = $2", block_type, block_id,
+            )
+            await self.conn.execute(
+                "INSERT INTO block_topics (block_type, block_id, topic_id) "
+                "SELECT $1, $2, unnest($3::uuid[])", block_type, block_id, ids,
+            )
+        return True
 
     async def exists(self, topic_id: str) -> bool:
         return bool(await self.conn.fetchval("SELECT 1 FROM topics WHERE id = $1", topic_id))
@@ -161,10 +189,17 @@ class TopicModel:
         block = BLOCKS[block_type]
         if not block.query:
             return await self._requests(topic_id, block, viewer, limit, request_audiences)
+        return await self.linked_blocks([topic_id], block_type, viewer, limit)
+
+    async def linked_blocks(
+        self, topic_ids: Sequence[Any], block_type: str, viewer: Viewer, limit: int = 3,
+    ) -> BlockSection:
+        """The visible blocks of one type that share any of the topics. Not for Requests."""
+        block = BLOCKS[block_type]
         rows = await self.conn.fetch(
             f"SELECT b.*, COUNT(*) OVER () AS total FROM ({block.query}) b "
             f"{fit_order_sql('b', 2)}, b.id LIMIT {int(limit)}",
-            topic_id, *viewer,
+            list(topic_ids), *viewer,
         )
         items = [
             BlockHit(

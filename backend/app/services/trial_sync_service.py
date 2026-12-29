@@ -151,10 +151,10 @@ async def upsert_trial(conn, t: Dict[str, Any]) -> Dict[str, Any]:
             INSERT INTO clinical_trials (
                 nct_id, title, summary, disease_area, phase, status, sponsor, countries,
                 eligibility_criteria, eligibility_rules, start_date, estimated_completion,
-                max_enrollment, metadata, sync_source, last_synced_at, last_updated
+                max_enrollment, metadata, sync_source, registry_source, last_synced_at, last_updated
             )
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10::jsonb, $11, $12, $13, $14::jsonb,
-                    'clinicaltrials_gov', NOW(), NOW())
+                    'clinicaltrials_gov', 'clinicaltrials_gov', NOW(), NOW())
             ON CONFLICT (nct_id) DO UPDATE SET
                 title = EXCLUDED.title, summary = EXCLUDED.summary, disease_area = EXCLUDED.disease_area,
                 phase = EXCLUDED.phase, status = EXCLUDED.status, sponsor = EXCLUDED.sponsor,
@@ -162,7 +162,8 @@ async def upsert_trial(conn, t: Dict[str, Any]) -> Dict[str, Any]:
                 eligibility_rules = EXCLUDED.eligibility_rules, start_date = EXCLUDED.start_date,
                 estimated_completion = EXCLUDED.estimated_completion, max_enrollment = EXCLUDED.max_enrollment,
                 metadata = clinical_trials.metadata || EXCLUDED.metadata,
-                sync_source = 'clinicaltrials_gov', last_synced_at = NOW(), last_updated = NOW()
+                sync_source = 'clinicaltrials_gov', registry_source = 'clinicaltrials_gov',
+                last_synced_at = NOW(), last_updated = NOW()
             RETURNING trial_id
             """,
             t["nct_id"], t["title"], t["summary"], t["disease_area"], t["phase"], t["status"], t["sponsor"],

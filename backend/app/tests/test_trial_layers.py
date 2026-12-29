@@ -1,10 +1,12 @@
-"""Trial layer fields, guides, consent records and experience reviews (migration 010)."""
+"""Trial layer fields, guides, consent records and experience reviews (migration 010), and the layers API."""
 import asyncpg
 import pytest
 
 from app.db.migrate import MIGRATIONS_DIR
 from app.db.postgres import PostgresDB
+from app.services.trial_links import contact_url_for
 from app.tests.test_clinical_phase2 import trial, user
+from app.tests.test_topics import event, link, linked_trial, resource, run, topic
 
 MIGRATION = MIGRATIONS_DIR / "010_trial_layers_guides_reviews.sql"
 RATINGS = ("communication_rating", "burden_rating", "travel_rating", "support_rating", "overall_rating")
@@ -169,3 +171,186 @@ async def test_sample_data_has_universal_guides_and_hiv_reviews(setup_test_db):
                 r["author_id"], "experience_review", "v1", True)
             assert r["participation_date"] < r["created_at"].date() and r["review_text"]
         assert sum(r["is_anonymous_public"] for r in reviews) == 1
+
+
+# ---------------------------------------------------------------- layers API
+
+def layers_url(trial_id):
+    return f"/api/v1/trials/{trial_id}/layers"
+
+
+async def manager(client, trial_id, email="manager@example.com"):
+    headers, uid = await user(client, email, "healthcare_professional", verified=True)
+    await run("UPDATE clinical_trials SET managed_by_id = $2 WHERE trial_id = $1", trial_id, uid)
+    return headers, uid
+
+
+async def row(query, *args):
+    async with PostgresDB.get_pool().acquire() as conn:
+        return await conn.fetchrow(query, *args)
+
+
+@pytest.mark.parametrize("fields, url", [
+    ({"external_contact_url": "https://team.example.org/join", "nct_id": "NCT01234567"},
+     "https://team.example.org/join"),
+    ({"external_contact_url": None, "nct_id": "NCT01234567"}, "https://clinicaltrials.gov/study/NCT01234567"),
+    ({"external_contact_url": "", "nct_id": "PACTR2024"}, "https://id-alliance.org/clinical-trial"),
+    ({"external_contact_url": None, "nct_id": None}, "https://id-alliance.org/clinical-trial"),
+])
+def test_contact_url_rules(fields, url):
+    assert contact_url_for(fields) == url
+
+
+async def test_trial_detail_has_layers_without_login(client):
+    topic_id = await topic()
+    trial_id = await linked_trial(topic_id, "Layered")
+    await run(
+        "UPDATE clinical_trials SET nct_id = 'NCT00000001', plain_summary = 'Plain.', visits_and_time = 'Two visits.', "
+        "costs_and_compensation = 'Free.', lay_results_summary = 'It ran.', "
+        """sponsor_completion_record = '{"completed": true}' WHERE trial_id = $1""",
+        trial_id,
+    )
+    res = await client.get(f"/api/v1/trials/{trial_id}")
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert (body["plain_summary"], body["visits_and_time"], body["costs_and_compensation"],
+            body["lay_results_summary"]) == ("Plain.", "Two visits.", "Free.", "It ran.")
+    assert body["sponsor_completion_record"] == {"completed": True}
+    assert body["registry_source"] == "manual"
+    assert body["contact_url"] == "https://clinicaltrials.gov/study/NCT00000001"
+    assert [t["slug"] for t in body["topics"]] == ["hiv"] and body["topic_ids"] == [topic_id]
+    assert (body["place_codes"], body["language"], body["audience"], body["trust_label"]) == (
+        ["KE"], "en", "patient", "automated_feed")
+
+
+async def test_trial_with_nothing_added_has_empty_layers(client):
+    trial_id = await trial("Bare")
+    body = (await client.get(f"/api/v1/trials/{trial_id}")).json()
+    assert body["topics"] == [] and body["plain_summary"] is None and body["sponsor_completion_record"] is None
+    res = await client.get(f"/api/v1/trials/{trial_id}/related")
+    assert res.status_code == 200 and res.json() == {"events": [], "resources": []}
+
+
+async def test_manager_edits_layers_and_label_becomes_expert_reviewed(client):
+    trial_id = await trial("Managed", status="Draft")
+    headers, uid = await manager(client, trial_id)
+    topic_id = await topic()
+    res = await client.patch(layers_url(trial_id), headers=headers, json={
+        "plain_summary": "In plain words.", "external_contact_url": "https://team.example.org/join",
+        "sponsor_completion_record": {"completed": True}, "topic_ids": [topic_id], "place_codes": ["ug"],
+        "language": "fr", "audience": "everyone", "trust_label": "sponsored",
+    })
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["plain_summary"] == "In plain words." and body["contact_url"] == "https://team.example.org/join"
+    assert (body["trust_label"], body["place_codes"], body["language"], body["audience"]) == (
+        "expert_reviewed", ["UG"], "fr", "everyone")
+    assert [t["id"] for t in body["topics"]] == [topic_id]
+    assert (await row("SELECT reviewed_by FROM clinical_trials WHERE trial_id = $1", trial_id))[0] == uid
+    log = await row("SELECT user_id, target_id FROM audit_logs WHERE action = 'trial_layers_updated'")
+    assert log["user_id"] == uid and str(log["target_id"]) == trial_id
+
+
+async def test_only_sent_fields_change_and_null_clears(client):
+    trial_id = await trial("Partial")
+    admin, _ = await user(client, "admin@example.com", "admin")
+    topic_id = await topic()
+    await link(topic_id, "trial", trial_id)
+    await client.patch(layers_url(trial_id), headers=admin,
+                       json={"plain_summary": "Kept.", "visits_and_time": "Cleared later."})
+    res = await client.patch(layers_url(trial_id), headers=admin, json={"visits_and_time": "  "})
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert body["plain_summary"] == "Kept." and body["visits_and_time"] is None
+    assert [t["id"] for t in body["topics"]] == [topic_id]
+    res = await client.patch(layers_url(trial_id), headers=admin, json={"topic_ids": []})
+    assert res.json()["topics"] == []
+
+
+@pytest.mark.parametrize("body", [
+    {}, {"trust_label": "sponsored"}, {"external_contact_url": "javascript:alert(1)"},
+    {"language": None}, {"topic_ids": None},
+])
+async def test_layers_bad_body_is_rejected(client, body):
+    trial_id = await trial("Bad body")
+    admin, _ = await user(client, "admin@example.com", "admin")
+    res = await client.patch(layers_url(trial_id), headers=admin, json=body)
+    assert res.status_code in (400, 422), res.text
+    saved = await row("SELECT trust_label, reviewed_by FROM clinical_trials WHERE trial_id = $1", trial_id)
+    assert tuple(saved) == ("automated_feed", None)
+
+
+async def test_other_doctor_cannot_edit_layers(client):
+    trial_id = await trial("Not yours")
+    await manager(client, trial_id)
+    other, _ = await user(client, "other@example.com", "healthcare_professional", verified=True)
+    patient, _ = await user(client, "patient@example.com")
+    for headers in (other, patient):
+        res = await client.patch(layers_url(trial_id), headers=headers, json={"plain_summary": "Mine now."})
+        assert res.status_code == 403, res.text
+    assert (await client.patch(layers_url(trial_id), json={"plain_summary": "x"})).status_code in (401, 403)
+    assert (await row("SELECT plain_summary FROM clinical_trials WHERE trial_id = $1", trial_id))[0] is None
+
+
+async def test_unverified_manager_cannot_edit_layers(client):
+    trial_id = await trial("Lapsed")
+    headers, uid = await manager(client, trial_id)
+    await run("UPDATE users SET is_verified = FALSE WHERE id = $1", uid)
+    res = await client.patch(layers_url(trial_id), headers=headers, json={"plain_summary": "x"})
+    assert res.status_code == 403, res.text
+
+
+async def test_layers_missing_trial_is_404(client):
+    admin, _ = await user(client, "admin@example.com", "admin")
+    res = await client.patch(layers_url("00000000-0000-0000-0000-000000000000"), headers=admin,
+                             json={"plain_summary": "x"})
+    assert res.status_code == 404
+
+
+async def test_layers_unknown_topic_id_is_400(client):
+    topic_id = await topic()
+    trial_id = await linked_trial(topic_id, "Unchanged")
+    admin, _ = await user(client, "admin@example.com", "admin")
+    res = await client.patch(layers_url(trial_id), headers=admin, json={
+        "plain_summary": "Not saved.", "topic_ids": [topic_id, "00000000-0000-0000-0000-000000000000"],
+    })
+    assert res.status_code == 400, res.text
+    saved = await row("SELECT plain_summary, trust_label, reviewed_by FROM clinical_trials WHERE trial_id = $1", trial_id)
+    assert tuple(saved) == (None, "automated_feed", None)
+    assert (await row("SELECT COUNT(*) FROM block_topics WHERE block_id = $1", trial_id))[0] == 1
+    assert (await row("SELECT COUNT(*) FROM audit_logs WHERE action = 'trial_layers_updated'"))[0] == 0
+
+
+async def test_related_events_and_resources_share_a_topic(client):
+    hiv, malaria, unrelated = await topic(), await topic("malaria"), await topic("asthma")
+    trial_id = await linked_trial(hiv, "Related")
+    await link(malaria, "trial", trial_id)
+    for title, kwargs, topics in (
+        ("Both topics", {}, (hiv, malaria)),
+        ("Unapproved", {"approval": "pending"}, (hiv,)),
+        ("Past", {"days": -1}, (hiv,)),
+        ("Cancelled", {"status": "cancelled"}, (hiv,)),
+        ("Elsewhere", {}, (unrelated,)),
+    ):
+        event_id = await event(title, **kwargs)
+        for topic_id in topics:
+            await link(topic_id, "event", event_id)
+    for n in range(4):
+        await link(malaria, "resource", await resource(f"Leaflet {n}", language="fr" if n == 0 else "en"))
+    await link(hiv, "resource", await resource("Waiting", approval="pending"))
+
+    res = await client.get(f"/api/v1/trials/{trial_id}/related", params={"language": "fr"})
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert [e["title"] for e in body["events"]] == ["Both topics"]
+    assert len(body["resources"]) == 3 and body["resources"][0]["title"] == "Leaflet 0"
+    assert body["events"][0]["block_type"] == "event" and body["events"][0]["trust_label"] is None
+
+
+async def test_related_hides_drafts_except_from_admins(client):
+    trial_id = await trial("Hidden", status="Draft")
+    admin, _ = await user(client, "admin@example.com", "admin")
+    url = f"/api/v1/trials/{trial_id}/related"
+    assert (await client.get(url)).status_code == 404
+    assert (await client.get(url, headers=admin)).status_code == 200
+    assert (await client.get("/api/v1/trials/00000000-0000-0000-0000-000000000000/related")).status_code == 404
