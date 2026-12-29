@@ -1,5 +1,6 @@
 import { apiClient } from '../lib/apiClient';
 import { CONNECTIONS, MESSAGING } from '../lib/api';
+import type { PrivateLink } from '../lib/privateLinks';
 import type {
   BlockedPerson, Chat, Connection, ConnectionRequests, Message, MessagePage, MessagePermission, Relationship, Unread,
 } from '../types/messaging';
@@ -75,8 +76,15 @@ export const messagingService = {
   messages: async (id: string, before?: string): Promise<MessagePage> =>
     (await apiClient.get(MESSAGING.MESSAGES(id), { params: { limit: 50, ...(before && { before }) } })).data,
 
-  send: async (id: string, body: string): Promise<Message> =>
-    (await apiClient.post(MESSAGING.MESSAGES(id), { body })).data,
+  send: async (id: string, body: string, files: File[] = []): Promise<Message> => {
+    if (files.length === 0) return (await apiClient.post(MESSAGING.MESSAGES(id), { body })).data;
+    const form = new FormData();
+    form.append('body', body);
+    files.forEach(file => form.append('files', file));
+    return (await apiClient.post(MESSAGING.FILES(id), form, { headers: { 'Content-Type': 'multipart/form-data' } })).data;
+  },
+
+  fileLink: async (id: string, fileId: string): Promise<PrivateLink> => (await apiClient.get(MESSAGING.FILE(id, fileId))).data,
 
   deleteMessage: async (id: string, messageId: string): Promise<Message> =>
     (await apiClient.delete(MESSAGING.MESSAGE(id, messageId))).data,

@@ -1,6 +1,7 @@
 from typing import Optional, Dict, Any
 from app.core.conduct import CONDUCT_VERSION
 from app.models.base_model import DBModel
+from app.models.chat_model import ChatModel
 import json
 
 class UserModel(DBModel):
@@ -132,7 +133,7 @@ class UserModel(DBModel):
     async def anonymize_user(self, user_id: str) -> Dict[str, Any]:
         """Remove a user's personal data but keep the account row, so their posts and
         comments stay and show "Deleted User". The user can no longer log in.
-        Returns the old avatar URL and licence files, so the caller can delete the files."""
+        Returns the old avatar URL, and the licences and files from chats, so the caller can delete the files."""
         async with self.conn.transaction():
             avatar = await self.conn.fetchval(
                 "SELECT avatar FROM users WHERE id = $1 FOR UPDATE", user_id
@@ -173,11 +174,12 @@ class UserModel(DBModel):
                 "WHERE c.id = m.channel_id AND c.channel_type = 'community_chat' AND m.user_id = $1",
                 user_id,
             )
+            chat_files = await ChatModel(self.conn).drop_files(sender_id=user_id)  # a file often says who made it
             for table in ("user_activity_log", "platform_feedback"):
                 await self.conn.execute(
                     f"UPDATE {table} SET ip_address = NULL, user_agent = NULL WHERE user_id = $1", user_id
                 )
-        return {"avatar": avatar, "documents": [row["document_url"] for row in documents]}
+        return {"avatar": avatar, "documents": [*(row["document_url"] for row in documents), *chat_files]}
 
     async def get_display_name(self, user_id: str, default: str = "Someone") -> str:
         """The name other members see: display name, else first and last name."""

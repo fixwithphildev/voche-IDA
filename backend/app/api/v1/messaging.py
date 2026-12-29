@@ -5,11 +5,12 @@ Who may contact whom: services/messaging_rules.py.
 from typing import List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile, status
 
 from app.api.dependencies.connections import get_connection
 from app.api.middleware.auth_middleware import auth_middleware, member_middleware
 from app.schemas.connections import MessagingSettings, Relationship
+from app.schemas.files import PrivateFileLink
 from app.schemas.messaging import (
     ChatOut, DirectChatIn, GroupChatIn, MembersIn, MessageIn, MessageOut, MessagePage, Unread,
 )
@@ -100,11 +101,25 @@ async def chat_messages(channel_id: UUID, before: Optional[UUID] = None, limit: 
 
 @router.post("/chats/{channel_id}/messages", response_model=MessageOut, status_code=status.HTTP_201_CREATED)
 async def send_message(channel_id: UUID, body: MessageIn, current_user: dict = Depends(member_middleware), conn=Depends(get_connection)):
-    """Text only, up to 4000 characters. Blocks, the company gate and the firewall are checked each time."""
+    """A text, up to 4000 characters. Blocks, the company gate and the firewall are checked each time."""
     return await chats.send(conn, current_user, str(channel_id), body.body)
+
+
+@router.post("/chats/{channel_id}/files", response_model=MessageOut, status_code=status.HTTP_201_CREATED)
+async def send_files(channel_id: UUID, files: List[UploadFile] = File(...), body: str = Form(""),
+                     current_user: dict = Depends(member_middleware), conn=Depends(get_connection)):
+    """A message with 1 to 3 files of at most 5 MB, and a text if you like: PDF, JPG, PNG, WEBP, or Word, Excel or
+    PowerPoint without macros."""
+    return await chats.send(conn, current_user, str(channel_id), body, files)
+
+
+@router.get("/chats/{channel_id}/files/{file_id}", response_model=PrivateFileLink)
+async def open_file(channel_id: UUID, file_id: UUID, current_user: dict = Depends(auth_middleware), conn=Depends(get_connection)):
+    """A link to a file in one of my chats. It works for a few minutes."""
+    return await chats.file_link(conn, current_user, str(channel_id), str(file_id))
 
 
 @router.delete("/chats/{channel_id}/messages/{message_id}", response_model=MessageOut)
 async def delete_message(channel_id: UUID, message_id: UUID, current_user: dict = Depends(auth_middleware), conn=Depends(get_connection)):
-    """Take back one of my messages. Its text is removed; nobody can edit a message."""
+    """Take back one of my messages. Its text and files are removed; nobody can edit a message."""
     return await chats.delete_message(conn, current_user, str(channel_id), str(message_id))

@@ -105,12 +105,15 @@ export const MESSAGING = {
   READ: (id: string) => `${API_BASE}/messaging/chats/${id}/read`,
   MESSAGES: (id: string) => `${API_BASE}/messaging/chats/${id}/messages`,
   MESSAGE: (id: string, messageId: string) => `${API_BASE}/messaging/chats/${id}/messages/${messageId}`,
+  FILES: (id: string) => `${API_BASE}/messaging/chats/${id}/files`,
+  FILE: (id: string, fileId: string) => `${API_BASE}/messaging/chats/${id}/files/${fileId}`,
 };
 
 export const MODERATION = {
   REPORT: `${API_BASE}/moderation/reports`,
   QUEUE: `${API_BASE}/moderation/queue`,
   DECIDE: (reportId: string) => `${API_BASE}/moderation/reports/${reportId}/decide`,
+  FILE: (reportId: string, fileId: string) => `${API_BASE}/moderation/reports/${reportId}/files/${fileId}`,
   ESCALATION: (reportId: string) => `${API_BASE}/moderation/reports/${reportId}/escalation`,
   ESCALATION_SENT: (reportId: string) => `${API_BASE}/moderation/reports/${reportId}/escalation/sent`,
 };
@@ -182,7 +185,7 @@ export const COMMUNITY_SPACES = {
   REQUESTS: (slug: string) => `${API_BASE}/community/spaces/${slug}/requests`,
   REQUEST: (slug: string, userId: string) => `${API_BASE}/community/spaces/${slug}/requests/${userId}`,
   INVITE: (slug: string) => `${API_BASE}/community/spaces/${slug}/invite`,
-  LOGO: (slug: string) => `${API_BASE}/community/spaces/${slug}/logo`,
+  PICTURE: (slug: string, picture: 'logo' | 'banner') => `${API_BASE}/community/spaces/${slug}/${picture}`,
   COMMITTEES: (slug: string) => `${API_BASE}/community/spaces/${slug}/committees`,
   GROUPS: (slug: string) => `${API_BASE}/community/spaces/${slug}/groups`,
   FINISH: (slug: string) => `${API_BASE}/community/spaces/${slug}/finish`,

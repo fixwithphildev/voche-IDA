@@ -531,6 +531,7 @@ CREATE TABLE communities (
     description TEXT,
     type VARCHAR(50) NOT NULL,                    -- disease_specific, general, hcp_only
     icon VARCHAR(255),                            -- the logo of a community with a space
+    banner VARCHAR(255),                          -- a wide picture at the top of its page (migration 047)
 
     -- A space of its own (migration 041). Without a slug it is an open forum, without members
     slug VARCHAR(60),                             -- its address: /community/<slug>
@@ -2319,11 +2320,23 @@ CREATE TABLE IF NOT EXISTS direct_messages (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     channel_id UUID NOT NULL REFERENCES chat_channels(id) ON DELETE CASCADE,
     sender_id UUID REFERENCES users(id) ON DELETE SET NULL,
-    body TEXT NOT NULL,
+    body TEXT NOT NULL,                     -- empty when it only has files
+    file_count SMALLINT NOT NULL DEFAULT 0, -- how many files it was sent with (migration 047)
     is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at TIMESTAMPTZ,
-    CONSTRAINT check_message_body CHECK (is_deleted OR char_length(body) BETWEEN 1 AND 4000)
+    CONSTRAINT check_message_body CHECK (is_deleted OR (char_length(body) <= 4000 AND (char_length(body) > 0 OR file_count > 0)))
+);
+
+-- The files of a message, in the private storage. They go when the message is deleted, or the account of who sent it
+CREATE TABLE IF NOT EXISTS message_files (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    message_id UUID NOT NULL REFERENCES direct_messages(id) ON DELETE CASCADE,
+    file_key VARCHAR(500) NOT NULL,
+    file_name VARCHAR(255) NOT NULL,
+    content_type VARCHAR(100) NOT NULL,
+    file_size INTEGER NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
 
 

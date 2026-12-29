@@ -501,6 +501,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_chat_channels_community ON chat_channels(co
 CREATE INDEX IF NOT EXISTS idx_chat_members_user ON chat_members(user_id);
 CREATE INDEX IF NOT EXISTS idx_direct_messages_channel ON direct_messages(channel_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_direct_messages_sender ON direct_messages(sender_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_message_files_message ON message_files (message_id);
 
 -- Performance Statistics
 -- Run ANALYZE after index creation to update query planner statistics

@@ -4,6 +4,8 @@ services/chat_service.py and services/messaging_rules.py.
 """
 from typing import Any, Dict, List, Optional, Sequence
 
+from app.models.moderation_model import OPEN_REPORT_STATUSES
+
 
 def direct_key(a_id: Any, b_id: Any) -> str:
     """The two people of a direct chat, in order: one chat per pair (and per Request)."""
@@ -21,7 +23,7 @@ _CHAT_FOR_MEMBER = """
            (SELECT COUNT(*) FROM direct_messages dm
              WHERE dm.channel_id = c.id AND NOT dm.is_deleted AND dm.sender_id IS DISTINCT FROM $1
                AND dm.created_at > COALESCE(m.last_read_at, m.joined_at)) AS unread,
-           lm.id AS last_id, lm.body AS last_body, lm.is_deleted AS last_deleted,
+           lm.id AS last_id, lm.body AS last_body, lm.file_count AS last_file_count, lm.is_deleted AS last_deleted,
            lm.sender_id AS last_sender_id, lm.created_at AS last_created_at
     FROM chat_members m
     JOIN chat_channels c ON c.id = m.channel_id
@@ -29,14 +31,16 @@ _CHAT_FOR_MEMBER = """
     LEFT JOIN communities g ON g.community_id = c.community_id
     LEFT JOIN community_members gm ON gm.community_id = c.community_id AND gm.user_id = m.user_id AND gm.status = 'active'
     LEFT JOIN LATERAL (
-        SELECT id, body, is_deleted, sender_id, created_at FROM direct_messages
+        SELECT id, body, file_count, is_deleted, sender_id, created_at FROM direct_messages
         WHERE channel_id = c.id ORDER BY created_at DESC, id DESC LIMIT 1
     ) lm ON TRUE
     WHERE m.user_id = $1
 """
 
 _MESSAGE = """
-    SELECT dm.*, u.display_name AS sender_name, u.user_type AS sender_type, u.is_verified AS sender_verified
+    SELECT dm.*, u.display_name AS sender_name, u.user_type AS sender_type, u.is_verified AS sender_verified,
+           (SELECT json_agg(json_build_object('id', f.id, 'file_name', f.file_name, 'content_type', f.content_type, 'file_size', f.file_size)
+                            ORDER BY f.created_at, f.id) FROM message_files f WHERE f.message_id = dm.id) AS files
     FROM direct_messages dm
     LEFT JOIN users u ON u.id = dm.sender_id
 """
@@ -172,13 +176,18 @@ class ChatModel:
     # ------------------------------------------------------------------
     # Messages
     # ------------------------------------------------------------------
-    async def add_message(self, channel_id: str, sender_id: Any, body: str) -> Dict[str, Any]:
+    async def add_message(self, channel_id: str, sender_id: Any, body: str, files: Sequence[tuple] = ()) -> Dict[str, Any]:
+        """files: (key, name, content type, size) of each."""
         message_id = await self.conn.fetchval(
             """
-            INSERT INTO direct_messages (channel_id, sender_id, body, created_at)
-            VALUES ($1, $2, $3, clock_timestamp()) RETURNING id
+            INSERT INTO direct_messages (channel_id, sender_id, body, file_count, created_at)
+            VALUES ($1, $2, $3, $4, clock_timestamp()) RETURNING id
             """,
-            channel_id, sender_id, body,
+            channel_id, sender_id, body, len(files),
+        )
+        await self.conn.executemany(
+            "INSERT INTO message_files (message_id, file_key, file_name, content_type, file_size) VALUES ($1, $2, $3, $4, $5)",
+            [(message_id, *file) for file in files],
         )
         await self.conn.execute(
             "UPDATE chat_channels SET last_message_at = clock_timestamp() WHERE id = $1", channel_id,
@@ -210,6 +219,40 @@ class ChatModel:
         """The sender takes it back: the text is removed, a 'message deleted' line stays."""
         await self.conn.execute(
             "UPDATE direct_messages SET is_deleted = TRUE, body = '', deleted_at = NOW() WHERE id = $1", message_id,
+        )
+
+    async def file(self, file_id: str) -> Optional[Dict[str, Any]]:
+        row = await self.conn.fetchrow(
+            """
+            SELECT f.*, dm.channel_id, dm.sender_id, dm.is_deleted
+            FROM message_files f JOIN direct_messages dm ON dm.id = f.message_id WHERE f.id = $1
+            """,
+            file_id,
+        )
+        return dict(row) if row else None
+
+    async def drop_files(self, message_id: Optional[Any] = None, sender_id: Optional[Any] = None) -> List[str]:
+        """The files nobody needs any more, of one message or of everything someone sent: the message is deleted, or their
+        account is. Not while a report about the message is open: the VOCHE Team has to see what it is about.
+        Returns their keys: delete them from the storage once this is saved."""
+        rows = await self.conn.fetch(
+            """
+            DELETE FROM message_files WHERE id IN (
+                SELECT f.id FROM message_files f
+                JOIN direct_messages dm ON dm.id = f.message_id LEFT JOIN users u ON u.id = dm.sender_id
+                WHERE (dm.id = $1::uuid OR dm.sender_id = $2::uuid) AND (dm.is_deleted OR u.status = 'deleted')
+                  AND NOT EXISTS (SELECT 1 FROM content_reports r WHERE r.target_type = 'message' AND r.target_id = dm.id
+                                  AND r.status = ANY($3::text[]))
+            ) RETURNING file_key
+            """,
+            message_id, sender_id, list(OPEN_REPORT_STATUSES),
+        )
+        return [row["file_key"] for row in rows]
+
+    async def files_sent_today(self, sender_id: Any) -> int:
+        return await self.conn.fetchval(
+            "SELECT COALESCE(SUM(file_count), 0) FROM direct_messages WHERE sender_id = $1 AND created_at > NOW() - INTERVAL '1 day'",
+            sender_id,
         )
 
     async def sent_recently(self, sender_id: Any, seconds: int) -> int:

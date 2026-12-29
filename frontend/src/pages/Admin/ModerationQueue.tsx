@@ -6,6 +6,7 @@ import {
   AlertTriangle, Ban, Bot, CheckCheck, CheckCircle2, ExternalLink, EyeOff, Flag, MessageSquare, Pill, Scale, Send,
   ShieldCheck, Tag, Trash2, UserX, X, XCircle,
 } from 'lucide-react';
+import { PrivateFile } from '../../components/files/PrivateFile';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
@@ -126,7 +127,7 @@ const DECISIONS: Record<ModerationAction, DecisionConfig> = {
   },
 };
 
-// Posts and replies can be hidden or deleted here; other content is only reviewed
+// Posts and replies can be hidden or deleted here, and a message can be deleted; other content is only reviewed
 const DISMISS: DecisionConfig = {
   title: 'Dismiss this report?',
   description: 'Nothing is wrong with the content. Every open report on it is closed.',
@@ -151,12 +152,21 @@ const APPROVAL: Partial<Record<ModerationAction, DecisionConfig>> = {
   },
 };
 
+const DELETE_MESSAGE: DecisionConfig = {
+  ...DECISIONS.delete_content,
+  title: 'Delete this message?',
+  description: 'It is removed from the chat for everyone, with its files. Who wrote it is told why.',
+};
+
 const canBeRemoved = (item: QueueItem) => item.target_type === 'post' || item.target_type === 'comment';
+const isMessage = (item: QueueItem) => item.target_type === 'message' && !item.content_deleted;
 
 function decisionConfig(item: QueueItem, action: ModerationAction): DecisionConfig {
   if (item.source === 'approval' && APPROVAL[action]) return APPROVAL[action];
   if (canBeRemoved(item)) return DECISIONS[action];
-  return action === 'approve_content' ? DISMISS : { ...DECISIONS[action], offerRemoveContent: false };
+  if (action === 'approve_content') return DISMISS;
+  if (action === 'delete_content') return DELETE_MESSAGE;
+  return { ...DECISIONS[action], offerRemoveContent: DECISIONS[action].offerRemoveContent && isMessage(item) };
 }
 
 const CONTENT_FILTERS: { value: ReportTargetType; label: string }[] = [
@@ -235,7 +245,7 @@ export default function ModerationQueue({ source, escalations = false }: {
       ...(removeContent && { remove_content: true }),
     }),
     onSuccess: (_, { item, action }) => {
-      const authorTold = canBeRemoved(item) || ['warn_user', 'suspend_user', 'ban_user'].includes(action);
+      const authorTold = canBeRemoved(item) || ['delete_content', 'warn_user', 'suspend_user', 'ban_user'].includes(action);
       const done = item.source === 'approval' && action === 'approve_content' ? 'Published'
         : item.source === 'approval' && action === 'delete_content' ? 'Not published' : DECISION_LABELS[action];
       toast.success(authorTold ? `${done}. The author has been notified.` : 'Report closed.');
@@ -411,6 +421,14 @@ function ReportCard({ item, isAdmin, tagging, onDecide, onTag, onPassOn }: {
         {content
           ? content !== title && <p className="text-sm whitespace-pre-wrap break-words max-h-48 overflow-y-auto">{content}</p>
           : <p className="text-sm text-muted-foreground">The content is no longer available.</p>}
+        {item.files.length > 0 && (
+          <div className="space-y-2">
+            <div className="flex flex-wrap gap-2">
+              {item.files.map(file => <PrivateFile key={file.id} file={file} load={() => moderationService.fileLink(item.report_id, file.id)} />)}
+            </div>
+            <p className="text-xs text-muted-foreground">You can open these files until the report is decided. The audit log keeps who opened them.</p>
+          </div>
+        )}
         {editedSinceReport && (
           <details className="text-xs text-muted-foreground">
             <summary className="cursor-pointer">Edited since it was reported: see the reported version</summary>
@@ -472,9 +490,16 @@ function ReportCard({ item, isAdmin, tagging, onDecide, onTag, onPassOn }: {
               </Button>
             </>
           ) : (
-            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => onDecide('resolve_report')}>
-              <CheckCheck size={14} /> Resolve
-            </Button>
+            <>
+              <Button size="sm" variant="outline" className="gap-1.5" onClick={() => onDecide('resolve_report')}>
+                <CheckCheck size={14} /> Resolve
+              </Button>
+              {isMessage(item) && (
+                <Button size="sm" variant="outline" className="gap-1.5 text-destructive" onClick={() => onDecide('delete_content')}>
+                  <Trash2 size={14} /> Delete
+                </Button>
+              )}
+            </>
           )}
           {canActOnAuthor && (
             <>

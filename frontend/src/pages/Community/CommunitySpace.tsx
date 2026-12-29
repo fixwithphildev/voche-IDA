@@ -6,9 +6,10 @@ import { JoinPanel } from '../../components/community/JoinPanel';
 import { NewPostDialog } from '../../components/community/NewPostDialog';
 import { PostCard } from '../../components/community/PostCard';
 import { ReportModal, type ReportTarget } from '../../components/community/ReportModal';
-import { COLOURS, count, kindOf, namesAbove, progressOf, ROLES, VISIBILITIES, whoSees } from '../../components/community/spaceInfo';
+import { count, kindOf, namesAbove, progressOf, ROLES, VISIBILITIES, whoSees } from '../../components/community/spaceInfo';
 import { SpaceCommittees } from '../../components/community/SpaceCommittees';
 import { SpaceEvents } from '../../components/community/SpaceEvents';
+import { SpaceBanner } from '../../components/community/SpaceBanner';
 import { SpaceLogo } from '../../components/community/SpaceLogo';
 import { SpaceManage } from '../../components/community/SpaceManage';
 import { SpaceMembers } from '../../components/community/SpaceMembers';
@@ -95,7 +96,7 @@ export default function CommunitySpace() {
     <div className="container mx-auto max-w-5xl space-y-6 p-4 animate-in fade-in duration-300 md:p-8">
       {back}
       <Card className="overflow-hidden p-0">
-        <div aria-hidden="true" className={`h-3 ${COLOURS[space.colour].background}`} />
+        <SpaceBanner space={space} />
         <div className="flex flex-wrap items-start gap-5 p-6">
           <SpaceLogo space={space} className="h-20 w-20 text-xl" />
           <div className="min-w-[min(220px,100%)] flex-1 space-y-2">
@@ -132,7 +133,7 @@ export default function CommunitySpace() {
       {tab === 'chat' && space.chat_id && (
         <div className="space-y-2">
           <Card className="h-[65vh] min-h-[380px] overflow-hidden p-0"><Conversation chatId={space.chat_id} myId={user?.id} /></Card>
-          <p className="text-xs text-muted-foreground">Only the people in this working group can read the chat. A message appears at once: nobody approves it first.</p>
+          <p className="text-xs text-muted-foreground">Only the people in this working group can read the chat and open its files. A message appears at once: nobody approves it first.</p>
         </div>
       )}
       {tab === 'committees' && <SpaceCommittees space={space} />}

@@ -4,6 +4,7 @@ import { useAuthContext } from '../contexts/AuthContext';
 import { communitySpaceService as service, type CommitteeAddress, type NewCommittee, type NewGroup, type SpaceRole, type SpaceSettings } from '../services/communitySpaceService';
 import { useErrorHandler } from './useErrorHandler';
 import { MESSAGING_KEY } from './useMessaging';
+import { cutToStrip } from '../utils/imageUtils';
 
 // Everything about communities is under 'community', so one invalidation refreshes posts, members and settings together
 const KEY = ['community', 'spaces'];
@@ -129,9 +130,9 @@ export const useResumeGroup = (slug: string) => useSpaceChange(
   (_: void) => service.resumeGroup(slug), 'The working group goes on', 'That did not work. Please try again.',
 );
 
-export const useSetLogo = (slug: string) => useSpaceChange(
-  (file: File | null) => (file ? service.setLogo(slug, file) : service.removeLogo(slug)),
-  (_, file) => (file ? 'Logo saved' : 'Logo removed'), 'Could not change the logo. Please try again.',
+export const useSetPicture = (slug: string, picture: 'logo' | 'banner') => useSpaceChange(
+  async (file: File | null) => service.setPicture(slug, picture, file && picture === 'banner' ? await cutToStrip(file) : file),
+  (_, file) => `The ${picture} is ${file ? 'saved' : 'removed'}`, `Could not change the ${picture}. Please try again.`,
 );
 
 export const useDecidePost = (slug: string) => useSpaceChange(

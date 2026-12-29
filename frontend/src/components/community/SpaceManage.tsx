@@ -12,7 +12,7 @@ import { Skeleton } from '../ui/skeleton';
 import { Switch } from '../ui/switch';
 import { Textarea } from '../ui/textarea';
 import {
-  useChangeSettings, useCloseCommittee, useDecidePost, useDecideRequest, useFinishGroup, useNewInvite, useResumeGroup, useSetLogo, useSpaceRequests, useStopInvite, useWaitingPosts,
+  useChangeSettings, useCloseCommittee, useDecidePost, useDecideRequest, useFinishGroup, useNewInvite, useResumeGroup, useSetPicture, useSpaceRequests, useStopInvite, useWaitingPosts,
 } from '../../hooks/useCommunitySpaces';
 import type { Space, SpaceColour, SpaceSettings, WaitingPost } from '../../services/communitySpaceService';
 import { pictureUrl } from '../../utils/pictureUrl';
@@ -21,6 +21,7 @@ import { VerifiedHcpBadge } from './ModerationBadges';
 import { PublishOrNot } from './PublishOrNot';
 import { ReceivedShares } from './ReceivedShares';
 import { SpaceAccessFields } from './SpaceAccessFields';
+import { SpaceBanner } from './SpaceBanner';
 import { COLOURS, kindOf, namesAbove, today } from './spaceInfo';
 import { SpaceLogo } from './SpaceLogo';
 import { initials } from './SpaceMembers';
@@ -148,6 +149,29 @@ function Requests({ space }: { space: Space }) {
   );
 }
 
+/** The buttons to add, change and remove the logo or the banner. */
+function PictureButtons({ space, picture, hint }: { space: Space; picture: 'logo' | 'banner'; hint: string }) {
+  const change = useSetPicture(space.slug, picture);
+  const picker = useRef<HTMLInputElement>(null);
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-2">
+        <input
+          ref={picker} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" aria-hidden="true" tabIndex={-1}
+          onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) change.mutate(file); }}
+        />
+        <Button type="button" variant="outline" className="cursor-pointer gap-2" disabled={change.isPending} onClick={() => picker.current?.click()}>
+          {change.isPending && <Loader2 size={16} className="animate-spin" />}{space[picture] ? `Change the ${picture}` : `Add a ${picture}`}
+        </Button>
+        {space[picture] && (
+          <Button type="button" variant="outline" className="cursor-pointer" aria-label={`Remove the ${picture}`} disabled={change.isPending} onClick={() => change.mutate(null)}>Remove it</Button>
+        )}
+      </div>
+      <p className="text-xs text-muted-foreground">{hint}</p>
+    </div>
+  );
+}
+
 function Settings({ space }: { space: Space }) {
   const [form, setForm] = useState<SpaceSettings>({
     name: space.parent_slug ? space.name : undefined,
@@ -156,8 +180,6 @@ function Settings({ space }: { space: Space }) {
     members_can_share: space.members_can_share,
   });
   const save = useChangeSettings(space.slug);
-  const setLogo = useSetLogo(space.slug);
-  const picker = useRef<HTMLInputElement>(null);
   const set = <Key extends keyof SpaceSettings>(key: Key, value: SpaceSettings[Key]) => setForm(old => ({ ...old, [key]: value }));
 
   const handleSubmit = (e: FormEvent) => {
@@ -169,19 +191,14 @@ function Settings({ space }: { space: Space }) {
     <Section title="Settings">
       <div className="flex flex-wrap items-center gap-4">
         <SpaceLogo space={space} className="h-16 w-16 text-base" />
-        <div className="space-y-2">
-          <div className="flex flex-wrap gap-2">
-            <input
-              ref={picker} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" aria-hidden="true" tabIndex={-1}
-              onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) setLogo.mutate(file); }}
-            />
-            <Button type="button" variant="outline" className="cursor-pointer gap-2" disabled={setLogo.isPending} onClick={() => picker.current?.click()}>
-              {setLogo.isPending && <Loader2 size={16} className="animate-spin" />}{space.logo ? 'Change the logo' : 'Add a logo'}
-            </Button>
-            {space.logo && <Button type="button" variant="outline" className="cursor-pointer" disabled={setLogo.isPending} onClick={() => setLogo.mutate(null)}>Remove it</Button>}
-          </div>
-          <p className="text-xs text-muted-foreground">PNG, JPG or WebP. Everyone who opens the logo's address can see it.</p>
-        </div>
+        <PictureButtons space={space} picture="logo" hint="PNG, JPG or WebP. Everyone who opens the logo's address can see it." />
+      </div>
+      <div className="space-y-3">
+        {space.banner && <SpaceBanner space={space} className="rounded-xl" />}
+        <PictureButtons
+          space={space} picture="banner"
+          hint="A wide picture for the top of the page: we use the middle of it, four times as wide as it is high. Choose one without words, because they are hard to read on a phone. Everyone who opens its address can see it."
+        />
       </div>
       <form onSubmit={handleSubmit} className="space-y-5">
         {space.parent_slug && (

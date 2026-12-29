@@ -28,6 +28,7 @@ from app.schemas.moderation import (
     SetEscalationRequest,
 )
 from app.schemas.community import ReportResponse
+from app.schemas.files import PrivateFileLink
 from app.services.moderation_service import ModerationError, ModerationService
 
 router = APIRouter(prefix="/moderation", tags=["Moderation"])
@@ -138,6 +139,20 @@ async def mark_escalation_sent(
     return {"success": True, "data": data}
 
 
+@router.get("/reports/{report_id}/files/{file_id}", response_model=PrivateFileLink)
+async def open_message_file(
+    report_id: UUID,
+    file_id: UUID,
+    conn=Depends(get_connection),
+    current_user: dict = Depends(_require_team),
+):
+    """A link to a file of a reported message, while the report is open. Who opened it is recorded."""
+    try:
+        return await ModerationService(conn).message_file(str(report_id), str(file_id), current_user)
+    except ModerationError as e:
+        raise _http_error(e)
+
+
 @router.post("/reports/{report_id}/decide", response_model=DecideResponse)
 async def decide_report(
     report_id: UUID,
@@ -147,8 +162,8 @@ async def decide_report(
 ):
     """Approve, hide or delete the reported content, or warn, suspend or ban its author (ban: admins only).
 
-    Only posts and comments can be hidden or deleted here. For anything else, approve_content
-    dismisses the report and resolve_report closes it as dealt with.
+    Only posts and comments can be hidden or deleted here, and a message can be deleted. For anything else,
+    approve_content dismisses the report and resolve_report closes it as dealt with.
     Closes every open report on the same content, records the decision and notifies the author.
     """
     try:

@@ -8,18 +8,21 @@ Chats and messages (milestone 2.3, step 5b). Who may contact whom is in messagin
   up to 50 people in all. A company and a patient or caregiver can only be in the same group when the
   company posted the Request and the VOCHE Team approved it.
 - The chat of a working group has the members of that group: community_chat.py. Its moderators can delete a message.
-- Messages are text only (up to 4000 characters). The sender can delete one; nobody can edit.
+- A message is a text (up to 4000 characters), up to 3 files, or both. The sender can delete one; nobody can edit.
+- Only the people in the chat can open its files. They are deleted with their message.
 - New messages reach the other members' open tabs straight away (live events, through Redis when
   there is more than one instance); unread counts keep the rest in step.
 """
+import json
 import logging
 from typing import Any, Dict, List, Optional
 
-from fastapi import HTTPException
+from fastapi import HTTPException, UploadFile
 
 from app.models.chat_model import ChatModel
 from app.models.request_model import RequestModel
 from app.schemas.messaging import MAX_GROUP, MAX_MESSAGE
+from app.services import attachment_service as attachments
 from app.services import messaging_rules as rules
 from app.services.audit_service import AuditService
 from app.services.community_space_service import MODERATORS
@@ -30,6 +33,7 @@ logger = logging.getLogger(__name__)
 
 RATE_MESSAGES, RATE_SECONDS = 30, 60          # at most 30 messages a minute
 MAX_NEW_CHATS_PER_DAY = 30
+MAX_FILES_PER_DAY = 30
 _NOT_FOUND = "Chat not found"
 GROUP_CLOSED = "This Request was cancelled or refused, so its group chat is closed."
 GROUP_FINISHED = "This working group is finished, so nobody can write in its chat any more."
@@ -49,7 +53,9 @@ def message_out(row: Dict[str, Any], viewer_id: Any) -> Dict[str, Any]:
         "channel_id": row["channel_id"],
         "sender": person_out(row["sender_id"], row["sender_name"], row["sender_type"], row["sender_verified"])
         if row["sender_id"] else None,
-        "body": None if deleted else row["body"],
+        "body": None if deleted else row["body"] or None,
+        "files": json.loads(row["files"]) if row["files"] and not deleted else [],
+        "file_count": 0 if deleted else row["file_count"],
         "is_deleted": deleted,
         "is_mine": str(row["sender_id"]) == str(viewer_id),
         "created_at": row["created_at"],
@@ -61,7 +67,8 @@ def chat_out(row: Dict[str, Any], members: List[Dict[str, Any]], viewer_id: Any,
     last = None
     if row["last_id"]:
         last = {
-            "body": None if row["last_deleted"] else row["last_body"],
+            "body": None if row["last_deleted"] else row["last_body"] or None,
+            "file_count": 0 if row["last_deleted"] else row["last_file_count"],
             "is_deleted": row["last_deleted"],
             "is_mine": str(row["last_sender_id"]) == str(viewer_id),
             "created_at": row["last_created_at"],
@@ -280,9 +287,9 @@ async def _push(members: List[Dict[str, Any]], build) -> None:
         logger.warning(f"Could not push a chat event: {e}")
 
 
-async def send(conn, user: Dict[str, Any], channel_id: str, body: str) -> Dict[str, Any]:
+async def send(conn, user: Dict[str, Any], channel_id: str, body: str, files: Optional[List[UploadFile]] = None) -> Dict[str, Any]:
     body = (body or "").strip()
-    if not body or len(body) > MAX_MESSAGE:
+    if not (body or files) or len(body) > MAX_MESSAGE:
         raise HTTPException(status_code=422, detail=f"A message has 1 to {MAX_MESSAGE} characters.")
     model = ChatModel(conn)
     chat = await _chat_row(conn, user, channel_id)
@@ -296,14 +303,42 @@ async def send(conn, user: Dict[str, Any], channel_id: str, body: str) -> Dict[s
     if await model.sent_recently(me["id"], RATE_SECONDS) >= RATE_MESSAGES:
         raise HTTPException(status_code=429, detail="You're sending messages very fast. Wait a moment.")
 
-    async with conn.transaction():
-        row = await model.add_message(channel_id, me["id"], body)
-        await model.mark_read(channel_id, me["id"])
+    checked = await attachments.read(files, attachments.WITH_OFFICE)
+    if not (body or checked):
+        raise HTTPException(status_code=422, detail="Write something, or choose a file.")
+    if checked and await model.files_sent_today(me["id"]) + len(checked) > MAX_FILES_PER_DAY:
+        raise HTTPException(status_code=429, detail=f"You can send {MAX_FILES_PER_DAY} files a day. Try again tomorrow.")
+
+    keys = await attachments.store(f"chats/{channel_id}", checked)
+    try:
+        async with conn.transaction():
+            row = await model.add_message(channel_id, me["id"], body, [
+                (key, file.name, file.content_type, len(file.data)) for key, file in zip(keys, checked)
+            ])
+            await model.mark_read(channel_id, me["id"])
+    except Exception:
+        await attachments.delete(keys)
+        raise
 
     await _push(members, lambda member_id: {
         "type": "chat_message", "channel_id": channel_id, "message": message_out(row, member_id),
     })
     return message_out(row, me["id"])
+
+
+async def file_link(conn, user: Dict[str, Any], channel_id: str, file_id: str) -> Dict[str, Any]:
+    """An expiring link to a file, for the people in the chat."""
+    model = ChatModel(conn)
+    item = await model.file(file_id)
+    if not item or str(item["channel_id"]) != channel_id or item["is_deleted"] or not await model.is_member(channel_id, user["id"]):
+        raise HTTPException(status_code=404, detail="File not found")
+    return await attachments.link(item)
+
+
+async def tell_deleted(conn, channel_id: str, message_id: str) -> None:
+    """Take the message off every open tab."""
+    members = (await ChatModel(conn).members([channel_id]))[channel_id]
+    await _push(members, lambda _: {"type": "chat_message_deleted", "channel_id": channel_id, "message_id": message_id})
 
 
 async def delete_message(conn, user: Dict[str, Any], channel_id: str, message_id: str) -> Dict[str, Any]:
@@ -318,14 +353,15 @@ async def delete_message(conn, user: Dict[str, Any], channel_id: str, message_id
     if not row["is_deleted"]:
         async with conn.transaction():
             await model.delete_message(message_id)
+            keys = await model.drop_files(message_id=message_id)
             if not is_mine:
                 await AuditService(conn).log_action(
                     user_id=str(user["id"]), action="community.chat_message_deleted", target_type="community",
                     target_id=str(chat["community_id"]),
                     metadata={"community": chat["community_name"], "member_id": str(row["sender_id"])},
                 )
-        members = (await model.members([channel_id]))[channel_id]
-        await _push(members, lambda _: {"type": "chat_message_deleted", "channel_id": channel_id, "message_id": message_id})
+        await attachments.delete(keys)
+        await tell_deleted(conn, channel_id, message_id)
     return message_out(await model.message(message_id), user["id"])
 
 

@@ -6,6 +6,7 @@ import pytest
 from app.db.migrate import MIGRATIONS_DIR
 from app.db.postgres import PostgresDB
 from app.models.user_model import UserModel
+from app.tests.test_chat_files import keys, open_file, sent, stored
 from app.tests.test_community_committees import chair, ida, make_committee, slugs  # noqa: F401  (chair and ida are fixtures)
 from app.tests.test_community_items import decide, suggest
 from app.tests.test_community_spaces import (  # noqa: F401  (people is a fixture)
@@ -313,6 +314,22 @@ async def test_moderators_delete_a_message(client, people, ida):  # noqa: F811
     mine = (await say(client, member, chat_id)).json()["id"]
     assert (await chat(client, member, chat_id, "DELETE", f"/messages/{mine}")).status_code == 200
     assert len(await fetch("SELECT 1 FROM audit_logs WHERE action = 'community.chat_message_deleted'")) == 1
+
+
+async def test_files_in_the_chat(client, people, ida):  # noqa: F811
+    owner, member = people["owner"], people["member"]
+    await make_group(client, owner, members=[member])
+    chat_id = await chat_of(client, member)
+    message = await sent(client, member, chat_id)
+    key, = await keys()
+    # Not someone who looks after the community above it, and not someone who left
+    assert (await open_file(client, people["admin"], chat_id, message["files"][0]["id"])).status_code == 404
+    assert (await open_file(client, owner, chat_id, message["files"][0]["id"])).status_code == 200
+    assert (await chat(client, owner, chat_id, "DELETE", f"/messages/{message['id']}")).status_code == 200
+    assert not await stored(key)
+    second = await sent(client, owner, chat_id)
+    assert (await call(client, "DELETE", f"/{GROUP}/join", member)).status_code == 204
+    assert (await open_file(client, member, chat_id, second["files"][0]["id"])).status_code == 404
 
 
 async def test_companies_are_not_in_the_chat(client, people, ida):  # noqa: F811

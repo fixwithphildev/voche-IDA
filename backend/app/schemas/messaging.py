@@ -1,5 +1,5 @@
 """
-Chats and messages (milestone 2.3, step 5b). Messages are text only and never edited.
+Chats and messages (milestone 2.3, step 5b). A message is a text, files or both, and is never edited.
 """
 from datetime import datetime
 from typing import List, Literal, Optional
@@ -33,8 +33,16 @@ class ChatMember(BaseModel):
     joined_at: datetime
 
 
+class MessageFile(BaseModel):
+    id: UUID
+    file_name: str
+    content_type: str
+    file_size: int
+
+
 class LastMessage(BaseModel):
-    body: Optional[str] = None      # empty when the sender deleted it
+    body: Optional[str] = None      # empty when it was deleted, or only has files
+    file_count: int = 0
     is_deleted: bool
     is_mine: bool
     created_at: datetime
@@ -63,7 +71,9 @@ class MessageOut(BaseModel):
     id: UUID
     channel_id: UUID
     sender: Optional[Person] = None
-    body: Optional[str] = None      # empty when the sender deleted it
+    body: Optional[str] = None      # empty when it was deleted, or only has files
+    files: List[MessageFile] = []
+    file_count: int = 0             # more than there are in files: the others are gone, with the account of the sender
     is_deleted: bool
     is_mine: bool
     created_at: datetime

@@ -82,6 +82,8 @@ const ACTION_LABELS: Record<string, { label: string; tone: Tone }> = {
   'community.settings_changed': { label: 'Changed the settings of a community', tone: 'blue' },
   'community.logo_changed': { label: 'Changed the logo of a community', tone: 'blue' },
   'community.logo_removed': { label: 'Removed the logo of a community', tone: 'gray' },
+  'community.banner_changed': { label: 'Changed the banner of a community', tone: 'blue' },
+  'community.banner_removed': { label: 'Removed the banner of a community', tone: 'gray' },
   'community.committee_created': { label: 'Made a committee', tone: 'green' },
   'community.committee_closed': { label: 'Closed a committee', tone: 'red' },
   'community.committee_reopened': { label: 'Opened a committee again', tone: 'green' },
@@ -179,6 +181,7 @@ const FILE_KINDS: Record<string, string> = {
   verification_document: 'a verification document',
   resource_file: 'a resource waiting for review',
   request_answer_file: 'a file attached to an answer',
+  chat_file: 'a file of a reported message',
 };
 
 const ROLE_LABELS: Record<string, string> = { admin: 'Admin', security: 'Security', staff: 'Staff' };

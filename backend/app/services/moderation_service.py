@@ -16,8 +16,11 @@ from typing import Any, Dict, List, Optional
 
 from app.core import moderation_rules as rules
 from app.core.roles import is_admin, is_security
+from app.models.chat_model import ChatModel
 from app.models.moderation_model import ModerationModel, OPEN_REPORT_STATUSES, REPORTABLE
 from app.schemas.notification import NotificationType
+from app.services import attachment_service as attachments
+from app.services import chat_service as chats
 from app.services.audit_service import AuditService
 from app.services.community_space_service import tell_moderators_waiting
 from app.services.item_access import access_to_item
@@ -281,6 +284,20 @@ class ModerationService:
         await alert_team_if_escalated(self.conn, report)
         return report
 
+    async def message_file(self, report_id: str, file_id: str, member: Dict[str, Any]) -> Dict[str, Any]:
+        """A link to a file of a reported message, for the VOCHE Team and only while the report is open. It is recorded."""
+        report = await self.conn.fetchrow("SELECT target_type, target_id, status FROM content_reports WHERE report_id = $1", report_id)
+        file = await ChatModel(self.conn).file(file_id)
+        if not report or not file or report["target_type"] != "message" or report["target_id"] != file["message_id"] \
+                or report["status"] not in OPEN_REPORT_STATUSES:
+            raise ModerationError(404, "NOT_FOUND", "File not found")
+        link = await attachments.link(file)
+        await AuditService(self.conn).log_team_file_access(
+            member, "chat_file", "message", str(file["message_id"]), owner_id=file["sender_id"],
+            details={"report_id": str(report_id), "file_id": str(file_id)},
+        )
+        return link
+
     # ------------------------------------------------------------------
     # Escalations: possible side effects and medical advice
     # ------------------------------------------------------------------
@@ -363,16 +380,20 @@ class ModerationService:
 
             target = await self.model.get_target(report["target_type"], str(report["target_id"]))
             content_target = target is not None and report["target_type"] in ("post", "comment")
+            message = target if report["target_type"] == "message" else None  # can be removed, not hidden
             if report["target_type"] == "user":
                 author_id = str(report["target_id"])
             else:
                 author_id = str(target["author_id"]) if target and target.get("author_id") else None
 
-            if action in CONTENT_STATUS_FOR_ACTION and action != "approve_content" and not content_target:
+            removes_message = bool(message) and (action == "delete_content" or remove_content)
+            if action in CONTENT_STATUS_FOR_ACTION and action != "approve_content" and not (content_target or removes_message):
                 raise ModerationError(400, "NO_CONTENT", "This report has no post or comment to act on")
+            if message and action == "delete_content" and not message["visible"]:
+                raise ModerationError(400, "NO_CONTENT", "This message is already deleted. Resolve the report instead")
             if action == "resolve_report" and content_target:
                 raise ModerationError(400, "NOT_ALLOWED", "Approve, hide or delete a post or comment instead")
-            if remove_content and not content_target:
+            if remove_content and not (content_target or message):
                 raise ModerationError(400, "NO_CONTENT", "This report has no post or comment to remove")
 
             author = await self.model.get_user(author_id) if author_id else None
@@ -403,6 +424,11 @@ class ModerationService:
                         await self.model.recount_replies(str(target["post_id"]))
                     else:
                         await self.model.recount_posts(str(target["post_id"]))
+            elif message:
+                old_status = new_status = VISIBLE if message["visible"] else "removed"
+                if removes_message and message["visible"]:
+                    new_status = "removed"
+                    await ChatModel(self.conn).delete_message(str(report["target_id"]))
 
             # 2. The author
             suspended_until = None
@@ -418,6 +444,8 @@ class ModerationService:
                 report, report_status, moderator_id, action, reason,
                 whole_target=target is not None or report["target_type"] == "user",
             )
+            # The files of a deleted message were only kept for this
+            files = await ChatModel(self.conn).drop_files(message_id=str(report["target_id"])) if message else []
 
             # 4. The record
             await self.model.record_action(
@@ -456,12 +484,16 @@ class ModerationService:
                 },
             )
 
+        await attachments.delete(files)
+        if message and new_status != old_status:
+            await chats.tell_deleted(self.conn, str(message["channel_id"]), str(report["target_id"]))
+
         # 5. Tell the author (after the decision is saved; a failed notification doesn't undo it)
         if author_id and author and author.get("status") != "deleted":
-            message = self._author_message(
+            told = self._author_message(
                 action, report["target_type"], reason, old_status, new_status, suspended_until
             )
-            if message:
+            if told:
                 link = None
                 if content_target and new_status == VISIBLE:
                     link = f"/community/{target['community_id']}/posts/{target['post_id']}"
@@ -469,7 +501,7 @@ class ModerationService:
                     await NotificationService(self.conn).notify_user(
                         user_id=author_id,
                         notif_type=NotificationType.MODERATION_ACTION,
-                        data={**message, "link": link},
+                        data={**told, "link": link},
                     )
                 except Exception as e:  # noqa: BLE001
                     logger.warning(f"Could not notify user {author_id} about moderation: {e}")
@@ -494,7 +526,7 @@ class ModerationService:
         suspended_until: Optional[datetime],
     ) -> Optional[Dict[str, str]]:
         """What the author is told. Nothing when a report about visible content is dismissed."""
-        thing = "comment" if target_type == "comment" else "post"
+        thing = target_type if target_type in ("comment", "message") else "post"
         because = f" Reason: {reason}" if reason else ""
 
         if action == "approve_content":

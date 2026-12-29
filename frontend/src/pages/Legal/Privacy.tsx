@@ -30,7 +30,7 @@ const SECTIONS: LegalSection[] = [
         <ul>
           <li><strong>Your account:</strong> name, email address, the kind of member you are (for example patient, caregiver or healthcare professional), country, language, the organisations, working groups and connections you have and, if you add them, a picture, a short bio and your interests. Passwords are stored only in scrambled form, so we can't read them.</li>
           <li><strong>Proof of who you are:</strong> if you ask to be verified, your licence number, the authority that issued it, your workplace and the document you upload. For companies, the company's details and your role there.</li>
-          <li><strong>What you write and share:</strong> posts, comments, reviews, Requests, answers to Requests and the files you attach, messages, surveys, reports and feedback.</li>
+          <li><strong>What you write and share:</strong> posts, comments, reviews, Requests, answers to Requests, messages, the files you attach to answers and messages, surveys, reports and feedback.</li>
           <li><strong>Your profile in the people directory,</strong> if you ask to be in it: your role, country, languages, topics, a link and what you write about yourself.</li>
           <li><strong>What you do with trials and events:</strong> trials you save, alerts you set, trials you say you are interested in, referrals from your doctor, consent forms you sign and events you register for.</li>
           <li><strong>Questions you ask the VOCHE Assistant,</strong> and its answers.</li>
@@ -119,7 +119,7 @@ const SECTIONS: LegalSection[] = [
         <li><strong>The members of a community, committee or working group you join:</strong> your display name, picture and role there, when you joined, whether you are a verified health worker, and what you write in it. Its moderators also see your name on the events and resources you send in. Its admins also see what you write to them when you ask to join. In a committee or working group that isn't hidden, the admins of the community and the committee it is in can see all this too. So can the VOCHE Team, everywhere.</li>
         <li><strong>Signed-in members:</strong> the Requests you publish. Answers to a Request are seen by the person who posted it and the VOCHE Team.</li>
         <li><strong>The people directory:</strong> you are only in it if you ask for it, and you can leave at any time. Signed-in members then see your display name, picture, the kind of member you are (for example patient), whether you are verified, the organisations you show and what you wrote for it. They never see your email address, health condition or licence number there. The VOCHE Team reads your profile first. Companies can't find patients or caregivers there, and people you blocked can't find you.</li>
-        <li><strong>People you chat with:</strong> the messages in that chat. In the chat of a working group these are all its members, also those who join later, and its moderators can delete a message. The VOCHE Team does not read chats, but if someone reports a message, the team sees that message.</li>
+        <li><strong>People you chat with:</strong> the messages and files in that chat. In the chat of a working group these are all its members, also those who join later, and its moderators can delete a message. The VOCHE Team does not read chats, but if someone reports a message, the team sees that message, can open its files until the report is decided, and can delete it.</li>
         <li><strong>Companies:</strong> can't connect with patients or caregivers. They can only write to each other about a Request that the VOCHE Team approved and the patient or caregiver answered.</li>
         <li><strong>Your doctor:</strong> if a healthcare professional refers you to a trial, you both see the referral, their notes and its progress.</li>
         <li><strong>Trial teams:</strong> we may share your name and contact details with a trial's team only after you sign the consent form for that trial.</li>
@@ -231,7 +231,7 @@ const SECTIONS: LegalSection[] = [
     body: (
       <p>
         We take reasonable measures to protect your information from unauthorised access, change or loss.
-        Connections to VOCHE are encrypted, licence documents and files attached to answers are kept private and
+        Connections to VOCHE are encrypted, licence documents and files attached to answers and messages are kept private and
         opened through links that stop working after a few minutes, and important actions by our team are recorded.
         No website can promise complete security.
       </p>
@@ -249,7 +249,7 @@ const SECTIONS: LegalSection[] = [
         </p>
         <p>When your account is deleted:</p>
         <ul>
-          <li><strong>Removed:</strong> your name, email address, country, picture, profile, your place in the people directory, licence details and documents, saved trials, alerts, notifications, memberships of organisations, working groups and communities, and the link to your Google account.</li>
+          <li><strong>Removed:</strong> your name, email address, country, picture, profile, your place in the people directory, licence details and documents, files you sent in chats, saved trials, alerts, notifications, memberships of organisations, working groups and communities, and the link to your Google account.</li>
           <li><strong>Kept, shown as "Deleted User":</strong> your posts, comments, messages, Requests and answers, so that conversations with other people still make sense.</li>
           <li><strong>Kept, but not shown to other members:</strong> assistant chats you did not delete, your connections and the people you blocked, survey answers, event registrations, trial referrals and signed consent forms, which include the name you signed with, and the record of actions taken on VOCHE.</li>
         </ul>

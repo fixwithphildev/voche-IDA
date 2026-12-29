@@ -34,6 +34,8 @@ export interface SpaceSummary {
 
 export interface Space extends SpaceSummary {
   community_id: string;
+  /** A wide picture at the top of its page */
+  banner?: string | null;
   rules?: string | null;
   /** Opened with a working invitation link */
   invited: boolean;
@@ -174,13 +176,16 @@ export const communitySpaceService = {
   /** Takes the own address of the committee or working group */
   closeCommittee: async (slug: string): Promise<void> => { await apiClient.post(COMMUNITY_SPACES.CLOSE(slug)); },
 
-  setLogo: async (slug: string, file: File): Promise<void> => {
+  /** null takes it away */
+  setPicture: async (slug: string, picture: 'logo' | 'banner', file: File | null): Promise<void> => {
+    if (!file) {
+      await apiClient.delete(COMMUNITY_SPACES.PICTURE(slug, picture));
+      return;
+    }
     const form = new FormData();
     form.append('file', file);
-    await apiClient.put(COMMUNITY_SPACES.LOGO(slug), form, { headers: { 'Content-Type': 'multipart/form-data' } });
+    await apiClient.put(COMMUNITY_SPACES.PICTURE(slug, picture), form, { headers: { 'Content-Type': 'multipart/form-data' } });
   },
-
-  removeLogo: async (slug: string): Promise<void> => { await apiClient.delete(COMMUNITY_SPACES.LOGO(slug)); },
 
   waitingPosts: async (slug: string): Promise<WaitingPost[]> => (await apiClient.get(COMMUNITY_SPACES.WAITING_POSTS(slug))).data,
 

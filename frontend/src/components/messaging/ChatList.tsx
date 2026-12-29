@@ -2,6 +2,7 @@ import { Users } from 'lucide-react';
 import type { Chat } from '../../types/messaging';
 import { formatDistanceToNow } from '../../utils/date';
 import { cn } from '../../lib/utils';
+import { count } from '../community/spaceInfo';
 
 /** What a chat is called: the other person for a direct chat, its title for a group. */
 export function chatName(chat: Chat, myId?: string): string {
@@ -15,7 +16,7 @@ function preview(chat: Chat): string {
   const last = chat.last_message;
   if (!last) return 'No messages yet';
   if (last.is_deleted) return 'Message deleted';
-  return `${last.is_mine ? 'You: ' : ''}${last.body ?? ''}`;
+  return `${last.is_mine ? 'You: ' : ''}${last.body ?? count(last.file_count, 'file')}`;
 }
 
 interface ChatListProps {

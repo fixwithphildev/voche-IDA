@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Ban, Loader2, Lock, LogOut, Send, Trash2, UserMinus, Users } from 'lucide-react';
+import { ArrowLeft, Ban, Loader2, Lock, LogOut, Paperclip, Send, Trash2, UserMinus, Users } from 'lucide-react';
 import { toast } from 'sonner';
+import { ChosenFiles } from '../files/ChosenFiles';
+import { PrivateFile } from '../files/PrivateFile';
 import { Button } from '../ui/button';
 import { Skeleton } from '../ui/skeleton';
 import { Textarea } from '../ui/textarea';
@@ -13,8 +15,10 @@ import { MESSAGING_KEY } from '../../hooks/useMessaging';
 import { useLiveConnected } from '../../hooks/useNotifications';
 import { messagingService } from '../../services/messagingService';
 import { MAX_MESSAGE, type Message } from '../../types/messaging';
+import { MAX_FILES, WITH_OFFICE, withChosen } from '../../utils/attachments';
 import { formatTime } from '../../utils/date';
 import { cn } from '../../lib/utils';
+import { count } from '../community/spaceInfo';
 import { chatName } from './ChatList';
 import { ConnectButton } from './ConnectButton';
 
@@ -33,12 +37,13 @@ function Bubble({ message, showSender, canDelete, onDelete, deleting }: {
 }) {
   const [confirming, setConfirming] = useState(false);
   const mine = message.is_mine;
+  const missing = message.file_count - message.files.length;
   return (
     <div className={cn('group flex flex-col max-w-[80%]', mine ? 'ml-auto items-end' : 'items-start')}>
       {showSender && !mine && (
         <span className="text-xs text-muted-foreground mb-0.5 px-1">{message.sender?.display_name ?? 'A member'}</span>
       )}
-      <div className="flex items-center gap-1.5">
+      <div className="flex max-w-full items-center gap-1.5">
         {canDelete && !message.is_deleted && (
           confirming ? (
             <span className={cn('flex items-center gap-1 text-xs', !mine && 'order-last')}>
@@ -55,11 +60,13 @@ function Bubble({ message, showSender, canDelete, onDelete, deleting }: {
           )
         )}
         <div className={cn(
-          'rounded-2xl px-3.5 py-2 text-sm whitespace-pre-wrap break-words',
+          'min-w-0 space-y-2 rounded-2xl px-3.5 py-2 text-sm',
           message.is_deleted ? 'italic text-muted-foreground border border-dashed border-border'
             : mine ? 'bg-primary-color text-primary-foreground rounded-br-md' : 'bg-muted rounded-bl-md',
         )}>
-          {message.is_deleted ? 'Message deleted' : message.body}
+          {(message.is_deleted || message.body) && <p className="whitespace-pre-wrap break-words">{message.is_deleted ? 'Message deleted' : message.body}</p>}
+          {message.files.map(file => <PrivateFile key={file.id} file={file} load={() => messagingService.fileLink(message.channel_id, file.id)} />)}
+          {missing > 0 && <p className="italic">{count(missing, 'file')} deleted with the account of who sent {missing === 1 ? 'it' : 'them'}</p>}
         </div>
         {!mine && !message.is_deleted && (
           <span className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
@@ -85,6 +92,10 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
   const { handleError } = useErrorHandler();
   const live = useLiveConnected();
   const [draft, setDraft] = useState('');
+  const [files, setFiles] = useState<File[]>([]);
+  const [preparing, setPreparing] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  const openChat = useRef(chatId);
   const [older, setOlder] = useState<Message[]>([]);
   const [hasOlder, setHasOlder] = useState<boolean | null>(null);
   const [showMembers, setShowMembers] = useState(false);
@@ -100,9 +111,12 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
   });
 
   useEffect(() => {
+    openChat.current = chatId;
     setOlder([]);
     setHasOlder(null);
     setDraft('');
+    setFiles([]);
+    setPreparing(false);
     setShowMembers(false);
     setConfirm(null);
   }, [chatId]);
@@ -139,10 +153,13 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
   });
 
   const send = useMutation({
-    mutationFn: (body: string) => messagingService.send(chatId, body),
-    onSuccess: () => {
-      setDraft('');
-      queryClient.invalidateQueries({ queryKey: [...MESSAGING_KEY, 'messages', chatId] });
+    mutationFn: (sent: { chatId: string; body: string; files: File[] }) => messagingService.send(sent.chatId, sent.body, sent.files),
+    onSuccess: (_, sent) => {
+      if (openChat.current === sent.chatId) { // files take a while: they may be writing in another chat by now
+        setDraft('');
+        setFiles([]);
+      }
+      queryClient.invalidateQueries({ queryKey: [...MESSAGING_KEY, 'messages', sent.chatId] });
       queryClient.invalidateQueries({ queryKey: [...MESSAGING_KEY, 'list'] });
     },
     onError: (error) => {
@@ -184,10 +201,19 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
     onError: (error) => handleError(error, 'That could not be done.'),
   });
 
+  const canSend = !!(draft.trim() || files.length) && !send.isPending && !preparing;
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
-    const body = draft.trim();
-    if (body && !send.isPending) send.mutate(body);
+    if (canSend) send.mutate({ chatId, body: draft.trim(), files });
+  };
+  const addFiles = async (input: HTMLInputElement) => {
+    const chosen = Array.from(input.files ?? []);
+    input.value = '';
+    setPreparing(true);
+    const next = await withChosen(files, chosen, WITH_OFFICE);
+    if (openChat.current !== chatId) return; // they went to another chat meanwhile: never send it there
+    setFiles(next);
+    setPreparing(false);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Enter' && !event.shiftKey) {
@@ -327,25 +353,33 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
           <Lock size={16} className="shrink-0 mt-0.5" aria-hidden="true" /> {data.send_refusal ?? "You can't write in this chat."}
         </p>
       ) : (
-        <form onSubmit={submit} className="border-t border-border p-3 flex items-end gap-2">
-          <div className="flex-1 min-w-0">
-            <Textarea
-              rows={2}
-              maxLength={MAX_MESSAGE}
-              value={draft}
-              onChange={e => setDraft(e.target.value)}
-              onKeyDown={onKeyDown}
-              placeholder="Write a message. Enter sends, Shift+Enter starts a new line."
-              aria-label="Message"
-              className="resize-none"
-            />
-            {draft.length > MAX_MESSAGE - 200 && (
-              <p className="text-xs text-muted-foreground mt-1">{draft.length} of {MAX_MESSAGE} characters</p>
-            )}
+        <form onSubmit={submit} className="border-t border-border p-3 space-y-2">
+          <ChosenFiles files={files} onChange={setFiles} />
+          <div className="flex items-end gap-2">
+            <input ref={picker} type="file" multiple accept={WITH_OFFICE} className="hidden" aria-hidden="true" tabIndex={-1} onChange={e => addFiles(e.target)} />
+            <Button type="button" variant="ghost" className="px-2.5 cursor-pointer" disabled={preparing || send.isPending || files.length >= MAX_FILES}
+                    aria-label="Attach files" title="Up to 3 files of 5 MB: PDF, pictures, Word, Excel or PowerPoint" onClick={() => picker.current?.click()}>
+              {preparing ? <Loader2 className="animate-spin" /> : <Paperclip />}
+            </Button>
+            <div className="flex-1 min-w-0">
+              <Textarea
+                rows={2}
+                maxLength={MAX_MESSAGE}
+                value={draft}
+                onChange={e => setDraft(e.target.value)}
+                onKeyDown={onKeyDown}
+                placeholder="Write a message. Enter sends, Shift+Enter starts a new line."
+                aria-label="Message"
+                className="resize-none"
+              />
+              {draft.length > MAX_MESSAGE - 200 && (
+                <p className="text-xs text-muted-foreground mt-1">{draft.length} of {MAX_MESSAGE} characters</p>
+              )}
+            </div>
+            <Button type="submit" className="cursor-pointer" disabled={!canSend} aria-label="Send">
+              {send.isPending ? <Loader2 className="animate-spin" /> : <Send />}
+            </Button>
           </div>
-          <Button type="submit" className="cursor-pointer" disabled={!draft.trim() || send.isPending} aria-label="Send">
-            {send.isPending ? <Loader2 className="animate-spin" /> : <Send />}
-          </Button>
         </form>
       )}
     </div>

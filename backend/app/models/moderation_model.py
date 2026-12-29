@@ -83,12 +83,16 @@ REPORTABLE: Dict[str, Reportable] = {
         link="/requests/{id}",
     ),
     # Messages are private: no link. Only people in the chat can report one (moderation_service checks it),
-    # and the report keeps a copy of the text, so it stays for Security even if the sender deletes it.
+    # and the report keeps a copy of the text and the names of its files, so it stays for Security even if the
+    # sender deletes it. The files themselves stay until the report is decided (ChatModel.drop_files).
     "message": Reportable(
         """
         SELECT dm.id AS target_id, dm.sender_id AS author_id, dm.channel_id,
                CASE WHEN c.channel_type = 'direct' THEN 'Message in a chat' ELSE 'Message in a group chat' END AS title,
-               dm.body AS content, NOT dm.is_deleted AS visible
+               CASE WHEN NOT dm.is_deleted THEN CONCAT_WS(E'\n', NULLIF(dm.body, ''), (
+                   SELECT STRING_AGG('File: ' || f.file_name, E'\n' ORDER BY f.created_at, f.id) FROM message_files f WHERE f.message_id = dm.id
+               )) END AS content,
+               NOT dm.is_deleted AS visible
         FROM direct_messages dm JOIN chat_channels c ON c.id = dm.channel_id
         WHERE dm.id = ANY($1::uuid[])
         """
@@ -565,6 +569,9 @@ class ModerationModel(DBModel):
                 item["target_link"] = link.format(id=item["target_id"]) if link else None
                 item["current_content"] = target["content"]
                 item["author_id"] = target["author_id"]
+                if target_type == "message":
+                    item["content_deleted"] = not target["visible"]
+        await self._add_message_files(items)
 
         unknown = {i["author_id"] for i in items if i["author_id"] and not i["author_name"]}
         if not unknown:
@@ -582,6 +589,23 @@ class ModerationModel(DBModel):
                 item["author_role"] = author["platform_role"]
                 item["author_status"] = author["status"]
                 item["author_suspended_until"] = author["suspended_until"]
+
+    async def _add_message_files(self, items: List[Dict[str, Any]]) -> None:
+        """What the VOCHE Team can open while a report about a message is open."""
+        waiting = [i for i in items if i["target_type"] == "message" and i["status"] in OPEN_REPORT_STATUSES]
+        if not waiting:
+            return
+        files = defaultdict(list)
+        for row in await self.conn.fetch(
+            """
+            SELECT id, message_id, file_name, content_type, file_size FROM message_files
+            WHERE message_id = ANY($1::uuid[]) ORDER BY created_at, id
+            """,
+            [str(i["target_id"]) for i in waiting],
+        ):
+            files[str(row["message_id"])].append(dict(row))
+        for item in waiting:
+            item["files"] = files[str(item["target_id"])]
 
     async def author_history(self, author_ids: List[Any]) -> Dict[Any, Dict[str, Any]]:
         """Past moderator actions against each author, and reports about their posts, replies and profile."""

@@ -12,9 +12,6 @@ Answers to Requests, matches, the VOCHE Team's suggestions and the two-way ratin
 Every change of status goes to the anonymous demand log, like the rest of the marketplace.
 """
 import logging
-import os
-import uuid
-from dataclasses import asdict
 from typing import Any, Dict, List, Optional, Tuple
 
 from asyncpg.exceptions import UniqueViolationError
@@ -25,18 +22,15 @@ from app.core.trust import person_trust_label
 from app.models.request_model import LISTED, WAITING, FeedbackModel, RequestModel, ResponseModel
 from app.schemas.notification import NotificationType
 from app.schemas.request import FeedbackCreate, ResponseDecision
+from app.services import attachment_service as attachments
 from app.services import request_service as requests
-from app.services import storage_service
 from app.services.approval_service import tell_user
 from app.services.audit_service import AuditService
-from app.services.verification_service import CONTENT_TYPES, MAX_LICENCE_BYTES, detect_licence_type
 
 logger = logging.getLogger(__name__)
 
 PITCH_MIN, PITCH_MAX = 20, 5000
 AVAILABILITY_MAX = 1000
-MAX_FILES = 3
-MAX_FILE_BYTES = MAX_LICENCE_BYTES  # 5 MB, PDF or image, like verification documents
 
 _ANSWER_NOT_FOUND = "Answer not found"
 
@@ -113,39 +107,6 @@ async def refresh_status(conn, request: Dict[str, Any]) -> Tuple[Dict[str, Any],
 # ----------------------------------------------------------------------
 # Answering
 # ----------------------------------------------------------------------
-def _file_name(original: Optional[str], file_type: str) -> str:
-    """A safe name to show and download under: no folders, no odd characters, the real extension."""
-    base = os.path.basename((original or "").replace("\\", "/")).strip()
-    stem = base.rsplit(".", 1)[0] if "." in base else base
-    stem = "".join(ch for ch in stem if ch.isprintable() and ch not in '<>:"/\\|?*').strip()[:100]
-    return f"{stem or 'attachment'}.{file_type}"
-
-
-async def _read_files(files: Optional[List[UploadFile]]) -> List[Tuple[bytes, str, str]]:
-    """Check every file before anything is saved: at most 3, 5 MB each, PDF or image."""
-    uploads = [f for f in (files or []) if f is not None and (f.filename or "").strip()]
-    if len(uploads) > MAX_FILES:
-        raise HTTPException(status_code=400, detail=f"Attach at most {MAX_FILES} files.")
-    checked = []
-    for upload in uploads:
-        data = await upload.read(MAX_FILE_BYTES + 1)
-        if len(data) > MAX_FILE_BYTES:
-            raise HTTPException(status_code=400, detail="Each file must be 5 MB or less.")
-        file_type = detect_licence_type(data)
-        if not file_type:
-            raise HTTPException(status_code=400, detail="Files must be PDF, JPG, PNG or WEBP.")
-        checked.append((data, file_type, _file_name(upload.filename, file_type)))
-    return checked
-
-
-async def _delete_quietly(keys: List[str]) -> None:
-    for key in keys:
-        try:
-            await storage_service.get_private_storage().delete(key)
-        except Exception as e:  # noqa: BLE001
-            logger.warning(f"Could not delete answer file {key}: {e}")
-
-
 async def respond(conn, user: Dict[str, Any], request_id: str, pitch_text: str,
                   availability: Optional[str], files: Optional[List[UploadFile]]) -> Dict[str, Any]:
     pitch = (pitch_text or "").strip()
@@ -161,18 +122,10 @@ async def respond(conn, user: Dict[str, Any], request_id: str, pitch_text: str,
     blocked = await requests.respond_check(conn, user, request)
     if blocked:
         raise HTTPException(status_code=403, detail=blocked)
-    uploads = await _read_files(files)
+    uploads = await attachments.read(files)
 
-    keys: List[str] = []
+    keys = await attachments.store(f"requests/{request['id']}", uploads)
     try:
-        stored = []
-        for data, file_type, name in uploads:
-            key = await storage_service.get_private_storage().save(
-                f"requests/{request['id']}/{uuid.uuid4().hex}.{file_type}", data, CONTENT_TYPES[file_type],
-            )
-            keys.append(key)
-            stored.append((key, name, CONTENT_TYPES[file_type], len(data)))
-
         model = ResponseModel(conn)
         async with conn.transaction():
             # Checked again under the lock: two answers can't take the last place, or arrive after it closed
@@ -185,12 +138,12 @@ async def respond(conn, user: Dict[str, Any], request_id: str, pitch_text: str,
                 response_id = await model.create(request_id, str(user["id"]), pitch, availability)
             except UniqueViolationError:
                 raise HTTPException(status_code=403, detail="You have already answered.")
-            for key, name, content_type, size in stored:
-                await model.add_file(response_id, key, name, content_type, size)
+            for key, file in zip(keys, uploads):
+                await model.add_file(response_id, key, file.name, file.content_type, len(file.data))
             await RequestModel(conn).log_demand(request, "response_submitted", request["status"], request["status"])
             await refresh_status(conn, request)
     except Exception:
-        await _delete_quietly(keys)
+        await attachments.delete(keys)
         raise
 
     name = await conn.fetchval("SELECT display_name FROM users WHERE id = $1", user["id"])
@@ -352,16 +305,13 @@ async def file_link(conn, user: Dict[str, Any], request_id: str, response_id: st
     item = await ResponseModel(conn).file(response_id, file_id)
     if not item:
         raise HTTPException(status_code=404, detail="File not found")
-    link = await storage_service.private_link(item["file_key"], file_name=item["file_name"],
-                                              content_type=item["content_type"], download=download)
-    if link is None:
-        raise HTTPException(status_code=404, detail="File not found")
+    link = await attachments.link(item, download)
     if not (is_responder or author_may):
         await AuditService(conn).log_team_file_access(
             user, "request_answer_file", "request", request_id, owner_id=response["responder_user_id"],
             details={"response_id": str(response_id), "file_id": str(file_id)},
         )
-    return asdict(link)
+    return link
 
 
 # ----------------------------------------------------------------------

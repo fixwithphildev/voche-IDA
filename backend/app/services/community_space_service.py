@@ -190,6 +190,7 @@ async def show_space(conn, slug: str, user: Optional[Dict[str, Any]], invite: Op
             "members_can_share",
         )},
         "logo": community["icon"],
+        "banner": community["banner"],
         "member_count": await conn.fetchval(
             f"SELECT {_MEMBER_COUNT} FROM communities c WHERE c.community_id = $1", community["community_id"]
         ),
@@ -543,15 +544,19 @@ def check_due_on(due_on: Optional[date]) -> None:
         raise ApprovalError(400, "DATE_IS_PAST", "Choose a target date that is not in the past")
 
 
-async def set_logo(conn, slug: str, manager: Dict[str, Any], url: Optional[str]) -> Optional[str]:
-    """Returns the logo it replaces, so the caller can delete the file."""
+PICTURES = {"logo": "icon", "banner": "banner"}  # and their columns
+
+
+async def set_picture(conn, slug: str, manager: Dict[str, Any], picture: str, url: Optional[str]) -> Optional[str]:
+    """Returns the logo or banner it replaces, so the caller can delete the file."""
+    column = PICTURES[picture]
     async with conn.transaction():
         community = (await managed(conn, slug, manager, lock=True)).community
         await conn.execute(
-            "UPDATE communities SET icon = $2, updated_at = NOW() WHERE community_id = $1", community["community_id"], url
+            f"UPDATE communities SET {column} = $2, updated_at = NOW() WHERE community_id = $1", community["community_id"], url
         )
-        await record(conn, manager, community, "logo_changed" if url else "logo_removed")
-    return community["icon"]
+        await record(conn, manager, community, f"{picture}_changed" if url else f"{picture}_removed")
+    return community[column]
 
 
 # ======================================================================

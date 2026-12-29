@@ -153,7 +153,7 @@ export function useLiveNotifications() {
           type?: string;
           notification?: Notification;
           channel_id?: string;
-          message?: { is_mine?: boolean; body?: string | null; sender?: { display_name?: string } | null };
+          message?: { is_mine?: boolean; body?: string | null; file_count?: number; sender?: { display_name?: string } | null };
         };
         try {
           message = JSON.parse(event.data);
@@ -179,7 +179,8 @@ export function useLiveNotifications() {
           const chat = message.channel_id;
           const onThatChat = !!document.querySelector(`[data-chat="${chat}"]`); // on /messages, or on the page of its group
           if (message.type === 'chat_message' && message.message && !message.message.is_mine && !onThatChat) {
-            const body = message.message.body ?? '';
+            const files = message.message.file_count ?? 0;
+            const body = message.message.body ?? (files ? `Sent ${files === 1 ? 'a file' : `${files} files`}` : '');
             toast(`New message from ${message.message.sender?.display_name ?? 'a member'}`, {
               description: body.length > 120 ? `${body.slice(0, 117)}...` : body,
               duration: 5000,

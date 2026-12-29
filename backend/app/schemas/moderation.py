@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.schemas.community import ReportReason
+from app.schemas.messaging import MessageFile
 
 
 class ReportTargetType(str, Enum):
@@ -195,6 +196,7 @@ class QueueItem(BaseModel):
     moderation_score: Optional[float] = None
     flagged_reason: Optional[str] = None
     content_deleted: Optional[bool] = None
+    files: List[MessageFile] = []    # of a reported message, while the report is open
     open_reports_on_target: int = 0  # without the wait for approval, which is no report
 
     # Its author and their record

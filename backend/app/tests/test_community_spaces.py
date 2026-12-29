@@ -339,19 +339,26 @@ async def test_settings(client, people, ida):
     assert len(details) == 2 and '"after": "hidden"' in details[1]
 
 
-async def test_the_logo(client, people, ida):
+@pytest.mark.parametrize("picture", ["logo", "banner"])
+async def test_the_logo_and_the_banner(client, people, ida, picture):
     def file(data=PNG):
-        return {"files": {"file": ("logo.png", data, "image/png")}}
+        return {"files": {"file": ("picture.png", data, "image/png")}}
 
-    assert (await call(client, "PUT", "/ida/logo", people["moderator"], **file())).status_code == 403
-    assert (await call(client, "PUT", "/ida/logo", people["admin"], **file(b"<svg>not a picture</svg>"))).status_code == 400
-    assert (await call(client, "PUT", "/ida/logo", people["admin"], **file())).status_code == 204
-    first = (await show(client))["logo"]
+    path = f"/ida/{picture}"
+    assert (await call(client, "PUT", path, people["moderator"], **file())).status_code == 403
+    assert (await call(client, "PUT", path, people["admin"], **file(b"<svg>not a picture</svg>"))).status_code == 400
+    assert (await call(client, "PUT", path, people["admin"], **file())).status_code == 204
+    space = await show(client)
+    first = space[picture]
+    assert space[{"logo": "banner", "banner": "logo"}[picture]] is None
     assert (await client.get(first)).content == PNG
-    assert (await call(client, "PUT", "/ida/logo", people["admin"], **file())).status_code == 204
+    assert (await call(client, "PUT", path, people["admin"], **file())).status_code == 204
     assert (await client.get(first)).status_code == 404  # the old file is gone
-    assert (await call(client, "DELETE", "/ida/logo", people["admin"])).status_code == 204
-    assert (await show(client))["logo"] is None
+    assert (await call(client, "DELETE", path, people["moderator"])).status_code == 403
+    assert (await call(client, "DELETE", path, people["admin"])).status_code == 204
+    assert (await show(client))[picture] is None
+    logged = await fetch("SELECT action FROM audit_logs WHERE action LIKE 'community.%ed' ORDER BY created_at")
+    assert [r["action"] for r in logged] == [f"community.{picture}_{what}" for what in ("changed", "changed", "removed")]
 
 
 # ----------------------------------------------------------------------

@@ -1,6 +1,8 @@
 import { apiClient } from '../lib/apiClient';
 import { MODERATION } from '../lib/api';
+import type { PrivateLink } from '../lib/privateLinks';
 import type { ReportReason, ReportTargetType } from '../types/blocks';
+import type { MessageFile } from '../types/messaging';
 
 export type ModerationAction =
   | 'approve_content'
@@ -77,6 +79,8 @@ export interface QueueItem {
   moderation_score?: number | null;
   flagged_reason?: string | null;
   content_deleted?: boolean | null;
+  /** Of a reported message, while the report is open */
+  files: MessageFile[];
   open_reports_on_target: number;
   author_id?: string | null;
   author_name?: string | null;
@@ -129,6 +133,10 @@ export const moderationService = {
     const response = await apiClient.post(MODERATION.DECIDE(reportId), body);
     return response.data;
   },
+
+  /** Opening a file of a reported message is recorded. */
+  fileLink: async (reportId: string, fileId: string): Promise<PrivateLink> =>
+    (await apiClient.get(MODERATION.FILE(reportId, fileId))).data,
 
   /** Tag a report for pharmacovigilance or legal, change the tag, or remove it with null. */
   setEscalation: async (reportId: string, escalation: Escalation | null, note?: string): Promise<EscalationState> => {

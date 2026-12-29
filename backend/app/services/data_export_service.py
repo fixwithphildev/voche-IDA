@@ -108,7 +108,8 @@ SECTIONS: List[Section] = [
     Section("Messages you sent", f"""
         SELECT COALESCE(c.title, (SELECT {_NAME.format('u')} FROM chat_members o JOIN users u ON u.id = o.user_id
                                   WHERE o.channel_id = c.id AND o.user_id <> $1 LIMIT 1)) AS chat,
-               d.body AS text, d.is_deleted AS deleted, d.created_at AS sent
+               d.body AS text, ARRAY(SELECT f.file_name FROM message_files f WHERE f.message_id = d.id ORDER BY f.created_at) AS files,
+               d.is_deleted AS deleted, d.created_at AS sent
         FROM direct_messages d JOIN chat_channels c ON c.id = d.channel_id
         WHERE d.sender_id = $1 ORDER BY d.created_at""", "Messages other people wrote to you are theirs, so they are not here."),
     Section("Trials you saved", """

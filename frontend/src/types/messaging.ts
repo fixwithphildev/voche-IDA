@@ -64,7 +64,7 @@ export interface Chat {
   member_count: number;
   my_role: 'owner' | 'member';
   unread: number;
-  last_message?: { body?: string | null; is_deleted: boolean; is_mine: boolean; created_at: string } | null;
+  last_message?: { body?: string | null; file_count: number; is_deleted: boolean; is_mine: boolean; created_at: string } | null;
   created_at: string;
   last_message_at?: string | null;
   /** On a single chat only. */
@@ -72,12 +72,22 @@ export interface Chat {
   send_refusal?: string | null;
 }
 
+export interface MessageFile {
+  id: string;
+  file_name: string;
+  content_type: string;
+  file_size: number;
+}
+
 export interface Message {
   id: string;
   channel_id: string;
   sender?: Person | null;
-  /** Empty when the sender deleted it. */
+  /** Empty when it was deleted, or only has files. */
   body?: string | null;
+  files: MessageFile[];
+  /** More than there are in files: the others went with the account of the sender. */
+  file_count: number;
   is_deleted: boolean;
   is_mine: boolean;
   created_at: string;

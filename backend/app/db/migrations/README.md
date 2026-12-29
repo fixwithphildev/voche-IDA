@@ -55,3 +55,4 @@ Each `.sql` file here runs **once** per database, in number order, when the back
 | 044 | Philip (Working groups and their chat) |
 | 045 | Philip (Sharing between communities) |
 | 046 | Philip (People directory) |
+| 047 | Philip (Files in chats, community banners) |

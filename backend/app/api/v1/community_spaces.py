@@ -122,23 +122,42 @@ async def change_settings(slug: str, request: SpaceSettings, conn=Depends(get_co
         await spaces.change_settings(conn, slug, user, {**request.model_dump(), "rules": request.rules or None})
 
 
-@router.put("/{slug}/logo", status_code=status.HTTP_204_NO_CONTENT)
-async def set_logo(slug: str, file: UploadFile = File(...), conn=Depends(get_connection), user: dict = Depends(member_middleware)):
+async def _set_picture(conn, slug: str, user: dict, picture: str, file: UploadFile) -> None:
     """PNG, JPEG or WEBP, up to 2 MB. Anyone with its address can see it, like a profile picture."""
     with _refusals():
         await spaces.managed(conn, slug, user)  # before a file is stored
-        url = await save_avatar(f"community-{slug}", file)
+        url = await save_avatar(f"community-{slug}-{picture}", file)
         try:
-            await delete_avatar(await spaces.set_logo(conn, slug, user, url))
+            await delete_avatar(await spaces.set_picture(conn, slug, user, picture, url))
         except ApprovalError:
             await delete_avatar(url)
             raise
 
 
+async def _remove_picture(conn, slug: str, user: dict, picture: str) -> None:
+    with _refusals():
+        await delete_avatar(await spaces.set_picture(conn, slug, user, picture, None))
+
+
+@router.put("/{slug}/logo", status_code=status.HTTP_204_NO_CONTENT)
+async def set_logo(slug: str, file: UploadFile = File(...), conn=Depends(get_connection), user: dict = Depends(member_middleware)):
+    await _set_picture(conn, slug, user, "logo", file)
+
+
 @router.delete("/{slug}/logo", status_code=status.HTTP_204_NO_CONTENT)
 async def remove_logo(slug: str, conn=Depends(get_connection), user: dict = Depends(member_middleware)):
-    with _refusals():
-        await delete_avatar(await spaces.set_logo(conn, slug, user, None))
+    await _remove_picture(conn, slug, user, "logo")
+
+
+@router.put("/{slug}/banner", status_code=status.HTTP_204_NO_CONTENT)
+async def set_banner(slug: str, file: UploadFile = File(...), conn=Depends(get_connection), user: dict = Depends(member_middleware)):
+    """A wide picture at the top of its page: the website cuts it to a strip."""
+    await _set_picture(conn, slug, user, "banner", file)
+
+
+@router.delete("/{slug}/banner", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_banner(slug: str, conn=Depends(get_connection), user: dict = Depends(member_middleware)):
+    await _remove_picture(conn, slug, user, "banner")
 
 
 # ── Committees and working groups ───────────────────────────────────────────

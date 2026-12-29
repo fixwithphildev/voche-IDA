@@ -35,6 +35,7 @@ class SpaceSummary(BaseModel):
 
 class SpaceDetails(SpaceSummary):
     community_id: UUID
+    banner: Optional[str] = None  # a wide picture at the top of its page
     rules: Optional[str] = None
     invited: bool  # opened with a working invitation link
     can_read: bool
