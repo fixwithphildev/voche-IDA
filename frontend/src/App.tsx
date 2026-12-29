@@ -30,6 +30,8 @@ import ForgotPassword from "./pages/Auth/ForgotPassword";
 import ResetPassword from "./pages/Auth/ResetPassword";
 import Onboarding from "./pages/Auth/Onboarding";
 import ProfileRedirect from "./pages/ProfileRedirect";
+import Topics from './pages/Topics/Topics';
+import TopicPage from './pages/Topics/TopicPage';
 import NotFound from "./pages/Error/NotFound";
 import Forbidden from "./pages/Error/Forbidden";
 
@@ -51,6 +53,8 @@ export default function App() {
         <Route path="/" element={<Home />} />
         <Route path="/trials" element={<Trials />} />
         <Route path="/trials/:id" element={<TrialDetail />} />
+        <Route path="/topics" element={<Topics />} />
+        <Route path="/topics/:slug" element={<TopicPage />} />
         <Route path="/requests" element={<Requests />} />
         <Route path="/requests/new" element={<RequestForm />} />
         <Route path="/requests/:id" element={<RequestDetail />} />

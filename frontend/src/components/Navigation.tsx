@@ -20,7 +20,8 @@ import {
   ShieldAlert,
   BellDot,
   ClipboardList,
-  MessageSquare
+  MessageSquare,
+  Shapes
 } from "lucide-react";
 
 import { useTheme } from "../contexts/ThemeContext";
@@ -45,6 +46,7 @@ import { dashboardPathFor } from '../utils/dashboard';
 const navItems = [
   { path: "/", label: "Home", icon: Home },
   { path: "/trials", label: "Trials", icon: FlaskConical },
+  { path: "/topics", label: "Topics", icon: Shapes },
   { path: "/requests", label: "Requests", icon: Handshake },
   { path: "/community", label: "Community", icon: Users },
   { path: "/resources", label: "Resources", icon: BookOpen },

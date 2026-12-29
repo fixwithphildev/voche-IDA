@@ -198,6 +198,12 @@ export const RESOURCES = {
   APPROVAL: (id: string) => `${API_BASE}/resources/${id}/approval`,
 };
 
+export const TOPICS = {
+  LIST: `${API_BASE}/topics`,
+  BY_SLUG: (slug: string) => `${API_BASE}/topics/${slug}`,
+  FOLLOW: (id: string) => `${API_BASE}/topics/${id}/follow`,
+};
+
 export const SYSTEM = {
   HEALTH: `${API_BASE}/system/health`,
   STATS: `${API_BASE}/system/stats`,

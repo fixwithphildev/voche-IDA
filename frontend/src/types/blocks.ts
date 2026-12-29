@@ -67,3 +67,43 @@ export const REPORT_TARGET_NAMES: Record<ReportTargetType, string> = {
   message: 'message',
   group: 'group',
 };
+
+/** What a BlockCard can show. */
+export type BlockKind = 'topic' | 'trial' | 'guide' | 'review' | 'request' | 'event' | 'resource';
+
+/** One block of any kind, as shown on a card. Mirrors backend/app/schemas/topics.py. */
+export interface BlockHit extends BlockTags {
+  block_type: string;
+  id: string;
+  title: string;
+  summary: string | null;
+  url: string;
+  meta: Record<string, unknown>;
+  /** Only where something backs it. */
+  trust_label: TrustLabel | null;
+}
+
+export interface BlockSection {
+  items: BlockHit[];
+  total: number;
+}
+
+export interface TopicCard extends BlockTags {
+  id: string;
+  slug: string;
+  name: string;
+  topic_type: 'condition' | 'theme';
+  plain_summary: string;
+  is_featured: boolean;
+}
+
+export interface TopicDetail extends TopicCard {
+  key_facts: string[];
+  following: boolean;
+}
+
+export interface TopicHub {
+  topic: TopicDetail;
+  /** Keyed by section name: trials, requests, events, resources... */
+  sections: Partial<Record<string, BlockSection>>;
+}
