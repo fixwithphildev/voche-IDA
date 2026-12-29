@@ -34,10 +34,17 @@ export default function Topics() {
             <Button className="cursor-pointer" onClick={() => refetch()}>Retry</Button>
           ) : (
             <>
-              <p className="text-sm text-muted-foreground">Topics are being prepared. Please check back soon.</p>
-              <Link to="/trials" className="inline-block text-sm font-semibold text-primary-color hover:underline">
-                Browse all trials
-              </Link>
+              <p className="text-sm text-muted-foreground">
+                No topics are published yet. You can still browse every trial and open request.
+              </p>
+              <div className="flex flex-wrap justify-center gap-4">
+                <Link to="/trials" className="text-sm font-semibold text-primary-color hover:underline">
+                  Browse all trials
+                </Link>
+                <Link to="/requests" className="text-sm font-semibold text-primary-color hover:underline">
+                  See open requests
+                </Link>
+              </div>
             </>
           )}
         </Card>

@@ -126,7 +126,13 @@ function Marketplace() {
 
   // A topic page links here with its topic
   const [params] = useSearchParams();
-  const query = { ...filters, topic_id: params.get('topic_id') ?? undefined };
+  const topicId = params.get('topic_id') ?? undefined;
+  const [shownTopicId, setShownTopicId] = useState(topicId);
+  if (topicId !== shownTopicId) {
+    setShownTopicId(topicId);
+    set({}); // another topic starts from page 1
+  }
+  const query = { ...filters, topic_id: topicId };
 
   const { data, isLoading, isError, isFetching } = useQuery({
     queryKey: ['requests', 'list', query],
