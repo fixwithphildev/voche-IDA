@@ -15,18 +15,20 @@ import {
   Edit,
   Activity,
   CheckCircle2,
-  Lock,
   Heart
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
+import { LatestNews } from '../components/home/LatestNews';
+import { VisitorHome } from '../components/home/VisitorHome';
 import { PageHeader } from '../components/ui/PageHeader';
+import { Skeleton } from '../components/ui/skeleton';
 import { useAuthContext } from '../contexts/AuthContext';
 import { useEvents, useMyEventIds, useToggleRegistration } from '../hooks/useEvents';
 import { useTrials } from '../hooks/useTrials';
 import { useNotificationFeed } from '../hooks/useNotifications';
 import { useSavedTrials } from '../hooks/useSavedTrials';
 import { eventDay, isEventOver, isEventPassed } from '../utils/events';
-import type { ClinicalTrial, Event } from '../types/db';
+import type { ClinicalTrial, Event, User } from '../types/db';
 import { userTypeLabel } from '../utils/userTypes';
 import { dashboardPathFor } from '../utils/dashboard';
 
@@ -47,9 +49,19 @@ function EmptyPanel({ text }: { text: string }) {
   );
 }
 
-export default function Dashboard() {
+/** While we ask who is signed in: neither the page for visitors nor an empty one. */
+const Skeletons = () => (
+  <div className="container mx-auto space-y-8 p-4 md:p-8"><Skeleton className="h-40" /><Skeleton className="h-64" /></div>
+);
+
+export default function Home() {
+  const { user, isChecking } = useAuthContext();
+  if (!user) return isChecking ? <Skeletons /> : <VisitorHome />;
+  return <MemberHome user={user} />;
+}
+
+function MemberHome({ user }: { user: User }) {
   const navigate = useNavigate();
-  const { user, openAuthModal } = useAuthContext();
 
   const { data: events = [], isLoading: eventsLoading } = useEvents();
   const { data: trials = [], isLoading: trialsLoading } = useTrials({ limit: 2 });
@@ -111,94 +123,6 @@ export default function Dashboard() {
     },
   ];
 
-  if (!user) {
-    // Guest View
-    return (
-      <div className="container mx-auto p-4 md:p-8 space-y-12 animate-in fade-in duration-1000">
-        <PageHeader
-          title="Welcome to VOCHE"
-          description="Advancing health equity through accessible clinical research for everyone. Join our mission to make healthcare research inclusive."
-        />
-
-        {/* Quick Actions (Public) */}
-        <div className="pt-4">
-          <h2 className="text-xl font-bold mb-10 flex items-center gap-3"><ShieldCheck size={28} className="text-primary-color" /> Explore the Platform</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-8">
-            {quickActions.map((action, index) => {
-              const Icon = action.icon;
-              return (
-                <Link key={`guest-action-pill-${index}`} to={action.path} className="group h-full cursor-pointer">
-                  <Card className="p-6 md:p-10 bg-card hover:shadow-lg transition-all duration-1000 text-center flex flex-col items-center h-full justify-center cursor-pointer shadow-sm">
-                    <div className={`w-20 h-20 ${action.color} rounded-2xl flex items-center justify-center mb-10 transition-all duration-1000`}>
-                      <Icon size={38} strokeWidth={1.75} />
-                    </div>
-                    <h3 className="font-extrabold text-xl mb-3 group-hover:text-primary-color tracking-tight transition-colors duration-500">{action.title}</h3>
-                    <p className="text-sm text-muted-foreground leading-relaxed transition-colors">{action.description}</p>
-                  </Card>
-                </Link>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Upcoming Events (Public) */}
-        <Card className="p-6 md:p-14 rounded-[3.5rem] bg-card shadow-sm relative overflow-hidden group">
-          <div className="absolute -top-32 -right-32 w-96 h-96 bg-primary-color/5 rounded-full blur-[120px] transition-all duration-1000 group-hover:scale-125 -z-10"></div>
-          
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between mb-12 gap-8">
-            <div>
-              <h2 className="text-4xl font-black tracking-tighter flex items-center gap-5">
-                <Calendar size={36} className="text-primary-color" />
-                Live Sessions
-              </h2>
-              <p className="text-muted-foreground mt-3 text-lg font-medium">Join expert-led sessions and community meetups.</p>
-            </div>
-            <Button asChild variant="outline" className="rounded-2xl border-primary-color/20 hover:bg-primary-color/10 text-primary-color font-black h-14 px-10 group shadow-xl hover:shadow-primary-color/20 cursor-pointer transition-all">
-              <Link to="/events">
-                Explore Calendar <ChevronRight size={22} className="ml-2 group-hover:translate-x-2 transition-transform duration-500" />
-              </Link>
-            </Button>
-          </div>
-          
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-10">
-            {!eventsLoading && upcomingEvents.length === 0 && <EmptyPanel text="No upcoming events yet" />}
-            {upcomingEvents.map((event, index) => (
-              <Card key={`guest-event-card-item-${event.event_id || index}`} className="bg-card rounded-[3rem] p-6 md:p-10 shadow-2xl hover:shadow-lg hover:bg-card hover:border-primary-color/20 transition-all duration-1000 group/item cursor-pointer h-full flex flex-col">
-                <Badge variant="outline" className="mb-8 border-primary-color/10 bg-primary-color/5 text-primary-color font-black uppercase tracking-[0.3em] text-[10px] px-5 py-2.5 rounded-full shadow-inner w-fit">
-                  {event.type}
-                </Badge>
-                <h3 className="font-black text-xl mb-6 line-clamp-2 md:line-clamp-3 min-h-[56px] group-hover/item:text-primary-color transition-colors duration-700 leading-tight tracking-tight uppercase ">{event.title}</h3>
-                <div className="text-[12px] text-muted-foreground mb-12 space-y-6 font-black uppercase tracking-widest opacity-80 flex-grow">
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-2xl bg-primary-color/5 flex items-center justify-center group-hover/item:bg-primary-color group-hover/item:text-primary-foreground transition-all duration-700">
-                       <Clock size={20} />
-                    </div>
-                    <span className="text-foreground">{eventDay(event).toLocaleDateString()}</span>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-2xl bg-primary-color/5 flex items-center justify-center group-hover/item:bg-primary-color group-hover/item:text-primary-foreground transition-all duration-700">
-                       <MapPin size={20} />
-                    </div>
-                    <span className="text-foreground truncate max-w-[150px]">{eventPlace(event)}</span>
-                  </div>
-                </div>
-                <div className="flex gap-4 pt-4">
-                  <Button size="lg" className="w-full bg-primary-color text-primary-foreground font-black rounded-2xl h-16 shadow-sm hover:shadow-md hover:scale-105 transition-all cursor-pointer" onClick={() => navigate(`/events/${event.event_id}`)}>
-                    Details
-                  </Button>
-                  <Button size="lg" variant="ghost" className="px-6 rounded-2xl border-0 bg-muted/40 hover:bg-muted/60 cursor-pointer" title="Sign in to register" aria-label="Sign in to register" onClick={() => openAuthModal("Sign in to your Voche account to register for events.")}>
-                    <Lock size={24} className="text-primary-color/70 hover:text-primary-color transition-colors" />
-                  </Button>
-                </div>
-              </Card>
-            ))}
-          </div>
-        </Card>
-      </div>
-    );
-  }
-
-  // Authenticated View
   const displayName = user.display_name || 'Member';
   
   return (
@@ -388,6 +312,8 @@ export default function Dashboard() {
           })}
         </div>
       </div>
+
+      <LatestNews />
 
       {/* Community Space */}
       <Card className="p-6 md:p-20 rounded-[4.5rem] bg-card shadow-sm relative overflow-hidden group hover:shadow-md transition-all duration-1000 cursor-pointer">

@@ -18,6 +18,7 @@ const Messages = lazy(() => import('./pages/Messages/Messages'));
 const Community = lazy(() => import('./pages/Community/Community'));
 const PostDetails = lazy(() => import('./pages/Community/PostDetails'));
 const CommunitySpace = lazy(() => import('./pages/Community/CommunitySpace'));
+const News = lazy(() => import('./pages/News'));
 const Directory = lazy(() => import('./pages/Directory/Directory'));
 const MyDirectoryProfile = lazy(() => import('./pages/Directory/MyProfile'));
 const Resources = lazy(() => import('./pages/Resources/Resources'));
@@ -74,6 +75,7 @@ export default function App() {
         <Route path="/community" element={page('Communities', Community)} />
         <Route path="/community/:slug" element={page('Community', CommunitySpace)} />
         <Route path="/community/:communityId/posts/:postId" element={page('Discussion', PostDetails)} />
+        <Route path="/news" element={page('News', News)} />
         <Route path="/directory" element={page('People directory', Directory)} />
         <Route path="/directory/me" element={page('My profile in the directory', MyDirectoryProfile)} />
         <Route path="/resources" element={page('Resources', Resources)} />

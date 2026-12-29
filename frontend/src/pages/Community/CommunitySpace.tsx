@@ -241,7 +241,8 @@ function Discussions({ space }: { space: Space }) {
       <NewPostDialog
         open={writing} onOpenChange={setWriting} onPosted={() => setPage(1)}
         communities={[{ id: space.community_id, name: space.name }]} communityId={space.community_id}
-        canAnnounce={space.can_moderate} checkedFirst={space.can_moderate ? undefined : 'A moderator reads'}
+        canAnnounce={space.can_moderate} canBeNews={space.visibility !== 'hidden' && (space.can_manage || space.members_can_share)}
+        checkedFirst={space.can_moderate ? undefined : 'A moderator reads'}
       />
       <ReportModal target={reportTarget} onClose={() => setReportTarget(null)} onReported={target => setReported(old => [...old, target.id])} />
     </div>

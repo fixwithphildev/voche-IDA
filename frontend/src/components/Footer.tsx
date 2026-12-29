@@ -14,7 +14,7 @@ export default function Footer() {
               <VocheLogo className="w-36 -ml-1.5" />
             </Link>
             <p className="text-sm text-muted-foreground leading-relaxed max-w-xs">
-              A comprehensive clinical trial match and health resource platform connecting patients, doctors, and organizations to advance medical research.
+              Voices of Community for Health Equity. One door to every health community, hosted by the Infectious Disease Alliance.
             </p>
             <div className="flex items-center gap-3 pt-1">
               <a
@@ -61,7 +61,12 @@ export default function Footer() {
               </li>
               <li>
                 <Link to="/community" className="text-sm text-foreground/80 hover:text-primary-color dark:hover:text-primary-color hover:underline inline-block transition-colors cursor-pointer">
-                  Patient Forums
+                  Communities
+                </Link>
+              </li>
+              <li>
+                <Link to="/news" className="text-sm text-foreground/80 hover:text-primary-color dark:hover:text-primary-color hover:underline inline-block transition-colors cursor-pointer">
+                  News
                 </Link>
               </li>
               <li>

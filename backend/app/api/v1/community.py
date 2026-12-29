@@ -7,6 +7,7 @@ from app.core.roles import is_admin
 from app.api.dependencies.connections import get_connection
 from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_optional, member_middleware
 from app.models.community_model import CommunityModel, can_view_content
+from app.models.community_share_model import CommunityShareModel
 from app.models.user_model import UserModel
 from app.services.audit_service import AuditService
 from app.services.community_space_service import Access, access_to
@@ -26,6 +27,7 @@ from app.schemas.community import (
     PostSortOption,
     PostType,
 )
+from app.schemas.community_shares import NewsList
 
 router = APIRouter(prefix="/community", tags=["Community"])
 
@@ -164,6 +166,15 @@ async def global_feed(
         sort=sort.value,
     )
     return result
+
+
+# ----------------------------------------------------------------------
+# 2b. NEWS
+# ----------------------------------------------------------------------
+@router.get("/news", response_model=NewsList)
+async def list_news(page: int = Query(1, ge=1), limit: int = Query(10, ge=1, le=50), conn=Depends(get_connection)):
+    """What the communities announce to everyone. Public endpoint."""
+    return await CommunityShareModel(conn).list_news(page, limit)
 
 
 # ----------------------------------------------------------------------

@@ -216,6 +216,80 @@ async def test_with_all_of_voche(client, people, ida, others, post_id, event_id,
 
 
 # ----------------------------------------------------------------------
+# News: the announcements that are for all of VOCHE
+# ----------------------------------------------------------------------
+async def announce(client, user, community_id, title, text="We meet again next month.") -> str:
+    res = await client.post(f"{BASE}/community/{community_id}/posts", headers=headers(user),
+                            json={"title": title, "content": text, "post_type": "announcement", "tags": []})
+    assert res.status_code == 201, res.text
+    return res.json()["data"]["post_id"]
+
+
+async def news(client, **params) -> list:
+    res = await client.get(f"{BASE}/community/news", params=params)  # a visitor
+    assert res.status_code == 200, res.text
+    return res.json()["data"]
+
+
+async def test_the_news(client, people, ida, others, post_id):  # noqa: F811
+    voche, admin = people["voche"], people["admin"]
+    await members_share()
+    first = await announce(client, admin, ida, "Our yearly meeting", "Come and meet us. " * 60)
+    assert await news(client) == []  # it is only for IDA
+    await shared(client, admin, "post", first, others)
+    assert await news(client) == []  # and for PHCC
+    assert (await share(client, admin, "post", first, None)).json() == {"status": "pending"}
+    assert await news(client) == []  # and for everyone, once the VOCHE Team says yes
+    assert "waits for your yes before it shows in the news of VOCHE." in (await notifications_for(voche, "community_update"))[-1]["message"]
+    waiting = (await client.get(SHARES, headers=headers(voche))).json()
+    assert [(s["title"], s["is_announcement"]) for s in waiting] == [("Our yearly meeting", True)]
+    assert (await answer(client, voche, waiting[0]["share_id"])).status_code == 204
+
+    # Any other post for everyone is not news
+    assert (await share(client, people["moderator"], "post", post_id, None)).status_code == 201
+    assert (await answer(client, voche, await share_id(client, people["moderator"], "post", post_id, None))).status_code == 204
+    [item] = await news(client)
+    assert (item["post_id"], item["title"], item["community_slug"], item["community_name"]) == (
+        first, "Our yearly meeting", "ida", "Space ida")
+    assert len(item["text"]) == 400 and not {"author_name", "author_id", "user_id"} & set(item)
+    assert (await post_page(client, None, ida, first)).status_code == 200  # the whole text
+
+    second = await announce(client, voche, others["id"], "A new report")
+    assert (await share(client, voche, "post", second, None)).json() == {"status": "accepted"}
+    assert [n["title"] for n in await news(client)] == ["A new report", "Our yearly meeting"]  # the latest first
+    assert [n["title"] for n in await news(client, limit=1, page=2)] == ["Our yearly meeting"]
+    meta = (await client.get(f"{BASE}/community/news", params={"limit": 1})).json()["meta"]
+    assert meta == {"total": 2, "page": 1, "limit": 1, "pages": 2}
+
+    # Taken out, deleted, or its community is hidden
+    assert (await answer(client, voche, await share_id(client, voche, "post", second, None), accept=False)).status_code == 204
+    assert [n["title"] for n in await news(client)] == ["Our yearly meeting"]
+    third = await announce(client, voche, ida, "Soon deleted")
+    assert (await share(client, voche, "post", third, None)).json() == {"status": "accepted"}
+    assert len(await news(client)) == 2
+    assert (await client.delete(f"{BASE}/community/{ida}/posts/{third}", headers=headers(voche))).status_code == 200
+    assert [n["title"] for n in await news(client)] == ["Our yearly meeting"]
+    res = await call(client, "PUT", "/ida", admin, json={**DETAILS, "name": "Space ida", "visibility": "hidden", "joining": "invite"})
+    assert res.status_code == 204, res.text
+    assert await news(client) == []
+
+
+async def test_who_shares_an_announcement(client, people, ida, others, post_id):  # noqa: F811
+    """It speaks for the community: its admins share it, whoever wrote it. They can't share the other posts of people."""
+    item = await announce(client, people["moderator"], ida, "Written by a moderator")
+    for name, why in (("moderator", "Only the admins of Space ida"), ("member", "Only the person who wrote an announcement and the admins")):
+        res = await share(client, people[name], "post", item, None)
+        assert code(res) == (403, "CANT_SHARE") and why in res.text
+        assert (await post_page(client, people[name], ida, item)).json()["can_share"] is False
+    assert code(await share(client, people["admin"], "post", post_id, None)) == (403, "CANT_SHARE")
+    assert (await post_page(client, people["admin"], ida, item)).json()["can_share"] is True
+    assert (await share(client, people["admin"], "post", item, None)).status_code == 201
+    share_ = await share_id(client, people["admin"], "post", item, None)
+    assert (await answer(client, people["voche"], share_)).status_code == 204
+    assert "Your post is shared" in await told(people["moderator"])
+
+
+# ----------------------------------------------------------------------
 # Who may do what
 # ----------------------------------------------------------------------
 async def test_who_can_share(client, people, ida, others, event_id, post_id):  # noqa: F811

@@ -34,10 +34,11 @@ export const whoSees = (visibility: SpaceVisibility, above?: string) =>
 /** "One Health Committee and Infectious Disease Alliance" */
 export const namesAbove = (...names: (string | null | undefined)[]) => names.filter(Boolean).join(' and ');
 
-export const JOINING: Record<SpaceJoining, { label: string; hint: string }> = {
-  open: { label: 'Open', hint: 'Anyone can join at once.' },
-  request: { label: 'On request', hint: 'People ask, and an admin accepts them.' },
-  invite: { label: 'By invitation', hint: 'People need an invitation link from an admin.' },
+/** card: on the card of a community, for people who are not in it */
+export const JOINING: Record<SpaceJoining, { label: string; hint: string; card: string }> = {
+  open: { label: 'Open', hint: 'Anyone can join at once.', card: 'Anyone can join' },
+  request: { label: 'On request', hint: 'People ask, and an admin accepts them.', card: 'Ask to join' },
+  invite: { label: 'By invitation', hint: 'People need an invitation link from an admin.', card: 'By invitation' },
 };
 
 /** What to call it in a sentence */

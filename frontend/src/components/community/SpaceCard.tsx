@@ -1,13 +1,13 @@
 import { useNavigate } from 'react-router-dom';
-import { CalendarClock, CircleCheck, Users } from 'lucide-react';
+import { CalendarClock, CircleCheck, UserPlus, Users } from 'lucide-react';
 import type { SpaceSummary } from '../../services/communitySpaceService';
 import { Badge } from '../ui/badge';
 import { Card } from '../ui/card';
 import { CardLink } from '../ui/CardLink';
-import { count, progressOf, ROLES, VISIBILITIES } from './spaceInfo';
+import { count, JOINING, progressOf, ROLES, VISIBILITIES } from './spaceInfo';
 import { SpaceLogo } from './SpaceLogo';
 
-/** One community in the list: who it is, who can read it, and whether you are in it. */
+/** One community in the list: who it is, who can read it, and whether you are in it or how you can join. */
 export function SpaceCard({ space, showParent = false }: { space: SpaceSummary; showParent?: boolean }) {
   const navigate = useNavigate();
   const { label, icon: Icon } = VISIBILITIES[space.visibility];
@@ -29,7 +29,8 @@ export function SpaceCard({ space, showParent = false }: { space: SpaceSummary; 
       {space.description && <p className="line-clamp-3 text-sm text-muted-foreground">{space.description}</p>}
       <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
         <span className="flex items-center gap-1.5"><Icon size={14} aria-hidden="true" />{label}</span>
-        <span className="flex items-center gap-1.5"><Users size={14} aria-hidden="true" />{count(space.member_count, 'member')}</span>
+        {space.member_count > 0 && <span className="flex items-center gap-1.5"><Users size={14} aria-hidden="true" />{count(space.member_count, 'member')}</span>}
+        {!mine && !space.finished_at && <span className="flex items-center gap-1.5"><UserPlus size={14} aria-hidden="true" />{JOINING[space.joining].card}</span>}
         {progress && <span className="flex items-center gap-1.5"><ProgressIcon size={14} aria-hidden="true" />{progress}</span>}
         {mine && <Badge variant="secondary" className="bg-primary-color/10 text-primary-color">{mine}</Badge>}
       </div>

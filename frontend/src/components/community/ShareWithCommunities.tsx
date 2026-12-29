@@ -11,7 +11,13 @@ import { Label } from '../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Skeleton } from '../ui/skeleton';
 
-interface Item { kind: ShareKind; id: string; home: { slug: string; name: string } }
+interface Item {
+  kind: ShareKind;
+  id: string;
+  home: { slug: string; name: string };
+  /** With all of VOCHE it is news, on the front page */
+  isAnnouncement?: boolean;
+}
 
 const EVERYONE = '*'; // not the address of a community
 const nameOf = (place: SharedPlace) => place.to_name ?? 'all of VOCHE';
@@ -34,7 +40,7 @@ export function ShareWithCommunities({ className, ...item }: Item & { className?
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-[520px]">
           <DialogHeader>
-            <DialogTitle>Share this {item.kind}</DialogTitle>
+            <DialogTitle>Share this {item.isAnnouncement ? 'announcement' : item.kind}</DialogTitle>
             <DialogDescription>It stays in {item.home.name}, and also shows in the other community. People there can {CAN[item.kind]}.</DialogDescription>
           </DialogHeader>
           <Places {...item} />
@@ -44,7 +50,7 @@ export function ShareWithCommunities({ className, ...item }: Item & { className?
   );
 }
 
-function Places({ kind, id, home }: Item) {
+function Places({ kind, id, home, isAnnouncement }: Item) {
   const { data, isLoading, error } = useSharedPlaces(kind, id, true);
   if (isLoading) return <Skeleton className="h-28 w-full" />;
   if (error || !data) return <p role="alert" className="text-sm">This could not be loaded. Please try again later.</p>;
@@ -57,7 +63,7 @@ function Places({ kind, id, home }: Item) {
         </section>
       )}
       {data.why_not ? <p className="text-sm text-muted-foreground">{data.why_not}.</p>
-        : <NewShare key={data.shares.length} kind={kind} id={id} home={home} shares={data.shares} />}
+        : <NewShare key={data.shares.length} kind={kind} id={id} home={home} isAnnouncement={isAnnouncement} shares={data.shares} />}
     </div>
   );
 }
@@ -104,7 +110,7 @@ function Place({ kind, place }: { kind: ShareKind; place: SharedPlace }) {
 const canReceive = (space: SpaceSummary, home: string, shares: SharedPlace[]) =>
   space.slug !== home && space.visibility !== 'hidden' && !space.finished_at && !shares.some(place => place.to_slug === space.slug);
 
-function NewShare({ kind, id, home, shares }: Item & { shares: SharedPlace[] }) {
+function NewShare({ kind, id, home, isAnnouncement, shares }: Item & { shares: SharedPlace[] }) {
   const [chosen, setChosen] = useState('');
   const { data: spaces = [], isLoading, error } = useSpaces();
   const share = useShare(kind, id);
@@ -129,14 +135,14 @@ function NewShare({ kind, id, home, shares }: Item & { shares: SharedPlace[] }) 
         <Select value={chosen} onValueChange={setChosen}>
           <SelectTrigger id="share-with" aria-describedby="share-with-hint"><SelectValue placeholder="Choose a community" /></SelectTrigger>
           <SelectContent>
-            {withEveryone && <SelectItem value={EVERYONE}>All of VOCHE</SelectItem>}
+            {withEveryone && <SelectItem value={EVERYONE}>All of VOCHE{isAnnouncement && ' (news)'}</SelectItem>}
             {others.map(other => <SelectItem key={other.slug} value={other.slug}>{other.name}{other.parent_name && ` (${other.parent_name})`}</SelectItem>)}
           </SelectContent>
         </Select>
         <p id="share-with-hint" className="text-sm text-muted-foreground" aria-live="polite">
           {chosen && (
             <>
-              {!space ? 'Everyone can read it then, also people without an account.'
+              {!space ? `Everyone can read it then, also people without an account${isAnnouncement ? ', and it is in the news on the front page' : ''}.`
                 : space.visibility === 'public' ? `${space.name} is public, so everyone can read it then, also people without an account.`
                   : `The people who can read ${space.name} can read it then.`} It shows there once {space ? 'one of its moderators' : 'the VOCHE Team'} says yes.
             </>

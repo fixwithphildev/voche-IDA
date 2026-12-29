@@ -17,13 +17,15 @@ const TYPES: { id: PostType; name: string }[] = [
 ];
 
 /** Write a new post. With more than one community, the writer chooses where it goes. */
-export function NewPostDialog({ open, onOpenChange, communities, communityId, canAnnounce = true, checkedFirst, onPosted }: {
+export function NewPostDialog({ open, onOpenChange, communities, communityId, canAnnounce = true, canBeNews, checkedFirst, onPosted }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   communities: { id: string; name: string }[];
   /** The one that is chosen at first */
   communityId: string;
   canAnnounce?: boolean;
+  /** They can share an announcement with all of VOCHE afterwards */
+  canBeNews?: boolean;
   /** Who reads the post before others can. Nothing when it appears at once. */
   checkedFirst?: string;
   onPosted?: () => void;
@@ -75,11 +77,14 @@ export function NewPostDialog({ open, onOpenChange, communities, communityId, ca
           <div className="space-y-2">
             <Label htmlFor="post-type">Type</Label>
             <Select value={type} onValueChange={value => setType(value as PostType)}>
-              <SelectTrigger id="post-type"><SelectValue placeholder="Choose a type" /></SelectTrigger>
+              <SelectTrigger id="post-type" aria-describedby="post-type-hint"><SelectValue placeholder="Choose a type" /></SelectTrigger>
               <SelectContent>
                 {TYPES.filter(t => canAnnounce || t.id !== 'announcement').map(t => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}
               </SelectContent>
             </Select>
+            <p id="post-type-hint" className="text-sm text-muted-foreground" aria-live="polite">
+              {canBeNews && type === 'announcement' && 'To show it in the news on the front page of VOCHE, open it afterwards and share it with all of VOCHE.'}
+            </p>
           </div>
           <div className="space-y-2">
             <Label htmlFor="post-content">Your text</Label>

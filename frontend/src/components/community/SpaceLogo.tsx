@@ -3,7 +3,7 @@ import { pictureUrl } from '../../utils/pictureUrl';
 import { COLOURS } from './spaceInfo';
 
 /** The logo of a community, or its short name on its colour. The full name is always written next to it. */
-export function SpaceLogo({ space, className = 'h-14 w-14 text-sm' }: { space: SpaceSummary; className?: string }) {
+export function SpaceLogo({ space, className = 'h-14 w-14 text-sm' }: { space: Pick<SpaceSummary, 'name' | 'short_name' | 'colour' | 'logo'>; className?: string }) {
   const shape = `flex shrink-0 items-center justify-center overflow-hidden rounded-xl ${className}`;
   if (space.logo) {
     return <span className={`${shape} border border-border bg-white p-1`}><img src={pictureUrl(space.logo)} alt="" className="max-h-full max-w-full object-contain" /></span>;

@@ -1,6 +1,7 @@
 import { apiClient } from '../lib/apiClient';
 import { COMMUNITY } from '../lib/api';
 import type { Community, ForumPost, Comment } from '../types/db';
+import type { SpaceColour } from './communitySpaceService';
 
 
 export interface CreatePostPayload {
@@ -16,6 +17,21 @@ export interface CreateReplyPayload {
 }
 
 
+/** An announcement that a community shared with all of VOCHE. */
+export interface NewsItem {
+  post_id: string;
+  community_id: string;
+  title: string;
+  /** The first part */
+  text?: string | null;
+  published_at: string;
+  community_name: string;
+  community_slug: string;
+  community_short_name?: string | null;
+  community_colour: SpaceColour;
+  community_logo?: string | null;
+}
+
 export const communityService = {
   // Communities
   async getCommunities(): Promise<Community[]> {
@@ -26,6 +42,10 @@ export const communityService = {
   async getCommunityById(id: string): Promise<Community> {
     const response = await apiClient.get(COMMUNITY.GET(id));
     return response.data?.data ?? response.data;
+  },
+
+  async getNews(params: { page: number; limit: number }): Promise<{ data: NewsItem[]; meta: { total: number; pages: number } }> {
+    return (await apiClient.get(COMMUNITY.NEWS, { params })).data;
   },
 
   // Posts

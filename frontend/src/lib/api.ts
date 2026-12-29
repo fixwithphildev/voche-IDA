@@ -163,6 +163,7 @@ export const SURVEYS = {
 export const COMMUNITY = {
   LIST: `${API_BASE}/community/`,
   FEED: `${API_BASE}/community/feed`,
+  NEWS: `${API_BASE}/community/news`,
   GET: (id: string) => `${API_BASE}/community/${id}`,
   POSTS: (communityId: string) => `${API_BASE}/community/${communityId}/posts`,
   POST_DETAILS: (communityId: string, postId: string) => `${API_BASE}/community/${communityId}/posts/${postId}`,

@@ -107,6 +107,7 @@ export function useAuth() {
     user: user || null,
     isAuthenticated: !!user,
     isProfileComplete,
+    isChecking: isInitialLoading,
     isLoading: isInitialLoading || loginMutation.isPending || registerMutation.isPending || googleMutation.isPending,
     isFetchingUser,
     login: loginMutation.mutateAsync,

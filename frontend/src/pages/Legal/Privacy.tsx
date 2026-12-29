@@ -65,8 +65,10 @@ const SECTIONS: LegalSection[] = [
         </p>
         <p>
           Your post in a community can only be shared with another community, or with everyone, if you share it
-          yourself. The people there then see it with your name, but not the replies. An event or a resource can also
-          be shared by the moderators of its community. Nothing in a hidden community can be shared.
+          yourself. The people there then see it with your name, but not the replies. An announcement speaks for its
+          community, so its admins can share it too. One that is shared with everyone also shows in the news on our
+          front page. An event or a resource can also be shared by the moderators of its community. Nothing in a
+          hidden community can be shared.
         </p>
       </>
     ),

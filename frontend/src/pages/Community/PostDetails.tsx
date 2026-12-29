@@ -285,6 +285,7 @@ export default function PostDetail() {
             {post.can_share && post.community_slug && (
               <ShareWithCommunities
                 kind="post" id={post.post_id} home={{ slug: post.community_slug, name: post.community_name ?? 'its community' }}
+                isAnnouncement={post.post_type === 'announcement'}
                 className="border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white"
               />
             )}

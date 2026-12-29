@@ -5,8 +5,11 @@ It still belongs to the community it comes from: its author and its moderators c
 Who gets it only reads it (item_access.access_to_item).
 
 Two people say yes. Someone of the community it comes from shares it: its admins, and with members_can_share also its
-members and moderators. A post is personal, so only the person who wrote it shares it. Then a moderator of the other
-community accepts it, or the VOCHE Team when it is for all of VOCHE. Nothing leaves a hidden community or gets into one.
+members and moderators. A post is personal, so only the person who wrote it shares it. An announcement speaks for the
+community, so its admins can share it too. Then a moderator of the other community accepts it, or the VOCHE Team when it
+is for all of VOCHE. Nothing leaves a hidden community or gets into one.
+
+An announcement that is shared with all of VOCHE is news: it also shows on the front page (list_news).
 """
 import logging
 from typing import Any, Dict, List, Optional, Tuple
@@ -34,8 +37,9 @@ def _why_not(kind: str, item: Dict[str, Any], user: Dict[str, Any], home: Access
         return f"{name} is hidden, so nothing in it can be shared"
     if not item["is_live"]:
         return f"This {kind} is not published, so it can't be shared"
-    if kind == "post" and not mine:
-        return "Only the person who wrote a post can share it"
+    if kind == "post" and not mine and not (item["is_announcement"] and home.can_manage):
+        return (f"Only the person who wrote an announcement and the admins of {name} can share it" if item["is_announcement"]
+                else "Only the person who wrote a post can share it")
     if kind != "post" and not (mine or home.can_moderate):
         return f"Only the person who added this {kind} and the moderators of {name} can share it"
     if not (home.can_manage or (home.can_write and home.community["members_can_share"])):
@@ -207,9 +211,10 @@ def link_to(kind: str, item_id: Any, community_id: Any) -> str:
 
 async def _tell_who_decides(conn, kind: str, item: Dict[str, Any], home: Dict[str, Any], target: Optional[Dict[str, Any]],
                             user: Dict[str, Any]) -> None:
+    where = target["name"] if target else "the news of VOCHE" if item["is_announcement"] else EVERYONE
     data = {
         "title": f"{home['name']} wants to share {'an' if kind == 'event' else 'a'} {kind}",
-        "message": f"\"{item['title']}\" waits for your yes before it shows in {target['name'] if target else EVERYONE}.",
+        "message": f"\"{item['title']}\" waits for your yes before it shows in {where}.",
         "link": f"/community/{target['slug']}?tab=manage" if target else "/admin?tab=moderation&view=shares",
     }
     try:

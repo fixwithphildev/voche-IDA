@@ -29,6 +29,8 @@ export interface ReceivedShare {
   text?: string | null;
   link: string;
   event_date?: string | null;
+  /** With all of VOCHE it is news, on the front page */
+  is_announcement: boolean;
   from_name: string;
   from_slug: string;
   shared_by_name?: string | null;

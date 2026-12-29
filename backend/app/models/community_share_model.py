@@ -17,6 +17,7 @@ class Kind:
     text: str
     published: str
     cancelled: str = "FALSE"
+    announcement: str = "FALSE"
 
     @property
     def live(self) -> str:
@@ -25,7 +26,8 @@ class Kind:
 
 
 KINDS: Dict[str, Kind] = {
-    "post": Kind("forum_posts", "post_id", "user_id", "content", "i.moderation_status = 'approved' AND NOT i.is_deleted"),
+    "post": Kind("forum_posts", "post_id", "user_id", "content", "i.moderation_status = 'approved' AND NOT i.is_deleted",
+                 announcement="(i.post_type IS NOT DISTINCT FROM 'announcement')"),
     "event": Kind("events", "event_id", "created_by", "description", "i.approval_status = 'approved'",
                   cancelled="(i.status IS NOT DISTINCT FROM 'cancelled')"),
     "resource": Kind("resources", "resource_id", "submitted_by", "description", "i.approval_status = 'approved'"),
@@ -34,7 +36,8 @@ KINDS: Dict[str, Kind] = {
 _SHARES = " UNION ALL ".join(
     f"""
     SELECT s.*, '{name}' AS kind, i.{kind.key} AS item_id, i.title, LEFT(i.{kind.text}, 1000) AS text,
-           i.{kind.author} AS author_id, {'i.event_date' if name == 'event' else 'NULL::date'} AS event_date, ({kind.live}) AS is_live
+           i.{kind.author} AS author_id, {'i.event_date' if name == 'event' else 'NULL::date'} AS event_date,
+           {kind.announcement} AS is_announcement, ({kind.live}) AS is_live
     FROM community_shares s JOIN {kind.table} i ON i.{kind.key} = s.{kind.key}"""
     for name, kind in KINDS.items()
 )
@@ -64,7 +67,8 @@ class CommunityShareModel(DBModel):
     async def find_item(self, kind: str, item_id: Any, lock: bool = False) -> Optional[Dict[str, Any]]:
         k = KINDS[kind]
         row = await self.conn.fetchrow(
-            f"SELECT i.{k.key} AS item_id, i.title, i.{k.author} AS author_id, i.community_id, ({k.live}) AS is_live "
+            f"SELECT i.{k.key} AS item_id, i.title, i.{k.author} AS author_id, i.community_id, "
+            f"{k.announcement} AS is_announcement, ({k.live}) AS is_live "
             f"FROM {k.table} i WHERE i.{k.key} = $1 {'FOR UPDATE' if lock else ''}",
             item_id,
         )
@@ -106,6 +110,25 @@ class CommunityShareModel(DBModel):
             f"SELECT COUNT(*) FROM ({_WITH_NAMES} AND x.is_live AND x.status = 'pending' AND x.shared_with IS NOT DISTINCT FROM $1::uuid) waiting",
             community_id,
         )
+
+    async def list_news(self, page: int, limit: int) -> Dict[str, Any]:
+        """The announcements that communities shared with all of VOCHE, the latest first. For everyone, also visitors."""
+        news = f"{_WITH_NAMES} AND x.is_live AND x.status = 'accepted' AND x.shared_with IS NULL AND x.is_announcement"
+        total = await self.conn.fetchval(f"SELECT COUNT(*) FROM ({news}) news")
+        rows = await self.conn.fetch(
+            f"""
+            SELECT news.item_id AS post_id, news.shared_from AS community_id, news.title, LEFT(news.text, 400) AS text,
+                   news.decided_at AS published_at, news.from_name AS community_name, news.from_slug AS community_slug,
+                   c.short_name AS community_short_name, c.colour AS community_colour, c.icon AS community_logo
+            FROM ({news}) news JOIN communities c ON c.community_id = news.shared_from
+            ORDER BY news.decided_at DESC, news.share_id OFFSET $1 LIMIT $2
+            """,
+            (page - 1) * limit, limit,
+        )
+        return {
+            "data": [dict(row) for row in rows],
+            "meta": {"total": total, "page": page, "limit": limit, "pages": (total + limit - 1) // limit},
+        }
 
     async def get(self, share_id: Any) -> Optional[Dict[str, Any]]:
         """Locked, so that two people don't decide about it at the same time."""

@@ -42,6 +42,15 @@ export function useCommunityFeed(params?: {
   });
 }
 
+/** What the communities announce to everyone. */
+export function useNews(params: { page: number; limit: number }) {
+  return useQuery({
+    queryKey: ['community', 'news', params],
+    queryFn: () => communityService.getNews(params),
+    placeholderData: old => old,
+  });
+}
+
 // Fetch posts for a specific community
 export function useCommunityPosts(communityId: string | undefined, params?: { page?: number; limit?: number; sort?: string }) {
   return useQuery({

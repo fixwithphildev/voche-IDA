@@ -10,6 +10,8 @@ import { AuthModal } from '../components/ui/AuthModal';
 interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
+  /** They have a session, and we don't know yet whose */
+  isChecking: boolean;
   isLoading: boolean;
   login: (data: any) => Promise<any>;
   loginWithGoogle: (credential: string) => Promise<any>;
@@ -42,6 +44,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value = useMemo(() => ({
     user: auth.user,
     isAuthenticated: auth.isAuthenticated,
+    isChecking: auth.isChecking,
     isLoading: auth.isLoading,
     login: auth.login,
     loginWithGoogle: auth.loginWithGoogle,
@@ -50,7 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     authStatus: (auth.authStatus as any),
     openAuthModal,
     closeAuthModal,
-  }), [auth.user, auth.isAuthenticated, auth.isLoading, auth.login, auth.loginWithGoogle, auth.register, auth.logout, auth.authStatus, openAuthModal, closeAuthModal]);
+  }), [auth.user, auth.isAuthenticated, auth.isChecking, auth.isLoading, auth.login, auth.loginWithGoogle, auth.register, auth.logout, auth.authStatus, openAuthModal, closeAuthModal]);
 
   return (
     <AuthContext.Provider value={value}>
