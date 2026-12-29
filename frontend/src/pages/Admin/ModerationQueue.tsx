@@ -145,6 +145,8 @@ const CONTENT_FILTERS: { value: ReportTargetType; label: string }[] = [
   { value: 'post', label: 'Posts' },
   { value: 'comment', label: 'Replies' },
   { value: 'trial', label: 'Trials' },
+  { value: 'guide', label: 'Guides' },
+  { value: 'experience_review', label: 'Reviews' },
   { value: 'event', label: 'Events' },
   { value: 'resource', label: 'Resources' },
   { value: 'request', label: 'Requests' },

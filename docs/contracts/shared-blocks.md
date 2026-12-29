@@ -103,9 +103,9 @@ audience VARCHAR(20) NOT NULL DEFAULT 'everyone'
 
 **Reasons:** `misinformation`, `harassment`, `spam`, `medical_advice`, `side_effect`, `self_harm`, `inappropriate_content`, `other`. Self-harm goes to the top of the queue and alerts the VOCHE Team; side effects come next and alert it too. Side effects and medical advice get an escalation tag (section 7).
 
-**Types that work now:** `post`, `comment`, `resource`, `user`, `organisation`, `trial`, `event`, `request`, `message`.
+**Types that work now:** `post`, `comment`, `resource`, `user`, `organisation`, `trial`, `event`, `request`, `message`, `guide`, `experience_review`.
 
-**Types reserved for later:** `treatment`, `guide`, `output`, `story`, `experience_review`, `question`, `answer`, `course`, `funding_call`, `group`.
+**Types reserved for later:** `treatment`, `output`, `story`, `question`, `answer`, `course`, `funding_call`, `group`.
 
 When you create one of those tables, add one entry to `REPORTABLE` in `backend/app/models/moderation_model.py`. That is all the API needs. To filter the admin queue by it, also add a line to `CONTENT_FILTERS` in `frontend/src/pages/Admin/ModerationQueue.tsx`.
 

@@ -24,7 +24,7 @@ class Reportable:
 
     sql takes a list of ids ($1) and returns: target_id, author_id, title, content and
     visible (can members see it? only visible content can be reported).
-    link is its page in the app, with {id} in it."""
+    link is its page in the app, with {id} or another column that sql returns in it."""
     sql: str
     link: Optional[str] = None
 
@@ -78,6 +78,23 @@ REPORTABLE: Dict[str, Reportable] = {
         FROM requests WHERE id = ANY($1::uuid[])
         """,
         link="/requests/{id}",
+    ),
+    "guide": Reportable(
+        """
+        SELECT id AS target_id, created_by AS author_id, title, body_markdown AS content,
+               status = 'published' AS visible, slug
+        FROM guides WHERE id = ANY($1::uuid[])
+        """,
+        link="/guides/{slug}",
+    ),
+    "experience_review": Reportable(
+        """
+        SELECT r.id AS target_id, r.author_id, 'Review of ' || c.title AS title, r.review_text AS content,
+               r.moderation_status = 'published' AS visible, r.trial_id
+        FROM experience_reviews r JOIN clinical_trials c ON c.trial_id = r.trial_id
+        WHERE r.id = ANY($1::uuid[])
+        """,
+        link="/trials/{trial_id}#reviews",
     ),
     # Messages are private: no link. Only people in the chat can report one (moderation_service checks it),
     # and the report keeps a copy of the text, so it stays for Security even if the sender deletes it.
@@ -533,7 +550,7 @@ class ModerationModel(DBModel):
                 if not target:
                     continue
                 item["target_title"] = target["title"]
-                item["target_link"] = link.format(id=item["target_id"]) if link else None
+                item["target_link"] = link.format(**{**target, "id": item["target_id"]}) if link else None
                 item["current_content"] = target["content"]
                 item["author_id"] = target["author_id"]
 
