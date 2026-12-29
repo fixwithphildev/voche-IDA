@@ -174,6 +174,8 @@ class UserModel(DBModel):
                 "WHERE c.id = m.channel_id AND c.channel_type = 'community_chat' AND m.user_id = $1",
                 user_id,
             )
+            from app.services import mention_service  # it needs this model
+            await mention_service.forget(self.conn, user_id)
             chat_files = await ChatModel(self.conn).drop_files(sender_id=user_id)  # a file often says who made it
             for table in ("user_activity_log", "platform_feedback"):
                 await self.conn.execute(

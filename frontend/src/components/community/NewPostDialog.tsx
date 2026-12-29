@@ -5,9 +5,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
-import { Textarea } from '../ui/textarea';
 import { useCreatePost } from '../../hooks/useCommunity';
+import { useMentions } from '../../hooks/useMentions';
 import type { PostType } from '../../types/db';
+import { MentionTextarea } from './MentionTextarea';
 
 const TYPES: { id: PostType; name: string }[] = [
   { id: 'question', name: 'Question' },
@@ -34,6 +35,7 @@ export function NewPostDialog({ open, onOpenChange, communities, communityId, ca
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
   const [type, setType] = useState<PostType | ''>('');
+  const mentions = useMentions();
   const target = chosen || communityId;
   const createPost = useCreatePost(target);
   const ready = !!(title.trim() && content.trim() && type && target);
@@ -41,10 +43,10 @@ export function NewPostDialog({ open, onOpenChange, communities, communityId, ca
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!ready || createPost.isPending) return;
-    createPost.mutate({ title, content, post_type: type, tags: [] }, {
+    createPost.mutate({ title, content, post_type: type, tags: [], mentions: mentions.idsIn(content) }, {
       onSuccess: () => {
         onOpenChange(false);
-        setChosen(''); setTitle(''); setContent(''); setType('');
+        setChosen(''); setTitle(''); setContent(''); setType(''); mentions.clear();
         onPosted?.();
       },
     });
@@ -88,7 +90,10 @@ export function NewPostDialog({ open, onOpenChange, communities, communityId, ca
           </div>
           <div className="space-y-2">
             <Label htmlFor="post-content">Your text</Label>
-            <Textarea id="post-content" className="min-h-[120px]" value={content} onChange={e => setContent(e.target.value)} placeholder="Share your thoughts or your question..." />
+            <MentionTextarea
+              id="post-content" communityId={target} mentions={mentions} className="min-h-[120px]" value={content} onChange={setContent}
+              placeholder="Share your thoughts or your question..."
+            />
           </div>
           <DialogFooter className="gap-2">
             <Button type="button" variant="outline" className="cursor-pointer" onClick={() => onOpenChange(false)} disabled={createPost.isPending}>Cancel</Button>

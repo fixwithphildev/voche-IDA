@@ -289,7 +289,8 @@ class CommunityModel(DBModel):
                 u.avatar AS author_avatar,
                 {VERIFIED_HCP_SQL},
                 c.name AS community_name,
-                c.slug AS community_slug
+                c.slug AS community_slug,
+                ARRAY(SELECT n.name FROM content_mentions n WHERE n.post_id = fp.post_id AND n.comment_id IS NULL) AS mentions
                 {is_liked_clause}
             FROM forum_posts fp
             JOIN users u ON fp.user_id = u.id
@@ -349,7 +350,8 @@ class CommunityModel(DBModel):
                 cm.moderation_status,
                 cm.is_deleted,
                 cm.created_at,
-                cm.updated_at
+                cm.updated_at,
+                ARRAY(SELECT n.name FROM content_mentions n WHERE n.comment_id = cm.comment_id) AS mentions
                 {is_liked_clause}
             FROM comments cm
             JOIN users u ON cm.user_id = u.id

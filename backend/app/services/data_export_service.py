@@ -218,6 +218,7 @@ LEFT_OUT: Dict[str, str] = {
     "user_profiles.created_at": _TECHNICAL,
     "password_reset_tokens.user_id": "a secret: whoever has it can set a new password",
     "calendar_links.user_id": "a secret: whoever has it can see the person's calendar. They find it on the calendar page",
+    "content_mentions.user_id": "others wrote it. The notifications say who mentioned the person, and where",
     "content_reports.moderator_id": _TEAM_WORK,
     "content_reports.escalation_sent_by": _TEAM_WORK,
     "moderation_actions.moderator_id": _TEAM_WORK,

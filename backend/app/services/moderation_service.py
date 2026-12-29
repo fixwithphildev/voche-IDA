@@ -21,6 +21,7 @@ from app.models.moderation_model import ModerationModel, OPEN_REPORT_STATUSES, R
 from app.schemas.notification import NotificationType
 from app.services import attachment_service as attachments
 from app.services import chat_service as chats
+from app.services import mention_service
 from app.services.audit_service import AuditService
 from app.services.community_space_service import tell_moderators_waiting
 from app.services.item_access import access_to_item
@@ -487,6 +488,9 @@ class ModerationService:
         await attachments.delete(files)
         if message and new_status != old_status:
             await chats.tell_deleted(self.conn, str(message["channel_id"]), str(report["target_id"]))
+
+        if content_target and new_status == VISIBLE and new_status != old_status:
+            await mention_service.tell(self.conn, str(target["post_id"]))
 
         # 5. Tell the author (after the decision is saved; a failed notification doesn't undo it)
         if author_id and author and author.get("status") != "deleted":

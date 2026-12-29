@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
+import { useAuthContext } from '../contexts/AuthContext';
 import { communityService } from '../services/communityService';
 import { moderationService } from '../services/moderationService';
 import type { CreatePostPayload, CreateReplyPayload } from '../services/communityService';
@@ -146,6 +147,19 @@ export function useReplies(communityId: string | undefined, postId: string | und
     queryKey: ['community', communityId, 'posts', postId, 'replies'],
     queryFn: () => communityService.getReplies(communityId!, postId!),
     enabled: !!communityId && !!postId,
+    retry: false,
+  });
+}
+
+/** Whom you can mention with @. Nobody when it fails: then people just write on. */
+export function usePeopleToMention(communityId: string | undefined, postId: string | undefined, search: string, enabled: boolean) {
+  const { isAuthenticated } = useAuthContext();
+  return useQuery({
+    queryKey: ['people-to-mention', communityId, postId, search.trim().toLowerCase()],
+    queryFn: () => communityService.getPeopleToMention(communityId!, search.trim(), postId),
+    enabled: enabled && isAuthenticated && !!communityId,
+    placeholderData: (old, query) => (query?.queryKey[1] === communityId && query?.queryKey[2] === postId ? old : undefined),
+    staleTime: 60_000,
     retry: false,
   });
 }

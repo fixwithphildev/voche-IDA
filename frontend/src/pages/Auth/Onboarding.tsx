@@ -19,7 +19,6 @@ import { useErrorHandler } from '../../hooks/useErrorHandler';
 import userService from '../../services/userService';
 import type { OnboardingDetails } from '../../services/userService';
 import type { UserType } from '../../types/db';
-import { dashboardPathFor } from '../../utils/dashboard';
 import { USER_TYPE_OPTIONS } from '../../utils/userTypes';
 import { VocheLogo } from '../../components/ui/VocheLogo';
 
@@ -62,7 +61,7 @@ export default function Onboarding() {
   const needsRole = !user.user_type || !!user.user_type_needs_review;
 
   if (user.onboarding_completed_at && !needsRole && !isSaving) {
-    return <Navigate to={dashboardPathFor(user.user_type)} replace />;
+    return <Navigate to="/" replace />;
   }
 
   const role = needsRole ? selectedRole : user.user_type;
@@ -76,7 +75,7 @@ export default function Onboarding() {
       await userService.completeOnboarding({ ...(needsRole && role ? { user_type: role } : {}), ...details });
       await queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
       toast.success('Welcome to VOCHE!');
-      navigate(dashboardPathFor(role), { replace: true });
+      navigate('/', { replace: true });
     } catch (error) {
       handleError(error, 'Could not save your details. Please try again.');
       setIsSaving(false);

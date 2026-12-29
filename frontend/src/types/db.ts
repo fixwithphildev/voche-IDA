@@ -61,7 +61,7 @@ export type NotificationType =
   | 'event_reminder' | 'event_update' 
   | 'org_request_update' | 'resource_update'
   | 'survey_available' | 'system_announcement'
-  | 'moderation_action' | 'verification_update' | 'community_update';
+  | 'moderation_action' | 'verification_update' | 'community_update' | 'community_mention';
 export type FeedbackCategory = 'platform' | 'trial' | 'patient' | 'feature' | 'bug' | 'other';
 
 
@@ -288,6 +288,7 @@ export interface ForumPost {
   /** When it is from a community with its own page: /community/<slug> */
   community_slug?: string | null;
   // Only on the post's own page
+  mentions?: string[]; // the names after an @ in the text
   replies_hidden?: boolean; // it was shared from a community this person can't read
   can_share?: boolean; // with other communities, or stop that
 }
@@ -306,6 +307,7 @@ export interface Comment {
   author_name?: string;
   author_is_verified_hcp?: boolean;
   is_liked_by_me?: boolean;
+  mentions?: string[]; // the names after an @ in the text
 }
 
 export interface ContentReport {

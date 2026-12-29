@@ -59,7 +59,7 @@ async def cancel_event(conn, event_id: str, member: Dict[str, Any], reason: Opti
             user_id=str(member["id"]), action="event.cancelled", target_type="event", target_id=event_id,
             metadata={"title": event["title"], "reason": reason, **in_community(event)},
         )
-    message = f"\"{event['title']}\" on {_day(event['event_date'])} is cancelled."
+    message = f"\"{event['title']}\" on {day_in_words(event['event_date'])} is cancelled."
     told = await tell_people(conn, event, str(member["id"]), "An event is cancelled", f"{message} {reason}" if reason else message)
     return {"people_told": told}
 
@@ -102,7 +102,7 @@ def _news(before: Dict[str, Any], after: Dict[str, Any]) -> List[str]:
 
     news = []
     if moment(before) != moment(after):
-        news.append(f"It now starts on {_day(after['event_date'])} at {after['event_time']:%H:%M} ({_clock(after['timezone'])}).")
+        news.append(f"It now starts on {day_in_words(after['event_date'])} at {after['event_time']:%H:%M} ({clock_in_words(after['timezone'])}).")
     if after["location"] != before["location"] and after["location"]:
         news.append(f"The place is now: {after['location']}.")
     if after["virtual_link"] != before["virtual_link"]:
@@ -110,10 +110,10 @@ def _news(before: Dict[str, Any], after: Dict[str, Any]) -> List[str]:
     return news
 
 
-def _day(day: date) -> str:
+def day_in_words(day: date) -> str:
     return f"{day:%A} {day.day} {day:%B %Y}"
 
 
-def _clock(zone: str) -> str:
+def clock_in_words(zone: str) -> str:
     """"Lagos time", like on the website (utils/events.ts)."""
     return f"{zone.split('/')[-1].replace('_', ' ')} time" if "/" in zone else zone

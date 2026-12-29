@@ -1,11 +1,10 @@
 import { useState, useEffect } from 'react';
-import { Link, useParams, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useParams, useNavigate } from 'react-router-dom';
 import { Card } from '../../components/ui/card';
 import { Skeleton } from '../../components/ui/skeleton';
 import { Button } from '../../components/ui/button';
 import { Badge } from '../../components/ui/badge';
 import { Avatar, AvatarFallback } from '../../components/ui/avatar';
-import { Textarea } from '../../components/ui/textarea';
 import {
   ArrowLeft,
   Heart,
@@ -28,6 +27,8 @@ import {
   DialogTitle,
 } from '../../components/ui/dialog';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { MentionText } from '../../components/community/MentionText';
+import { MentionTextarea } from '../../components/community/MentionTextarea';
 import { ReportModal, type ReportTarget } from '../../components/community/ReportModal';
 import { ShareWithCommunities } from '../../components/community/ShareWithCommunities';
 import {
@@ -48,6 +49,7 @@ import {
   useDeletePost,
   useDeleteReply,
 } from '../../hooks/useCommunity';
+import { useMentions } from '../../hooks/useMentions';
 import { useBackTo } from '../../hooks/useBackTo';
 import { useSpace } from '../../hooks/useCommunitySpaces';
 import { usePageTitle } from '../../utils/pageTitle';
@@ -79,6 +81,14 @@ export default function PostDetail() {
   const [isLiked, setIsLiked] = useState(false);
   const [likedReplies, setLikedReplies] = useState<string[]>([]);
   const [replyText, setReplyText] = useState('');
+  const mentions = useMentions();
+
+  // A notification opens the page at the reply it is about: ...#reply-<id>
+  const { hash, key: visit } = useLocation();
+  const pointedAt = replies.find(r => hash === `#reply-${r.comment_id}`)?.comment_id;
+  useEffect(() => {
+    if (pointedAt && post) document.getElementById(`reply-${pointedAt}`)?.scrollIntoView({ block: 'center' });
+  }, [pointedAt, visit, !!post]);
 
   const [reportedItems, setReportedItems] = useState<string[]>([]);
 
@@ -149,8 +159,9 @@ export default function PostDetail() {
       return;
     }
     if (!replyText.trim()) return;
-    await createReply.mutateAsync({ content: replyText });
+    await createReply.mutateAsync({ content: replyText, mentions: mentions.idsIn(replyText) });
     setReplyText('');
+    mentions.clear();
   };
 
   const openReportModal = (type: 'post' | 'comment', targetId: string) => {
@@ -356,7 +367,7 @@ export default function PostDetail() {
             )}
 
             <div className="prose dark:prose-invert max-w-none text-foreground/90 leading-relaxed">
-              <p className="whitespace-pre-wrap break-words">{post.content}</p>
+              <p className="whitespace-pre-wrap break-words"><MentionText text={post.content} names={post.mentions} /></p>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-6 border-t border-dashed">
@@ -430,7 +441,10 @@ export default function PostDetail() {
             }
 
             return (
-              <Card key={reply.comment_id} className="p-6 hover:bg-muted/10 transition-colors border-border/40">
+              <Card
+                key={reply.comment_id} id={`reply-${reply.comment_id}`}
+                className={`p-6 hover:bg-muted/10 transition-colors ${reply.comment_id === pointedAt ? 'border-2 border-primary-color' : 'border-border/40'}`}
+              >
                 <div className="flex gap-4">
                   <Avatar className="w-10 h-10 shadow-sm bg-primary-color shrink-0">
                     <AvatarFallback className="bg-primary-muted text-primary font-bold text-xs">
@@ -486,8 +500,8 @@ export default function PostDetail() {
                       </div>
                     </div>
 
-                    <p className="text-sm text-foreground/90 leading-relaxed mb-4 break-words">
-                      {reply.content}
+                    <p className="text-sm text-foreground/90 leading-relaxed mb-4 whitespace-pre-wrap break-words">
+                      <MentionText text={reply.content} names={reply.mentions} />
                     </p>
 
                     <Button
@@ -525,12 +539,12 @@ export default function PostDetail() {
           <User size={18} /> Add your reply
         </h2>
         <div className="space-y-4">
-          <Textarea
-            id="reply-area"
+          <MentionTextarea
+            id="reply-area" communityId={post.community_id} postId={post.post_id} mentions={mentions}
             aria-labelledby="reply-title"
             placeholder="Share your thoughts, ask questions, or provide support..."
             value={replyText}
-            onChange={(e) => setReplyText(e.target.value)}
+            onChange={setReplyText}
             rows={4}
             className="bg-background resize-none focus-visible:ring-primary"
           />

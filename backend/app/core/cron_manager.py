@@ -207,6 +207,30 @@ async def staff_emails():
 cron_manager.add_job("staff_emails", staff_emails, interval_seconds=3600)
 
 
+EVENT_REMINDERS_LOCK_ID = 74210304  # one process at a time
+
+
+async def event_reminders():
+    """Remind people of the events they registered for: the day before, and shortly before the start."""
+    from app.services.event_reminder_service import send_event_reminders
+
+    pool = PostgresDB.get_pool()
+    if not pool:
+        return
+    async with pool.acquire() as conn:
+        if not await conn.fetchval("SELECT pg_try_advisory_lock($1)", EVENT_REMINDERS_LOCK_ID):
+            return
+        try:
+            reminded = await send_event_reminders(conn)
+        finally:
+            await conn.execute("SELECT pg_advisory_unlock($1)", EVENT_REMINDERS_LOCK_ID)
+        if reminded:
+            logger.info(f"Cron [event_reminders]: reminded {reminded} member(s) of an event")
+
+
+cron_manager.add_job("event_reminders", event_reminders, interval_seconds=3600)
+
+
 MORNING_ROUND_GAP = 600  # seconds: everyone can ask for a round, so it doesn't use the database each time
 _last_round = None
 

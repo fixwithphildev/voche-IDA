@@ -9,6 +9,7 @@ from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_
 from app.models.community_model import CommunityModel, can_view_content
 from app.models.community_share_model import CommunityShareModel
 from app.models.user_model import UserModel
+from app.services import mention_service
 from app.services.audit_service import AuditService
 from app.services.community_space_service import Access, access_to
 from app.services.community_share_service import shows_share_button
@@ -21,6 +22,7 @@ from app.schemas.community import (
     CreatePostRequest,
     EditCommentRequest,
     EditPostRequest,
+    PersonToMention,
     PostDetailsWithReplies,
     PostListResponse,
     CommunitySortOption,
@@ -96,6 +98,13 @@ async def _author_reads(conn, author_id, community_id) -> bool:
     """Someone who left a private community no longer hears what happens there."""
     access = await access_to(conn, {"id": author_id}, community_id=community_id) if author_id else None
     return bool(access and access.can_read)
+
+
+async def _keep_mentions(conn, access: Access, user: dict, item: dict, chosen: List[UUID], post_id, comment_id=None) -> None:
+    """After a change. Only the writer mentions people: not an admin who corrects the text."""
+    chosen = chosen if str(item["user_id"]) == str(user["id"]) else []
+    await mention_service.save(conn, access, item["user_id"], item["content"], chosen, post_id, comment_id)
+    await mention_service.tell(conn, post_id)
 
 
 async def _access_of(conn, target_type: str, target_id: UUID, current_user: dict) -> Optional[Access]:
@@ -235,6 +244,23 @@ async def list_community_posts(
     return result
 
 
+@router.get("/{community_id}/people-to-mention", response_model=List[PersonToMention])
+async def people_to_mention(
+    community_id: UUID,
+    search: Optional[str] = Query(None, max_length=100),
+    post_id: Optional[UUID] = Query(None, description="The discussion they reply in"),
+    conn=Depends(get_connection),
+    current_user: dict = Depends(member_middleware),
+):
+    """Whom you can mention with @: the members of the community, or in an open forum who already wrote in the discussion."""
+    if post_id:
+        _, access = await _visible_post(CommunityModel(conn), post_id, current_user)
+    else:
+        access = await _readable(conn, community_id, current_user)
+    _must_write(access)
+    return await mention_service.suggest(conn, access, current_user["id"], search, post_id)
+
+
 # ----------------------------------------------------------------------
 # 4. CREATE POST IN COMMUNITY
 # ----------------------------------------------------------------------
@@ -261,6 +287,8 @@ async def create_post(
             payload=payload,
             by_moderator=access.can_moderate,
         )
+        await mention_service.save(conn, access, current_user["id"], post["content"], request.mentions, post["post_id"])
+        await mention_service.tell(conn, post["post_id"])
         return {"success": True, "data": post}
     except ValueError as e:
         raise HTTPException(
@@ -318,7 +346,7 @@ async def edit_post(
 ):
     """Edit a post. Only author or admin. Auth required."""
     model = CommunityModel(conn)
-    updates = request.model_dump(exclude_unset=True)
+    updates = request.model_dump(exclude_unset=True, exclude={"mentions"})
     if not updates:
         raise HTTPException(
             status_code=400,
@@ -350,6 +378,7 @@ async def edit_post(
                     "error": {"code": "NOT_FOUND", "message": "Post not found"},
                 },
             )
+        await _keep_mentions(conn, access, current_user, post, request.mentions, post_id)
         await _log_team_change(conn, current_user, "post", str(post_id), "edited", author_id,
                                {"fields": sorted(updates)})
         return {"success": True, "data": post}
@@ -437,10 +466,14 @@ async def reply_to_post(
             else None,
         )
 
-        # TRIGGER NOTIFICATION: COMMUNITY_REPLY (not for a reply held for review)
+        await mention_service.save(conn, access, current_user["id"], request.content, request.mentions, post_id, comment["comment_id"])
+        mentioned = await mention_service.tell(conn, post_id)
+
+        # TRIGGER NOTIFICATION: COMMUNITY_REPLY (not for a reply held for review, or to a writer who just heard they are in it)
         try:
             post = await model.get_post_details(str(post_id))
             if comment["moderation_status"] == "approved" and post and post["user_id"] != current_user["id"] \
+                    and str(post["user_id"]) not in mentioned \
                     and await _author_reads(conn, post["user_id"], post["community_id"]):
                 notif_service = NotificationService(conn)
                 await notif_service.notify_user(
@@ -499,6 +532,7 @@ async def edit_reply(
                     "error": {"code": "NOT_FOUND", "message": "Comment not found"},
                 },
             )
+        await _keep_mentions(conn, access, current_user, comment, request.mentions, comment["post_id"], comment_id)
         await _log_team_change(conn, current_user, "comment", str(comment_id), "edited", author_id)
         return comment
     except PermissionError as e:

@@ -4,7 +4,6 @@ import Cookies from 'universal-cookie';
 import { toast } from 'sonner';
 import { authService } from '../services/authService';
 import type { User, LoginRequest, RegisterRequest } from '../types/db';
-import { dashboardPathFor } from '../utils/dashboard';
 
 const cookies = new Cookies();
 
@@ -56,7 +55,7 @@ export function useAuth() {
       }
       // Invalidate and refetch immediately
       await queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
-      navigate(dashboardPathFor(data.user_type));
+      navigate('/');
     },
   });
 
@@ -70,7 +69,7 @@ export function useAuth() {
       }
       await queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
       // A new Google user has no role yet: the onboarding wizard asks for it
-      navigate(data.user_type ? dashboardPathFor(data.user_type) : '/onboarding');
+      navigate(data.user_type ? '/' : '/onboarding');
     },
   });
 

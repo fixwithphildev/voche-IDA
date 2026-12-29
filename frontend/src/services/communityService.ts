@@ -9,11 +9,21 @@ export interface CreatePostPayload {
   content: string;
   post_type: string;
   tags: string[];
+  /** Whose name is in the text, after an @ */
+  mentions?: string[];
 }
 
 export interface CreateReplyPayload {
   content: string;
   parent_comment_id?: string;
+  mentions?: string[];
+}
+
+export interface PersonToMention {
+  user_id: string;
+  display_name: string;
+  avatar?: string | null;
+  is_verified_hcp: boolean;
 }
 
 
@@ -97,6 +107,10 @@ export const communityService = {
       COMMUNITY.REPLIES(communityId, postId),
     );
     return response.data;
+  },
+
+  async getPeopleToMention(communityId: string, search: string, postId?: string): Promise<PersonToMention[]> {
+    return (await apiClient.get(COMMUNITY.PEOPLE_TO_MENTION(communityId), { params: { search: search || undefined, post_id: postId } })).data;
   },
 
   async createReply(

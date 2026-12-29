@@ -253,12 +253,18 @@ class NotificationService:
                 "message": data.get("message", "There is an update on one of your communities."),
                 "link": data.get("link"),
             },
+            # Someone wrote @ and your name (mention_service writes the wording)
+            NotificationType.COMMUNITY_MENTION: {
+                "title": data.get("title", "You are mentioned"),
+                "message": data.get("message", "Someone mentioned you in a discussion."),
+                "link": data.get("link"),
+            },
 
-            # Events
+            # Events (event_reminder_service writes the wording of the reminders)
             NotificationType.EVENT_REMINDER: {
-                "title": f"Upcoming Event: {data.get('event_title')}",
-                "message": f"Your registered event is starting in {data.get('hours', '24')} hours. Don't miss out!",
-                "link": f"/events/{data.get('event_id')}",
+                "title": data.get("title", "Reminder of an event"),
+                "message": data.get("message", "An event you registered for is about to start."),
+                "link": data.get("link"),
             },
             NotificationType.EVENT_UPDATE: {
                 "title": data.get("title") or "Event Update",

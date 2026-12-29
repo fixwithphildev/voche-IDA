@@ -717,6 +717,20 @@ COMMENT ON COLUMN comments.parent_comment_id IS 'NULL for top-level comments, re
 
 
 -- -----------------------------------------------------------------------------
+-- content_mentions: Who is mentioned with @ in a post or reply (migration 049)
+-- -----------------------------------------------------------------------------
+CREATE TABLE content_mentions (
+    mention_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    post_id UUID NOT NULL REFERENCES forum_posts(post_id) ON DELETE CASCADE,
+    comment_id UUID REFERENCES comments(comment_id) ON DELETE CASCADE,  -- NULL: in the post itself
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name VARCHAR(100) NOT NULL,   -- as it is in the text
+    told_at TIMESTAMPTZ,          -- NULL until the text is published
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+
+-- -----------------------------------------------------------------------------
 -- content_reports: User-flagged content for moderation
 -- -----------------------------------------------------------------------------
 -- Purpose: Allow users to report inappropriate content
@@ -1536,6 +1550,8 @@ CREATE TABLE event_registrations (
     -- Registration Details
     status VARCHAR(50) DEFAULT 'registered',      -- registered, attended, no_show, cancelled
     confirmation_sent BOOLEAN DEFAULT FALSE,
+    day_reminder_for TIMESTAMPTZ,                 -- the start that the last reminder was about: if the event moves,
+    soon_reminder_for TIMESTAMPTZ,                -- people are reminded of the new one (migration 049)
     
     -- Timestamps
     registered_at TIMESTAMPTZ DEFAULT NOW(),
@@ -1977,7 +1993,8 @@ CREATE TABLE notifications (
         'community_reply', 'community_like', 
         'event_reminder', 'event_update', 'org_request_update', 
         'resource_update', 'survey_available', 'system_announcement',
-        'verification_update', 'moderation_action', 'request_update', 'connection_update', 'community_update'
+        'verification_update', 'moderation_action', 'request_update', 'connection_update', 'community_update',
+        'community_mention'
     ))
 );
 

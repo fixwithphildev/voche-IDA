@@ -6,7 +6,7 @@ import { Card } from '../components/ui/card';
 import { Button } from '../components/ui/button';
 import { Badge } from '../components/ui/badge';
 import {
-  Bell, Check, Trash2, MessageSquare,
+  AtSign, Bell, Check, Trash2, MessageSquare,
   FlaskConical, Calendar, Info, Clock, ShieldAlert, BadgeCheck, BookOpen, Building2, Users,
 } from 'lucide-react';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -85,6 +85,7 @@ export default function Notifications() {
       case 'trial_alert': return FlaskConical;
       case 'community_reply':
       case 'community_like': return MessageSquare;
+      case 'community_mention': return AtSign;
       case 'community_update': return Users;
       case 'event_reminder':
       case 'event_update': return Calendar;
@@ -102,6 +103,7 @@ export default function Notifications() {
       case 'trial_match':
       case 'trial_alert': return 'bg-primary-color/10 text-primary-color';
       case 'community_reply':
+      case 'community_mention':
       case 'community_update':
       case 'community_like': return 'bg-secondary text-secondary-foreground';
       case 'event_reminder':
@@ -137,7 +139,7 @@ export default function Notifications() {
       />
 
       <div className="flex flex-col sm:flex-row justify-between items-center gap-4 bg-muted/30 p-4 rounded-xl border border-muted/50">
-        <div className="flex gap-2">
+        <div className="flex flex-wrap justify-center gap-2">
           <Button
             variant={filter === 'all' ? 'default' : 'outline'}
             aria-pressed={filter === 'all'}
@@ -163,7 +165,7 @@ export default function Notifications() {
           </Button>
         </div>
 
-        <div className="flex gap-2">
+        <div className="flex flex-wrap justify-center gap-2">
           {notifications.some((n: any) => !n.read) && (
             <Button
               variant="ghost"
@@ -267,7 +269,7 @@ export default function Notifications() {
                         )}
                       </div>
                     </div>
-                    <p className={`text-sm ${!notification.read ? 'text-foreground/90' : 'text-muted-foreground'} pr-8 line-clamp-2`}>
+                    <p className={`text-sm ${!notification.read ? 'text-foreground/90' : 'text-muted-foreground'} pr-12 break-words`}>
                       {notification.message}
                     </p>
                   </div>

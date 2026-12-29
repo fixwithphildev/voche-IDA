@@ -1,6 +1,6 @@
 from datetime import datetime
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Annotated, Any, Dict, List, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, ConfigDict
@@ -123,6 +123,7 @@ class CommentResponse(BaseModel):
     author_is_verified_hcp: bool = False
     likes_count: int = 0
     is_liked_by_me: bool = False
+    mentions: List[str] = []  # the names after an @ in the text
     moderation_status: str = "approved"
     is_deleted: bool = False
     created_at: Optional[datetime] = None
@@ -155,6 +156,7 @@ class PostDetailsResponse(BaseModel):
     community_name: Optional[str] = None
     community_slug: Optional[str] = None
     is_liked_by_me: bool = False
+    mentions: List[str] = []  # the names after an @ in the text
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -169,25 +171,40 @@ class PostDetailsWithReplies(BaseModel):
 # ----------------------------------------------------------------------
 # Request Schemas
 # ----------------------------------------------------------------------
+# Who is mentioned with @ in the text. Someone counts only if "@" and their name is in it
+Mentions = Annotated[List[UUID], Field(default_factory=list, max_length=10)]
+
+
+class PersonToMention(BaseModel):
+    user_id: UUID
+    display_name: str
+    avatar: Optional[str] = None
+    is_verified_hcp: bool = False
+
+
 class CreatePostRequest(BaseModel):
     title: str = Field(..., min_length=5, max_length=500)
     content: str = Field(..., min_length=10)
     post_type: Optional[PostType] = PostType.discussion
     tags: Optional[List[str]] = Field(default_factory=list)
+    mentions: Mentions
 
 
 class EditPostRequest(BaseModel):
     title: Optional[str] = Field(None, min_length=5, max_length=500)
     content: Optional[str] = Field(None, min_length=10)
+    mentions: Mentions  # only the new ones
 
 
 class CreateCommentRequest(BaseModel):
     content: str = Field(..., min_length=1)
     parent_comment_id: Optional[UUID] = None
+    mentions: Mentions
 
 
 class EditCommentRequest(BaseModel):
     content: str = Field(..., min_length=1)
+    mentions: Mentions  # only the new ones
 
 
 class ReportResponse(BaseModel):

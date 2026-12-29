@@ -23,6 +23,7 @@ class NotificationType(str, Enum):
     COMMUNITY_REPLY = "community_reply"
     COMMUNITY_LIKE = "community_like"
     COMMUNITY_UPDATE = "community_update"
+    COMMUNITY_MENTION = "community_mention"
 
     # Events
     EVENT_REMINDER = "event_reminder"
@@ -112,6 +113,7 @@ class NotificationPreferences(BaseModel):
             NotificationType.COMMUNITY_REPLY: True,
             NotificationType.COMMUNITY_LIKE: True,
             NotificationType.COMMUNITY_UPDATE: True,
+            NotificationType.COMMUNITY_MENTION: True,
             NotificationType.EVENT_REMINDER: True,
             NotificationType.EVENT_UPDATE: True,
             NotificationType.ORG_REQUEST_UPDATE: True,
