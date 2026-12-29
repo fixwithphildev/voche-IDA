@@ -82,6 +82,16 @@ async def test_new_and_changed_trials_get_place_codes(client):
         assert await conn.fetchval(codes, synced) == ["UG"]
 
 
+async def test_a_resync_moves_derived_place_codes_but_keeps_chosen_ones(client):
+    synced = await trial("Synced", countries=("Kenya",))
+    chosen = await trial("Chosen", countries=("Kenya",))
+    move = "UPDATE clinical_trials SET countries = '[\"Uganda\"]' WHERE trial_id = $1 RETURNING place_codes"
+    async with PostgresDB.get_pool().acquire() as conn:
+        await conn.execute("UPDATE clinical_trials SET place_codes = '{US}' WHERE trial_id = $1", chosen)
+        assert await conn.fetchval(move, synced) == ["UG"]
+        assert await conn.fetchval(move, chosen) == ["US"]
+
+
 async def test_block_topics_rejects_unknown_block_type(client):
     async with PostgresDB.get_pool().acquire() as conn:
         topic_id = await conn.fetchval(
@@ -115,8 +125,15 @@ async def test_sample_data_has_topics_and_trial_place_codes(setup_test_db):
         assert [(r["slug"], r["status"], r["nct_id"]) for r in linked] == [
             ("hiv", "Recruiting", None), ("malaria", "Recruiting", None),
         ]
-        assert linked[0]["title"] == "HIV Long-Acting Prevention Study"
+        assert linked[0]["title"] == "Sample: HIV Long-Acting Prevention Study"
         assert linked[0]["place_codes"] == ["KE", "UG"]
+        samples = await conn.fetch(
+            "SELECT title, sponsor FROM clinical_trials WHERE nct_id IS NULL ORDER BY title"
+        )
+        assert [tuple(r) for r in samples] == [
+            ("Sample: HIV Long-Acting Prevention Study", "Sample Research Network"),
+            ("Sample: Malaria Prevention in Young Children Study", "Sample Research Network"),
+        ]
         # Every trial whose disease area is a topic is linked to it
         assert await conn.fetchval("""
             SELECT COUNT(*) FROM clinical_trials c JOIN topics t ON lower(t.name) = lower(c.disease_area)

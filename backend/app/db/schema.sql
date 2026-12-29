@@ -1780,11 +1780,16 @@ LANGUAGE sql IMMUTABLE AS $$
     ) AS found
 $$;
 
--- New and synced trials get their place codes too. Codes that were set by hand are kept.
+-- New and synced trials get their place codes too. When countries change, codes that came from
+-- the old countries follow them; codes that were set by hand are kept.
 CREATE OR REPLACE FUNCTION fill_trial_place_codes() RETURNS trigger AS $$
 BEGIN
     IF NEW.place_codes = '{}' THEN
         NEW.place_codes := place_codes_from_countries(NEW.countries);
+    ELSIF TG_OP = 'UPDATE' THEN  -- OLD only exists on update
+        IF NEW.place_codes = OLD.place_codes AND OLD.place_codes = place_codes_from_countries(OLD.countries) THEN
+            NEW.place_codes := place_codes_from_countries(NEW.countries);
+        END IF;
     END IF;
     RETURN NEW;
 END $$ LANGUAGE plpgsql;
