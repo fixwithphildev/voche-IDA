@@ -1,9 +1,11 @@
-"""An event for someone's own calendar: when it really starts, and the file that iPhone, Outlook and others open."""
+"""Events for someone's own calendar: when each one really starts, and the files that iPhone, Outlook and others open. A
+file has one event, or all those of a member: their calendar program reads that one again and again, through a private link."""
 import hashlib
 import hmac
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
+from uuid import UUID
 
 import jwt
 
@@ -49,6 +51,21 @@ def key_opens(key: Optional[str], event_id: Any) -> bool:
     return claims["sub"] == str(event_id)
 
 
+def link_key(link_id: UUID) -> str:
+    """What opens the calendar of a member (calendar_links). It works until they make a new link or remove it."""
+    signature = hmac.new(_signing_key(), b"calendar of a member " + link_id.bytes, hashlib.sha256).hexdigest()
+    return f"{link_id.hex}{signature[:32]}"
+
+
+def link_in(key: str) -> Optional[UUID]:
+    """The link a key was made for. None when we didn't make it."""
+    try:
+        link_id = UUID(key[:32])
+    except ValueError:
+        return None
+    return link_id if hmac.compare_digest(link_key(link_id).encode(), key.encode()) else None
+
+
 def _text(value: str) -> str:
     value = value.replace("\r\n", "\n").replace("\r", "\n")
     value = re.sub(r"[\x00-\x09\x0b-\x1f\x7f]", " ", value)
@@ -66,30 +83,43 @@ def _folded(line: str) -> str:
     return "\r\n ".join([*parts, part])
 
 
-def calendar_file(event: Dict[str, Any]) -> str:
-    """The event in the iCalendar format (RFC 5545). In UTC: each calendar shows it at the hour where the person is."""
+def _entry(event: Dict[str, Any]) -> List[str]:
+    """In UTC: each calendar shows it at the hour where the person is. An event without a known hour takes the whole day."""
     def moment(value: datetime) -> str:
         return value.astimezone(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
-    start = event["starts_at"]
+    start, day = event["starts_at"], event["event_date"]
+    is_cancelled = event["status"] == "cancelled"
     page = f"{settings.frontend_url.rstrip('/')}/events/{event['event_id']}"
-    lines = [
-        "BEGIN:VCALENDAR",
-        "VERSION:2.0",
-        "PRODID:-//VOCHE//Events//EN",
+    return [
         "BEGIN:VEVENT",
         f"UID:{event['event_id']}@voche.org",
         f"DTSTAMP:{moment(datetime.now(timezone.utc))}",
-        f"DTSTART:{moment(start)}",
-        f"DTEND:{moment(start + LENGTH)}",
-        f"SUMMARY:{_text(event['title'])}",
+        f"DTSTART:{moment(start)}" if start else f"DTSTART;VALUE=DATE:{day:%Y%m%d}",
+        f"DTEND:{moment(start + LENGTH)}" if start else f"DTEND;VALUE=DATE:{day + timedelta(days=1):%Y%m%d}",
+        f"SUMMARY:{'Cancelled: ' if is_cancelled else ''}{_text(event['title'])}",
         f"DESCRIPTION:{_text(event['description'])}\\n\\n{_text(page)}",
         *([f"LOCATION:{_text(event['location'])}"] if event.get("location") else []),
+        *(["STATUS:CANCELLED"] if is_cancelled else []),
         f"URL:{page}",
         "END:VEVENT",
-        "END:VCALENDAR",
     ]
+
+
+def _file(lines: List[str]) -> str:
+    """In the iCalendar format (RFC 5545)."""
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//VOCHE//Events//EN", *lines, "END:VCALENDAR"]
     return "".join(f"{_folded(line)}\r\n" for line in lines)
+
+
+def calendar_file(event: Dict[str, Any]) -> str:
+    return _file(_entry(event))
+
+
+def calendar_of_member(events: List[Dict[str, Any]]) -> str:
+    """Asks the calendar program to look for changes a few times a day. Google decides that for itself."""
+    about = ["X-WR-CALNAME:VOCHE", "REFRESH-INTERVAL;VALUE=DURATION:PT6H", "X-PUBLISHED-TTL:PT6H"]
+    return _file([*about, *(line for event in events for line in _entry(event))])
 
 
 def file_name(event: Dict[str, Any]) -> str:

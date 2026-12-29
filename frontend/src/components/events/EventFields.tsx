@@ -10,7 +10,7 @@ import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Textarea } from '../ui/textarea';
 import { useTheme } from '../../contexts/ThemeContext';
-import { today } from '../../utils/events';
+import { today } from '../../utils/days';
 import type { EventSuggestion, EventType } from '../../types/db';
 
 const EVENT_TYPES: { value: EventType; label: string }[] = [

@@ -12,7 +12,7 @@ from datetime import date
 from app.models.base_model import DBModel
 from app.models.community_share_model import shown_in
 from app.services.community_space_service import Access
-from app.services.item_access import COMMUNITY_COLUMNS, readable_sql
+from app.services.item_access import COMMUNITY_COLUMNS, for_member_sql, readable_sql
 
 DETAIL_COLUMNS = f"""
     event_id, title, description, event_date, event_time,
@@ -80,8 +80,10 @@ class EventModel(DBModel):
         status: Optional[str] = None,
         user_id: Optional[str] = None,
         community_id: Optional[str] = None,
+        member: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """The events of one community (check first who may read it), or those for all of VOCHE. With what others shared."""
+        """The events of one community (check first who may read it), or those for all of VOCHE. With what others shared.
+        member: those for all of VOCHE and of every community this person is in, for their calendar."""
         params: list = []
 
         def add_param(value: Any) -> str:
@@ -89,7 +91,13 @@ class EventModel(DBModel):
             return f"${len(params)}"
 
         conditions = ["e.approval_status = 'approved'"]
-        conditions.append(shown_in("event", "e", add_param(community_id) if community_id else None))
+        in_my_communities = ""
+        if member:
+            me = add_param(member)
+            conditions.append(for_member_sql("event", "e", me))
+            in_my_communities = f", COALESCE({for_member_sql('event', 'e', me, only_mine=True)}, FALSE) AS in_my_communities"
+        else:
+            conditions.append(shown_in("event", "e", add_param(community_id) if community_id else None))
 
         if event_type:
             ph = add_param(event_type)
@@ -139,7 +147,7 @@ class EventModel(DBModel):
                 e.event_id, e.title, e.event_date, e.event_time, e.timezone,
                 e.type, e.organizer, e.location, e.participants, e.status,
                 e.registration_deadline, e.recording_link,
-                LEFT(e.description, 300) AS description, {COMMUNITY_COLUMNS.format(table='e')}
+                LEFT(e.description, 300) AS description, {COMMUNITY_COLUMNS.format(table='e')}{in_my_communities}
             FROM events e
             {where_clause}
             ORDER BY {order_by}

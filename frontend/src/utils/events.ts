@@ -1,8 +1,5 @@
 import type { Event } from '../types/db';
-
-/** YYYY-MM-DD where the visitor is. */
-const dayHere = (moment: Date) => new Date(moment.getTime() - moment.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-export const today = () => dayHere(new Date());
+import { dayOf, today } from './days';
 
 /** Nobody can register any more: the deadline has passed, or the event has started. */
 export const isEventPassed = (event: Event) => {
@@ -33,27 +30,34 @@ export function isEventOver(event: Event): boolean {
   if (event.status === 'completed') return true;
   if (!event.starts_at) return event.event_date < today();
   const start = new Date(event.starts_at);
-  return dayHere(start) < today() && Date.now() > start.getTime() + 3 * HOUR;
+  return dayOf(start) < today() && Date.now() > start.getTime() + 3 * HOUR;
 }
 
 /** Its day on the calendar of the organiser. A date alone would count as midnight in London: a day too early in America. */
 export const eventDay = (event: Event) => new Date(`${event.event_date}T00:00`);
 
+/** Its day on the calendar of the visitor, which can be the day before or after. YYYY-MM-DD */
+export const dayForMe = (event: Pick<Event, 'starts_at' | 'event_date'>) => event.starts_at ? dayOf(new Date(event.starts_at)) : event.event_date;
+
 const CLOCK: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
 
 /** "4:00 PM UTC" or "4:00 PM Lagos time": the clock of the organiser. */
-export function eventTime(event: Event): string {
+export function eventTime(event: Pick<Event, 'event_date' | 'event_time' | 'timezone'>): string {
   const zone = event.timezone ?? '';
   const place = zone.includes('/') ? `${zone.split('/').pop()!.replace(/_/g, ' ')} time` : zone;
   return `${new Date(`${event.event_date}T${event.event_time}`).toLocaleTimeString(undefined, CLOCK)} ${place}`.trim();
 }
+
+/** "3:00 PM" on the clock of the visitor, or on that of the organiser when its time zone is unknown. */
+export const timeHere = (event: Pick<Event, 'starts_at' | 'event_date' | 'event_time' | 'timezone'>) =>
+  event.starts_at ? new Date(event.starts_at).toLocaleTimeString(undefined, CLOCK) : eventTime(event);
 
 /** The same moment on the clock of the visitor, with the day when that is another one. Null when both clocks agree. */
 export function timeForMe(event: Event): string | null {
   if (!event.starts_at) return null;
   const start = new Date(event.starts_at);
   if (start.getTime() === new Date(`${event.event_date}T${event.event_time}`).getTime()) return null;
-  return dayHere(start) === event.event_date ? start.toLocaleTimeString(undefined, CLOCK) : startForMe(event.starts_at);
+  return dayOf(start) === event.event_date ? start.toLocaleTimeString(undefined, CLOCK) : startForMe(event.starts_at);
 }
 
 /** The server only allows a recording from the day of the event on. */

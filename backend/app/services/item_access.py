@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 
 from app.core.errors import ApprovalError
 from app.core.roles import is_admin, is_security
-from app.models.community_share_model import KINDS, CommunityShareModel
+from app.models.community_share_model import KINDS, CommunityShareModel, shown_in
 from app.services.community_space_service import READABLE_SQL, Access, access_to
 
 # For a query on a table with a community_id. The page of the item links back to its community
@@ -21,6 +21,21 @@ COMMUNITY_COLUMNS = """
     (SELECT c.slug FROM communities c WHERE c.community_id = {table}.community_id) AS community_slug,
     (SELECT c.name FROM communities c WHERE c.community_id = {table}.community_id) AS community_name
 """
+
+
+# The communities, committees and working groups that the person in parameter {me} is in
+MY_COMMUNITIES_SQL = """(SELECT my.community_id FROM community_members my JOIN communities mine ON mine.community_id = my.community_id
+    WHERE my.user_id = {me}::uuid AND my.status = 'active' AND mine.is_active)"""
+
+
+def for_member_sql(kind: str, item: str, me: str, only_mine: bool = False) -> str:
+    """An event or resource of a community this person (me) is in, or shared with one. Without only_mine also what is for
+    all of VOCHE. Not what they could read in communities they never joined."""
+    key, mine = KINDS[kind].key, MY_COMMUNITIES_SQL.format(me=me)
+    return f"""({item}.community_id IN {mine} OR EXISTS (
+        SELECT 1 FROM community_shares s JOIN communities home ON home.community_id = s.shared_from AND home.is_active
+        WHERE s.{key} = {item}.{key} AND s.status = 'accepted' AND s.shared_with IN {mine})
+        {'' if only_mine else f'OR {shown_in(kind, item, None)}'})"""
 
 
 def shared_sql(kind: str, item: str, me: str) -> str:

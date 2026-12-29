@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Skeleton } from '../../components/ui/skeleton';
 import { Card } from '../../components/ui/card';
@@ -185,12 +185,17 @@ export default function Events() {
         badgeText={`${count('upcoming')} upcoming ${count('upcoming') === 1 ? 'event' : 'events'}`}
         action={
           isAuthenticated ? (
-            <SuggestEventModal>
-              <Button variant="hero" className="gap-2 font-semibold transition-transform hover:scale-105 cursor-pointer">
-                <Plus size={20} className="stroke-[3px]" />
-                Suggest Event
+            <div className="flex flex-wrap gap-3">
+              <SuggestEventModal>
+                <Button variant="hero" className="gap-2 font-semibold transition-transform hover:scale-105 cursor-pointer">
+                  <Plus size={20} className="stroke-[3px]" />
+                  Suggest Event
+                </Button>
+              </SuggestEventModal>
+              <Button asChild variant="outline" className="border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white">
+                <Link to="/calendar"><Calendar /> My calendar</Link>
               </Button>
-            </SuggestEventModal>
+            </div>
           ) : (
             <Button
               variant="hero"

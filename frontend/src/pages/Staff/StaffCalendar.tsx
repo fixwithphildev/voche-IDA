@@ -7,23 +7,20 @@ import { Card } from '../../components/ui/card';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '../../components/ui/dialog';
+import { MonthGrid } from '../../components/calendar/MonthGrid';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
 import { staffService, type CalendarEntry, type StaffMe } from '../../services/staffService';
+import { addDays, addMonths, clock, longDay, monthDays, monthName, myTimeZone, shortDay, today } from '../../utils/days';
 import { EmptyState, LoadingCards } from '../Admin/AdminParts';
 import { useDialogClasses } from '../Admin/adminUtils';
 import CalendarDialog from './CalendarDialog';
-import {
-  addDays, addMonths, ALL_KINDS, clock, googleLink, inOneDay, KINDS, longDay, monthDays, monthName, myTimeZone, onMyDays, repeatText, shortDay, titleOf,
-} from './calendarDays';
+import { ALL_KINDS, googleLink, inOneDay, KINDS, onMyDays, repeatText, titleOf } from './calendarDays';
 import PickOne from './PickOne';
-import { dayText, newsFor, shortName, STAFF_KEY, today } from './staffRoles';
+import { dayText, newsFor, shortName, STAFF_KEY } from './staffRoles';
 
 type Kind = CalendarEntry['kind'];
 /** With the days it is on for me. */
 type Shown = CalendarEntry & { first: string; last: string };
-
-const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const FIT = 3; // in one day of the month
 
 /** Meetings, deadlines, events, days off, who is away, the tasks that are due, and the deadlines of my calls for proposals and projects. */
 export default function StaffCalendar({ me, onOpenTask, onOpenCall, onOpenProject, onOpenNotes }: {
@@ -116,14 +113,12 @@ export default function StaffCalendar({ me, onOpenTask, onOpenCall, onOpenProjec
 
       <div className={`grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] items-start ${calendar.isPlaceholderData ? 'opacity-60' : ''}`} aria-busy={calendar.isPlaceholderData}>
         <div className="space-y-2">
-          <Card className="overflow-hidden p-0">
-            <div className="grid grid-cols-7 border-b border-[hsl(var(--border))]" aria-hidden>
-              {WEEKDAYS.map(name => <span key={name} className="py-2 text-center text-xs font-semibold text-muted-foreground">{name}</span>)}
-            </div>
-            <div className="grid grid-cols-7 gap-px bg-[hsl(var(--border))]">
-              {days.map(d => <MonthDay key={d} day={d} entries={on(d)} outside={!d.startsWith(month)} chosen={d === day} onChoose={() => setDay(d)} />)}
-            </div>
-          </Card>
+          <MonthGrid
+            month={month} chosen={day} onChoose={setDay}
+            itemsOn={d => on(d).map(e => ({
+              key: `${e.id}${e.day}`, title: titleOf(e), short: e.kind === 'away' ? (e.is_mine ? 'You' : e.person_name ?? undefined) : undefined, ...KINDS[e.kind],
+            }))}
+          />
           <p className="text-sm text-muted-foreground">Times are in your time zone, {myTimeZone()}.</p>
         </div>
 
@@ -185,39 +180,6 @@ const when = (e: Shown) => [
 ].filter(Boolean).join(' · ');
 
 const notesText = (e: Shown) => e.notes_id ? 'Meeting notes' : e.first > today() ? 'Write the agenda' : 'Write notes';
-
-function MonthDay({ day, entries, outside, chosen, onChoose }: { day: string; entries: Shown[]; outside: boolean; chosen: boolean; onChoose: () => void }) {
-  const isToday = day === today();
-  const fits = entries.length > FIT ? entries.slice(0, FIT - 1) : entries;
-  return (
-    <button
-      type="button" onClick={onChoose} aria-pressed={chosen} aria-current={isToday ? 'date' : undefined}
-      aria-label={`${longDay(day)}${entries.length ? `: ${entries.map(titleOf).join(', ')}` : ''}`}
-      className={`relative min-w-0 min-h-14 md:min-h-28 p-1 flex flex-col gap-1 text-left cursor-pointer bg-card hover:bg-muted focus-visible:z-10 ${
-        chosen ? 'z-[1] ring-2 ring-inset ring-primary-color' : ''}`}
-    >
-      <span className={`self-center md:self-start min-w-7 h-7 px-1 rounded-full text-sm flex items-center justify-center ${
-        isToday ? 'bg-primary-color text-primary-foreground font-semibold' : outside ? 'text-muted-foreground' : 'font-medium'}`}
-      >
-        {Number(day.slice(8))}
-      </span>
-      {/* On a phone there is only room for a dot each */}
-      <span className="flex md:hidden justify-center gap-0.5 flex-wrap">
-        {entries.slice(0, 4).map(e => <span key={`${e.id}${e.day}`} className={`w-2 h-2 rounded-full ${KINDS[e.kind].tone} bg-current`} />)}
-      </span>
-      {fits.map(e => {
-        const Icon = KINDS[e.kind].icon;
-        return (
-          <span key={`${e.id}${e.day}`} className={`hidden md:flex gap-1 rounded px-1.5 py-0.5 text-xs font-medium min-w-0 ${KINDS[e.kind].tone}`}>
-            <Icon size={12} className="hidden xl:block shrink-0 mt-0.5" aria-hidden />
-            <span className="line-clamp-2 break-words min-w-0">{e.kind === 'away' ? (e.is_mine ? 'You' : e.person_name) : titleOf(e)}</span>
-          </span>
-        );
-      })}
-      {entries.length > fits.length && <span className="hidden md:block px-1.5 text-xs text-muted-foreground">+{entries.length - fits.length} more</span>}
-    </button>
-  );
-}
 
 function Entry({ entry: e, severalBodies, onEdit, onRemove, onOpen, onNotes }: {
   entry: Shown; severalBodies: boolean; onEdit: () => void; onRemove: () => void; onOpen: () => void; onNotes: () => void;

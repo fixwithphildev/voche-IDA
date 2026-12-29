@@ -293,6 +293,19 @@ CREATE TABLE directory_profiles (
 );
 
 
+-- -----------------------------------------------------------------------------
+-- calendar_links: The private link that opens someone's calendar in their own calendar app (migration 048)
+-- -----------------------------------------------------------------------------
+-- The link itself is not kept: it is made from link_id and a secret of the server. A new one takes the place of the old.
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE calendar_links (
+    user_id UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    link_id UUID NOT NULL UNIQUE DEFAULT uuid_generate_v4(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+
 -- ============================================================================
 -- 3. CLINICAL TRIALS
 -- ============================================================================

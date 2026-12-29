@@ -17,7 +17,7 @@ import { useAuthContext } from '../../contexts/AuthContext';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
 import type { Space } from '../../services/communitySpaceService';
 import { eventService } from '../../services/eventService';
-import { today } from '../../utils/events';
+import { today } from '../../utils/days';
 import { EMPTY_EVENT, EventFields, eventReady, eventToSend } from './EventFields';
 import { NO_RECORDING, RecordingFields, recordingReady } from './RecordingFields';
 

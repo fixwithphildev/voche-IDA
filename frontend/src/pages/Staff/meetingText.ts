@@ -1,5 +1,5 @@
 import type { MeetingValues, NewsAudience } from '../../services/staffService';
-import { longDay } from './calendarDays';
+import { longDay } from '../../utils/days';
 
 /** "Tuesday 12 January 2027" */
 export const fullDay = (day: string) => `${longDay(day)} ${day.slice(0, 4)}`;

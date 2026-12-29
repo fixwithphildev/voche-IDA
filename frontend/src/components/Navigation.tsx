@@ -251,6 +251,12 @@ export default function Navigation() {
                   </DropdownMenuItem>
                 )}
 
+                <DropdownMenuItem onClick={() => navigate("/calendar")}
+                  className="px-4 py-2.5 rounded-xl focus:bg-primary-color/10 focus:text-primary-color cursor-pointer transition-colors gap-3">
+                  <Calendar className="h-4 w-4 opacity-70" />
+                  <span className="font-bold text-xs">My calendar</span>
+                </DropdownMenuItem>
+
                 <DropdownMenuItem onClick={() => navigate("/directory")}
                   className="px-4 py-2.5 rounded-xl focus:bg-primary-color/10 focus:text-primary-color cursor-pointer transition-colors gap-3">
                   <Contact className="h-4 w-4 opacity-70" />

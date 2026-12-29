@@ -294,6 +294,14 @@ export const STAFF = {
   DASHBOARD_EXPORT: `${API_BASE}/staff/dashboard/export`,
 };
 
+/** The home page of a member */
+export const HOME = {
+  FEED: `${API_BASE}/home/feed`,
+  CALENDAR: `${API_BASE}/home/calendar`,
+  CALENDAR_LINK: `${API_BASE}/home/calendar-link`,
+  CALENDAR_FILE: (key: string) => `${API_BASE}/home/calendar/${key}.ics`,
+};
+
 export const EVENTS = {
   LIST: `${API_BASE}/events/`,
   DETAILS: (id: string) => `${API_BASE}/events/${id}`,

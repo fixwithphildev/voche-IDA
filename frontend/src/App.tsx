@@ -25,6 +25,7 @@ const Resources = lazy(() => import('./pages/Resources/Resources'));
 const ResourceDetails = lazy(() => import('./pages/Resources/ResourceDetails'));
 const Events = lazy(() => import('./pages/Events/Events'));
 const EventDetails = lazy(() => import('./pages/Events/EventDetails'));
+const MyCalendar = lazy(() => import('./pages/Calendar/MyCalendar'));
 const Assistant = lazy(() => import('./pages/Assistant'));
 const PatientDashboard = lazy(() => import('./pages/PatientDashboard/PatientDashboard'));
 const HCPDashboard = lazy(() => import('./pages/HCPDashboard/HCPDashboard'));
@@ -82,6 +83,7 @@ export default function App() {
         <Route path="/resources/:id" element={page('Resource', ResourceDetails)} />
         <Route path="/events" element={page('Events', Events)} />
         <Route path="/events/:id" element={page('Event', EventDetails)} />
+        <Route path="/calendar" element={page('My calendar', MyCalendar)} />
         <Route path="/assistant" element={page('VOCHE Assistant', Assistant)} />
         <Route path="/patientdashboard" element={page('My dashboard', PatientDashboard)} />
         <Route path="/hcpdashboard" element={page('My dashboard', HCPDashboard)} />

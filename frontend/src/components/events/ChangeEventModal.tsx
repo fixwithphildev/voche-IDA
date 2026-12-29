@@ -4,7 +4,8 @@ import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog';
 import { EventFields, eventReady, eventToSend, myTimezone, type EventForm } from './EventFields';
 import { useChangeEvent } from '../../hooks/useEvents';
-import { isEventOver, today } from '../../utils/events';
+import { today } from '../../utils/days';
+import { isEventOver } from '../../utils/events';
 import type { Event } from '../../types/db';
 
 const isOnline = (event: Event) => !!event.virtual_link || !event.location || /^(online|virtual)$/i.test(event.location);

@@ -3,6 +3,9 @@ import type {
   StepTickedBy, TaskStatus,
 } from '../../services/staffService';
 import { formatDate, type Tone } from '../Admin/adminUtils';
+import { today } from '../../utils/days';
+
+export { today };
 
 export const STAFF_KEY = ['staff'];
 
@@ -70,7 +73,6 @@ export const dayText = (day?: string | null) =>
   day && formatDate(`${day}T00:00`, false);
 
 /** Today where I am, as YYYY-MM-DD. */
-export const today = () => new Date().toLocaleDateString('en-CA');
 
 /** Until a deadline: "In 12 days". */
 export function daysLeft(day: string): { text: string; tone: Tone } {
