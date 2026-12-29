@@ -262,7 +262,65 @@ async def seed_db(conn):
             user_ids["hcp"], trial_ids[:2],
         )
 
+    # The place tag, from each trial's countries
+    await conn.execute(
+        "UPDATE clinical_trials SET place_codes = place_codes_from_countries(countries) WHERE place_codes = '{}'"
+    )
+
     logger.info("✅ Clinical Trials seeded.")
+
+    # Topics, and the trials whose disease area is one of them
+    topics_data = [
+        {
+            "name": "HIV",
+            "slug": "hiv",
+            "summary": "HIV is a virus that weakens the immune system, the body's defence against illness. "
+                       "With ongoing treatment, people with HIV can live long and healthy lives.",
+            "key_facts": [
+                "A test is the only way to know your HIV status.",
+                "Treatment is called antiretroviral therapy (ART).",
+                "Condoms and preventive medicine lower the risk of getting HIV.",
+            ],
+        },
+        {
+            "name": "Malaria",
+            "slug": "malaria",
+            "summary": "Malaria is an illness caused by a parasite that is spread by the bite of some mosquitoes. "
+                       "It can become serious quickly, but it can be prevented and treated.",
+            "key_facts": [
+                "Fever, headache and chills are common signs.",
+                "A quick blood test can confirm malaria.",
+                "Sleeping under an insecticide-treated net helps prevent it.",
+            ],
+        },
+        {
+            "name": "Tuberculosis",
+            "slug": "tuberculosis",
+            "summary": "Tuberculosis (TB) is an infection caused by bacteria that most often affects the lungs. "
+                       "It spreads through the air and can usually be cured with the right medicines.",
+            "key_facts": [
+                "A cough that lasts for weeks is a common sign.",
+                "Treatment usually takes several months.",
+                "Finishing the full course of medicine matters, even after you feel better.",
+            ],
+        },
+    ]
+
+    for topic in topics_data:
+        await conn.execute("""
+            INSERT INTO topics (name, slug, topic_type, plain_summary, key_facts, is_featured)
+            VALUES ($1, $2, 'condition', $3, $4::jsonb, TRUE)
+            ON CONFLICT (slug) DO NOTHING
+        """, topic["name"], topic["slug"], topic["summary"], json.dumps(topic["key_facts"]))
+
+    await conn.execute("""
+        INSERT INTO block_topics (block_type, block_id, topic_id)
+        SELECT 'trial', c.trial_id, t.id
+        FROM clinical_trials c JOIN topics t ON lower(t.name) = lower(c.disease_area)
+        ON CONFLICT DO NOTHING
+    """)
+
+    logger.info("✅ Topics seeded.")
 
     # ------------------------------------------------------------------
     # 3. SEED COMMUNITIES

@@ -317,6 +317,12 @@ CREATE TABLE clinical_trials (
     
     -- Additional Data
     metadata JSONB DEFAULT '{}',                  -- Flexible additional trial data
+
+    -- Tags and trust label (migration 009)
+    place_codes TEXT[] NOT NULL DEFAULT '{}',     -- ISO 3166 codes, from countries
+    language VARCHAR(10) NOT NULL DEFAULT 'en',
+    audience VARCHAR(20) NOT NULL DEFAULT 'patient',
+    trust_label VARCHAR(40) NOT NULL DEFAULT 'automated_feed',
     
     -- Timestamps
     last_updated TIMESTAMPTZ DEFAULT NOW(),       -- Last data sync/update
@@ -324,7 +330,13 @@ CREATE TABLE clinical_trials (
     
     -- Constraints
     CONSTRAINT check_trial_phase CHECK (phase IN ('Phase 1', 'Phase 2', 'Phase 3', 'Phase 4', 'Post-Market')),
-    CONSTRAINT check_trial_status CHECK (status IN ('Draft', 'Not yet recruiting', 'Recruiting', 'Active', 'Completed', 'Suspended', 'Terminated'))
+    CONSTRAINT check_trial_status CHECK (status IN ('Draft', 'Not yet recruiting', 'Recruiting', 'Active', 'Completed', 'Suspended', 'Terminated')),
+    CONSTRAINT check_trial_language CHECK (language IN ('en', 'fr', 'es', 'ar')),
+    CONSTRAINT check_trial_audience CHECK (audience IN ('patient', 'health_worker', 'researcher', 'corporate', 'everyone')),
+    CONSTRAINT check_trial_trust_label CHECK (trust_label IN (
+    'verified_health_worker', 'verified_organisation', 'lived_experience',
+    'expert_reviewed', 'sponsored', 'automated_feed'
+))
 );
 
 COMMENT ON TABLE clinical_trials IS 'Central registry of clinical trial information from various sources';
@@ -875,6 +887,11 @@ CREATE TABLE events (
     tags JSONB DEFAULT '[]',
     banner_image VARCHAR(255),
 
+    -- Tags (migration 009)
+    place_codes TEXT[] NOT NULL DEFAULT '{}',
+    language VARCHAR(10) NOT NULL DEFAULT 'en',
+    audience VARCHAR(20) NOT NULL DEFAULT 'everyone',
+
     -- Timestamps
     created_at TIMESTAMPTZ DEFAULT NOW(),
     updated_at TIMESTAMPTZ DEFAULT NOW(),
@@ -882,7 +899,9 @@ CREATE TABLE events (
     -- Constraints
     CONSTRAINT check_event_type CHECK (type IN ('webinar', 'conference', 'training', 'roundtable')),
     CONSTRAINT check_event_status CHECK (status IN ('upcoming', 'ongoing', 'completed', 'cancelled')),
-    CONSTRAINT check_event_approval_status CHECK (approval_status IN ('pending', 'approved', 'rejected'))
+    CONSTRAINT check_event_approval_status CHECK (approval_status IN ('pending', 'approved', 'rejected')),
+    CONSTRAINT check_event_language CHECK (language IN ('en', 'fr', 'es', 'ar')),
+    CONSTRAINT check_event_audience CHECK (audience IN ('patient', 'health_worker', 'researcher', 'corporate', 'everyone'))
 );
 
 COMMENT ON TABLE events IS 'Educational events, webinars, and conferences';
@@ -1680,6 +1699,86 @@ CREATE TABLE IF NOT EXISTS direct_messages (
     deleted_at TIMESTAMPTZ,
     CONSTRAINT check_message_body CHECK (is_deleted OR char_length(body) BETWEEN 1 AND 4000)
 );
+
+
+-- Topics and place codes (migration 009)
+-- topics: the condition or theme that other blocks hang from
+CREATE TABLE IF NOT EXISTS topics (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name VARCHAR(150) NOT NULL,
+    slug VARCHAR(120) UNIQUE NOT NULL,
+    topic_type VARCHAR(20) NOT NULL,
+    plain_summary TEXT NOT NULL,
+    key_facts JSONB NOT NULL DEFAULT '[]',             -- short strings
+    lead_group_id UUID,                                -- no foreign key: groups come in Milestone 1.4
+    is_featured BOOLEAN NOT NULL DEFAULT FALSE,
+    place_codes TEXT[] NOT NULL DEFAULT '{}',
+    language VARCHAR(10) NOT NULL DEFAULT 'en',
+    audience VARCHAR(20) NOT NULL DEFAULT 'everyone',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT check_topic_type CHECK (topic_type IN ('condition', 'theme')),
+    CONSTRAINT check_topic_language CHECK (language IN ('en', 'fr', 'es', 'ar')),
+    CONSTRAINT check_topic_audience CHECK (audience IN ('patient', 'health_worker', 'researcher', 'corporate', 'everyone'))
+);
+
+-- block_topics: the topic tag of every block. A new block type widens the check in a new migration.
+CREATE TABLE IF NOT EXISTS block_topics (
+    block_type VARCHAR(30) NOT NULL,
+    block_id UUID NOT NULL,
+    topic_id UUID NOT NULL REFERENCES topics(id) ON DELETE CASCADE,
+    PRIMARY KEY (block_type, block_id, topic_id),
+    CONSTRAINT check_block_topic_type CHECK (block_type IN (
+        'trial', 'guide', 'experience_review', 'topic', 'event', 'resource'
+    ))
+);
+
+-- user_topic_interests: the topics a member follows
+CREATE TABLE IF NOT EXISTS user_topic_interests (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    topic_id UUID NOT NULL REFERENCES topics(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (user_id, topic_id)
+);
+
+CREATE OR REPLACE FUNCTION place_codes_from_countries(countries JSONB) RETURNS TEXT[]
+LANGUAGE sql IMMUTABLE AS $$
+    WITH known (name, code) AS (
+        VALUES
+            ('algeria', 'DZ'), ('angola', 'AO'), ('benin', 'BJ'), ('botswana', 'BW'), ('burkina faso', 'BF'),
+            ('burundi', 'BI'), ('cabo verde', 'CV'), ('cape verde', 'CV'), ('cameroon', 'CM'),
+            ('central african republic', 'CF'), ('chad', 'TD'), ('comoros', 'KM'), ('congo', 'CG'),
+            ('republic of the congo', 'CG'), ('democratic republic of the congo', 'CD'), ('dr congo', 'CD'),
+            ('congo, the democratic republic of the', 'CD'), ('côte d''ivoire', 'CI'), ('cote d''ivoire', 'CI'),
+            ('ivory coast', 'CI'), ('djibouti', 'DJ'), ('egypt', 'EG'), ('equatorial guinea', 'GQ'),
+            ('eritrea', 'ER'), ('eswatini', 'SZ'), ('swaziland', 'SZ'), ('ethiopia', 'ET'), ('gabon', 'GA'),
+            ('gambia', 'GM'), ('the gambia', 'GM'), ('ghana', 'GH'), ('guinea', 'GN'), ('guinea-bissau', 'GW'),
+            ('kenya', 'KE'), ('lesotho', 'LS'), ('liberia', 'LR'), ('libya', 'LY'), ('madagascar', 'MG'),
+            ('malawi', 'MW'), ('mali', 'ML'), ('mauritania', 'MR'), ('mauritius', 'MU'), ('morocco', 'MA'),
+            ('mozambique', 'MZ'), ('namibia', 'NA'), ('niger', 'NE'), ('nigeria', 'NG'), ('rwanda', 'RW'),
+            ('sao tome and principe', 'ST'), ('são tomé and príncipe', 'ST'), ('senegal', 'SN'),
+            ('seychelles', 'SC'), ('sierra leone', 'SL'), ('somalia', 'SO'), ('south africa', 'ZA'),
+            ('south sudan', 'SS'), ('sudan', 'SD'), ('tanzania', 'TZ'), ('united republic of tanzania', 'TZ'),
+            ('togo', 'TG'), ('tunisia', 'TN'), ('uganda', 'UG'), ('zambia', 'ZM'), ('zimbabwe', 'ZW'),
+            ('united states', 'US'), ('united states of america', 'US'), ('usa', 'US'), ('united kingdom', 'GB'),
+            ('uk', 'GB'), ('france', 'FR'), ('spain', 'ES'), ('canada', 'CA'), ('germany', 'DE'),
+            ('india', 'IN'), ('brazil', 'BR'), ('china', 'CN'), ('australia', 'AU'), ('switzerland', 'CH'),
+            ('belgium', 'BE'), ('netherlands', 'NL'), ('saudi arabia', 'SA'), ('united arab emirates', 'AE')
+    ),
+    given AS (
+        SELECT lower(btrim(value)) AS value, position
+        FROM jsonb_array_elements_text(
+            CASE WHEN jsonb_typeof(countries) = 'array' THEN countries ELSE '[]'::jsonb END
+        ) WITH ORDINALITY AS c(value, position)
+    )
+    SELECT COALESCE(array_agg(code ORDER BY position), '{}')
+    FROM (
+        SELECT known.code, MIN(given.position) AS position
+        FROM given
+        JOIN known ON given.value IN (known.name, lower(known.code))
+        GROUP BY known.code
+    ) AS found
+$$;
 
 
 -- ============================================================================
