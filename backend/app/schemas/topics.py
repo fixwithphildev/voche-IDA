@@ -19,7 +19,7 @@ class BlockHit(BlockTags):
     summary: Optional[str] = None
     url: str
     meta: dict = Field(default_factory=dict)
-    trust_label: Optional[TrustLabel] = None  # topics and some Requests have none
+    trust_label: Optional[TrustLabel] = None  # only where something backs it
 
 
 class BlockSection(BaseModel):

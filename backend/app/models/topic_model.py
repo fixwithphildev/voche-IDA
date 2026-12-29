@@ -49,7 +49,7 @@ BLOCKS: Dict[str, Block] = {
         "events", "/events", "events", "event_id",
         f"""
         SELECT e.event_id AS id, e.title, e.description AS summary, e.place_codes, e.language, e.audience,
-               'verified_organisation' AS trust_label, e.created_at,
+               NULL AS trust_label, e.created_at,
                jsonb_build_object('date', e.event_date) AS meta
         FROM events e {_linked('event', 'e.event_id')}
         WHERE e.approval_status = 'approved' AND e.status IS DISTINCT FROM 'cancelled' AND e.event_date >= CURRENT_DATE
@@ -60,7 +60,7 @@ BLOCKS: Dict[str, Block] = {
         "resources", "/resources", "resources", "resource_id",
         f"""
         SELECT r.resource_id AS id, r.title, r.description AS summary, '{{}}'::text[] AS place_codes,
-               r.language, 'everyone' AS audience, 'expert_reviewed' AS trust_label, r.created_at,
+               r.language, 'everyone' AS audience, NULL AS trust_label, r.created_at,
                jsonb_build_object('type', r.type) AS meta
         FROM resources r {_linked('resource', 'r.resource_id')}
         WHERE r.approval_status = 'approved'

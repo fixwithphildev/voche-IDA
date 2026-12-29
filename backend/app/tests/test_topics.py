@@ -231,10 +231,10 @@ async def test_hub_items_carry_labels_urls_and_meta(client):
     assert found["trials"]["trust_label"] == "automated_feed"
     assert found["trials"]["meta"] == {"status": "Recruiting", "phase": "Phase 2"}
     assert found["events"]["url"] == f"/events/{event_id}"
-    assert found["events"]["trust_label"] == "verified_organisation"
+    assert found["events"]["trust_label"] is None
     assert found["events"]["meta"]["date"]
     assert found["resources"]["url"] == f"/resources/{resource_id}"
-    assert found["resources"]["trust_label"] == "expert_reviewed"
+    assert found["resources"]["trust_label"] is None
     assert found["resources"]["language"] == "en" and found["resources"]["place_codes"] == []
     assert found["requests"]["url"] == f"/requests/{request_id}"
     assert found["requests"]["trust_label"] is None
