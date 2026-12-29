@@ -71,6 +71,32 @@ async def test_migration_runs_twice_and_new_rows_get_defaults(client):
             "published", "lived_experience", "patient", False)
 
 
+async def test_migration_adds_the_universal_guides_to_an_existing_database(client):
+    async with PostgresDB.get_pool().acquire() as conn:
+        for _ in range(2):
+            await conn.execute(MIGRATION.read_text(encoding="utf-8"))
+        guides = await conn.fetch("SELECT * FROM guides ORDER BY slug")
+    assert [g["slug"] for g in guides] == ["informed-consent", "participant-rights", "placebo", "questions-to-ask"]
+    for g in guides:
+        assert g["is_universal_trial_guide"] and g["status"] == "published" and g["last_reviewed_at"]
+        assert (g["reading_time_mins"], g["language"], g["audience"], g["trust_label"]) == (
+            3, "en", "patient", "expert_reviewed")
+
+
+async def test_migration_marks_synced_trials_with_their_registry(client):
+    synced, manual, chosen = await trial("Synced"), await trial("Manual"), await trial("Chosen")
+    async with PostgresDB.get_pool().acquire() as conn:
+        await conn.execute(
+            "UPDATE clinical_trials SET sync_source = 'clinicaltrials_gov' WHERE trial_id = ANY($1::uuid[])",
+            [synced, chosen],
+        )
+        await conn.execute("UPDATE clinical_trials SET registry_source = 'ctis' WHERE trial_id = $1", chosen)
+        await conn.execute(MIGRATION.read_text(encoding="utf-8"))
+        sources = [await conn.fetchval("SELECT registry_source FROM clinical_trials WHERE trial_id = $1", t)
+                   for t in (synced, manual, chosen)]
+    assert sources == ["clinicaltrials_gov", "manual", "ctis"]
+
+
 async def test_guide_and_review_are_reportable(client):
     author_headers, author = await user(client, "author@example.com")
     reader, _ = await user(client, "reader@example.com")
@@ -112,6 +138,7 @@ async def test_sample_data_has_universal_guides_and_hiv_reviews(setup_test_db):
     from app.db.seed import seed_db
 
     async with PostgresDB.get_pool().acquire() as conn:
+        await conn.execute(MIGRATION.read_text(encoding="utf-8"))  # as on a new database: migrations, then seed
         await seed_db(conn)
         guides = await conn.fetch("SELECT * FROM guides ORDER BY slug")
         assert [g["slug"] for g in guides] == [

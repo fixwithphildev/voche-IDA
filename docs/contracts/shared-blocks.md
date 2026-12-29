@@ -110,12 +110,12 @@ audience VARCHAR(20) NOT NULL DEFAULT 'everyone'
 When you create one of those tables, add one entry to `REPORTABLE` in `backend/app/models/moderation_model.py`. That is all the API needs. To filter the admin queue by it, also add a line to `CONTENT_FILTERS` in `frontend/src/pages/Admin/ModerationQueue.tsx`.
 
 ```python
-"guide": Reportable(
+"story": Reportable(
     """
-    SELECT id AS target_id, created_by AS author_id, title, body_markdown AS content, TRUE AS visible
-    FROM guides WHERE id = ANY($1::uuid[])
+    SELECT id AS target_id, author_id, title, body AS content, status = 'published' AS visible
+    FROM stories WHERE id = ANY($1::uuid[])
     """,
-    link="/guides/{id}",
+    link="/stories/{id}",
 ),
 ```
 

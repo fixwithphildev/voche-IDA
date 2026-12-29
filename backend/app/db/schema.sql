@@ -1810,13 +1810,6 @@ CREATE TRIGGER clinical_trials_place_codes
     FOR EACH ROW EXECUTE FUNCTION fill_trial_place_codes();
 
 
--- ============================================================================
--- SCHEMA CREATION COMPLETE
--- ============================================================================
-
-COMMENT ON SCHEMA public IS 'Voche Platform MVP Schema - See docs/conception/dbStrucutre.md for full specification';
-
-
 -- Guides, consent records and experience reviews (migration 010)
 -- guides: plain-language reading. Universal guides show on every trial.
 CREATE TABLE IF NOT EXISTS guides (
@@ -1912,3 +1905,10 @@ CREATE TABLE IF NOT EXISTS experience_reviews (
         'expert_reviewed', 'sponsored', 'automated_feed'
     ))
 );
+
+
+-- ============================================================================
+-- SCHEMA CREATION COMPLETE
+-- ============================================================================
+
+COMMENT ON SCHEMA public IS 'Voche Platform MVP Schema - See docs/conception/dbStrucutre.md for full specification';
