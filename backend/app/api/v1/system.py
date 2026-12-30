@@ -252,7 +252,7 @@ async def get_admin_overview(
 
 
 AuditCategory = Literal[
-    "moderation", "verification", "request", "resource", "event", "trial", "organisation", "survey",
+    "moderation", "verification", "request", "resource", "event", "trial", "topic", "guide", "organisation", "survey",
     "file", "account", "system", "audit",
 ]
 

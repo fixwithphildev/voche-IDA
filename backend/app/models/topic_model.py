@@ -7,6 +7,7 @@ type is one more entry: its query returns the columns named there, for the topic
 import json
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence
 
+from app.core.roles import HEALTH_WORKER
 from app.models.request_model import RequestModel
 from app.schemas.blocks import Language
 from app.schemas.topics import BlockHit, BlockSection
@@ -29,8 +30,9 @@ class Block(NamedTuple):
 
 
 def guide_label(alias: str) -> str:
-    """A guide's trust label counts only once a reviewer is named for it."""
-    return (f"CASE WHEN EXISTS (SELECT 1 FROM guide_reviewers gr WHERE gr.guide_id = {alias}.id) "
+    """A guide's trust label counts only while a reviewer can be named: a verified health worker."""
+    return (f"CASE WHEN EXISTS (SELECT 1 FROM guide_reviewers gr JOIN users u ON u.id = gr.user_id "
+            f"WHERE gr.guide_id = {alias}.id AND u.is_verified AND u.user_type = '{HEALTH_WORKER}') "
             f"THEN {alias}.trust_label END AS trust_label")
 
 

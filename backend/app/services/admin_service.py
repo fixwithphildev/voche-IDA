@@ -25,6 +25,8 @@ AUDIT_CATEGORIES = {
     "resource": "resource.%",
     "event": "event.%",
     "trial": "trial%",
+    "topic": "topic.%",
+    "guide": "guide.%",
     "organisation": "organisation.%",
     "survey": "survey.%",
     "account": "account.%",

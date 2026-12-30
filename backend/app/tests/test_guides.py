@@ -357,3 +357,47 @@ async def test_reviewer_role_respects_profile_visibility(client, admin, visibili
               reviewer, visibility)
     created = await create(client, admin, reviewer_ids=[reviewer])
     assert created["reviewers"][0]["role_title"] == role
+
+
+async def test_trust_label_goes_when_no_reviewer_is_still_verified(client, admin):
+    topic_id = await topic()
+    _, reviewer = await doctor(client)
+    await create(client, admin, "reviewed", reviewer_ids=[reviewer], topic_ids=[topic_id])
+
+    for change in ("is_verified = FALSE", "is_verified = TRUE, user_type = 'patient'"):
+        await run(f"UPDATE users SET {change} WHERE id = $1", reviewer)
+        assert (await client.get(f"{API}/reviewed")).json()["trust_label"] is None
+        assert (await client.get(API)).json()[0]["trust_label"] is None
+        assert (await hub(client))["sections"]["guides"]["items"][0]["trust_label"] is None
+
+
+# ---------------------------------------------------------------- audit log
+
+async def actions(target_id):
+    async with PostgresDB.get_pool().acquire() as conn:
+        rows = await conn.fetch(
+            "SELECT action, target_type, metadata->>'title' AS title FROM audit_logs "
+            "WHERE target_id = $1 ORDER BY created_at", target_id,
+        )
+    return [tuple(r) for r in rows]
+
+
+async def test_guide_changes_are_recorded_in_the_audit_log(client, admin):
+    draft = await create(client, admin, "draft-one", status="draft")
+    live = await create(client, admin, "live")
+    url = f"{API}/{draft['id']}"
+    for body in ({"title": "New"}, {"status": "published"}, {"status": "published"}):
+        assert (await client.patch(url, headers=admin, json=body)).status_code == 200
+    assert await actions(draft["id"]) == [
+        ("guide.created", "guide", "Draft-One"), ("guide.updated", "guide", "New"),
+        ("guide.published", "guide", "New"), ("guide.updated", "guide", "New"),
+    ]
+    assert await actions(live["id"]) == [("guide.published", "guide", "Live")]
+
+    trial_id = await trial("A trial")
+    assert (await put_guides(client, admin, trial_id, live)).status_code == 204
+    assert await actions(trial_id) == [("guide.trial_guides_changed", "trial", "A trial")]
+
+    res = await client.get("/api/v1/system/audit-logs", headers=admin, params={"category": "guide"})
+    assert res.status_code == 200, res.text
+    assert len(res.json()["data"]) == 6

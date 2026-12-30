@@ -11,6 +11,7 @@ from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_
 from app.models.topic_model import BLOCKS, TopicModel
 from app.schemas.blocks import Audience, Language
 from app.schemas.topics import TopicCard, TopicCreate, TopicDetail, TopicHub, TopicLinks, TopicUpdate
+from app.services.audit_service import AuditService
 from app.services.ordering import viewer_for
 from app.services.request_service import audiences_for
 
@@ -64,12 +65,20 @@ async def topic_hub(
     return {"topic": topic, "sections": sections}
 
 
+async def _record(conn, admin: dict, action: str, topic_id, metadata: dict) -> None:
+    await AuditService(conn).log_action(
+        user_id=str(admin["id"]), action=action, target_type="topic", target_id=str(topic_id), metadata=metadata,
+    )
+
+
 @router.post("", response_model=TopicDetail, status_code=status.HTTP_201_CREATED)
 async def create_topic(body: TopicCreate, admin: dict = Depends(admin_required), conn=Depends(get_connection)):
     try:
-        return await TopicModel(conn).create(body.model_dump(mode="json", exclude={"topic_ids"}))
+        topic = await TopicModel(conn).create(body.model_dump(mode="json", exclude={"topic_ids"}))
     except asyncpg.UniqueViolationError:
         raise HTTPException(status_code=409, detail=_SLUG_TAKEN)
+    await _record(conn, admin, "topic.created", topic["id"], {"title": topic["name"]})
+    return topic
 
 
 @router.patch("/{topic_id}", response_model=TopicDetail)
@@ -84,6 +93,7 @@ async def update_topic(
         raise HTTPException(status_code=409, detail=_SLUG_TAKEN)
     if not topic:
         raise HTTPException(status_code=404, detail=_NOT_FOUND)
+    await _record(conn, admin, "topic.updated", topic_id, {"title": topic["name"]})
     return topic
 
 
@@ -117,4 +127,8 @@ async def set_topic_links(
     await _require_topic(model, topic_id)
     if not await model.set_links(str(topic_id), body.block_type, body.block_ids):
         raise HTTPException(status_code=400, detail=f"Some of these ids are not {block.section}")
+    await _record(conn, admin, "topic.links_changed", topic_id, {
+        "title": await conn.fetchval("SELECT name FROM topics WHERE id = $1", topic_id),
+        "block_type": body.block_type, "count": len(set(body.block_ids)),
+    })
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -393,3 +393,17 @@ async def test_follow_and_unfollow(client):
     assert (await hub(client, headers))["topic"]["following"] is False
     missing = f"{API}/00000000-0000-0000-0000-000000000000/follow"
     assert (await client.post(missing, headers=headers)).status_code == 404
+
+
+async def test_topic_changes_are_recorded_in_the_audit_log(client):
+    admin, _ = await user(client, "admin@example.com", "admin")
+    body = {"name": "HIV", "slug": "hiv", "topic_type": "condition", "plain_summary": "A virus."}
+    topic_id = (await client.post(API, json=body, headers=admin)).json()["id"]
+    await client.patch(f"{API}/{topic_id}", json={"name": "HIV care"}, headers=admin)
+    await client.put(f"{API}/{topic_id}/links", json={"block_type": "trial", "block_ids": []}, headers=admin)
+
+    res = await client.get("/api/v1/system/audit-logs", headers=admin, params={"category": "topic"})
+    assert res.status_code == 200, res.text
+    found = sorted((e["action"], e["target_type"], str(e["target_id"])) for e in res.json()["data"])
+    assert found == [("topic.created", "topic", topic_id), ("topic.links_changed", "topic", topic_id),
+                     ("topic.updated", "topic", topic_id)]

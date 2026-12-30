@@ -209,6 +209,13 @@ async def set_guides_of_trial(
     await _require_visible_trial(conn, trial_id, admin)
     if not await GuideModel(conn).pin_to_trial(trial_id, body.guide_ids):
         raise HTTPException(status_code=400, detail="Only published guides can be pinned to a trial")
+    await AuditService(conn).log_action(
+        user_id=str(admin["id"]), action="guide.trial_guides_changed", target_type="trial", target_id=str(trial_id),
+        metadata={
+            "title": await conn.fetchval("SELECT title FROM clinical_trials WHERE trial_id = $1", trial_id),
+            "guides": len(set(body.guide_ids)),
+        },
+    )
 
 
 @router.get("/trials/{trial_id}/related", response_model=RelatedBlocks)

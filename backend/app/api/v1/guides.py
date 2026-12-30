@@ -13,6 +13,7 @@ from app.models.guide_model import GuideModel
 from app.models.topic_model import TopicModel
 from app.schemas.blocks import Audience, Language
 from app.schemas.guides import GuideCard, GuideCreate, GuideDetail, GuideStatus, GuideUpdate
+from app.services.audit_service import AuditService
 from app.services.ordering import viewer_of
 
 router = APIRouter(prefix="/guides", tags=["Guides"])
@@ -64,6 +65,13 @@ async def _require_reviewers(conn, reviewer_ids) -> None:
         raise HTTPException(status_code=400, detail=_BAD_REVIEWER)
 
 
+async def _record(conn, admin: dict, action: str, guide: dict) -> None:
+    await AuditService(conn).log_action(
+        user_id=str(admin["id"]), action=action, target_type="guide", target_id=str(guide["id"]),
+        metadata={"title": guide["title"]},
+    )
+
+
 @router.post("", response_model=GuideDetail, status_code=status.HTTP_201_CREATED)
 async def create_guide(body: GuideCreate, admin: dict = Depends(admin_required), conn=Depends(get_connection)):
     model = GuideModel(conn)
@@ -75,7 +83,9 @@ async def create_guide(body: GuideCreate, admin: dict = Depends(admin_required),
             await _save_links(conn, guide_id, body, fields)
     except asyncpg.UniqueViolationError:
         raise HTTPException(status_code=409, detail=_SLUG_TAKEN)
-    return await model.detail(guide_id=guide_id, include_unpublished=True)
+    guide = await model.detail(guide_id=guide_id, include_unpublished=True)
+    await _record(conn, admin, "guide.published" if body.status == "published" else "guide.created", guide)
+    return guide
 
 
 @router.patch("/{guide_id}", response_model=GuideDetail)
@@ -88,9 +98,13 @@ async def update_guide(
     try:
         async with conn.transaction():
             await _require_reviewers(conn, body.reviewer_ids)
+            previous = await conn.fetchval("SELECT status FROM guides WHERE id = $1 FOR UPDATE", guide_id)
             if not await model.update(guide_id, fields):
                 raise HTTPException(status_code=404, detail=_NOT_FOUND)
             await _save_links(conn, guide_id, body, fields)
     except asyncpg.UniqueViolationError:
         raise HTTPException(status_code=409, detail=_SLUG_TAKEN)
-    return await model.detail(guide_id=guide_id, include_unpublished=True)
+    guide = await model.detail(guide_id=guide_id, include_unpublished=True)
+    published = body.status == "published" and previous != "published"
+    await _record(conn, admin, "guide.published" if published else "guide.updated", guide)
+    return guide

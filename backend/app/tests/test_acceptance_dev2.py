@@ -181,6 +181,12 @@ RECORDED_AS = {
     ("POST", "/api/v1/requests/{request_id}/responses/{response_id}/suggest"): "request.answer_suggested",
     ("PATCH", "/api/v1/resources/{resource_id}/approval"): "resource.<decision>",
     ("PATCH", "/api/v1/events/{event_id}/approval"): "event.<decision>",
+    ("POST", "/api/v1/topics"): "topic.created",
+    ("PATCH", "/api/v1/topics/{topic_id}"): "topic.updated",
+    ("PUT", "/api/v1/topics/{topic_id}/links"): "topic.links_changed",
+    ("POST", "/api/v1/guides"): "guide.published / .created",
+    ("PATCH", "/api/v1/guides/{guide_id}"): "guide.published / .updated",
+    ("PUT", "/api/v1/trials/{trial_id}/guides"): "guide.trial_guides_changed",
 }
 
 
