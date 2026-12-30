@@ -34,9 +34,8 @@ class ReviewModel(DBModel):
             enrolled = await self.conn.fetchval(
                 """
                 SELECT EXISTS (
-                    SELECT 1 FROM trial_referrals tr JOIN users u ON u.id = $2
-                    WHERE tr.trial_id = $1 AND tr.status = 'enrolled'
-                      AND (tr.patient_user_id = u.id OR lower(tr.patient_email) = lower(u.email))
+                    SELECT 1 FROM trial_referrals
+                    WHERE trial_id = $1 AND patient_user_id = $2 AND status = 'enrolled'
                 )
                 """,
                 trial_id, user["id"],

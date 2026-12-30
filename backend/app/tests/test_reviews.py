@@ -179,7 +179,8 @@ async def test_enrolled_via_voche_mark(client):
     await run(insert, trial_id, None, "Mail@Example.com", "enrolled")
     await run(insert, trial_id, referred_id, None, "sent")
     assert (await post(client, trial_id, by_id))["enrolled_via_voche"] is True
-    assert (await post(client, trial_id, by_email))["enrolled_via_voche"] is True
+    # An email address alone does not show who took part
+    assert (await post(client, trial_id, by_email))["enrolled_via_voche"] is False
     assert (await post(client, trial_id, referred))["enrolled_via_voche"] is False
     assert (await post(client, other, by_id))["enrolled_via_voche"] is False
 
@@ -274,13 +275,15 @@ async def test_moderator_decides_on_a_guide(client, action, status):
     assert await run("SELECT status FROM guides WHERE id = $1", guide_id) == status
 
 
-async def test_dismissing_a_report_does_not_publish_a_draft_guide(client):
+@pytest.mark.parametrize("hidden_as", ["draft", "archived"])
+async def test_dismissing_a_report_does_not_publish_a_guide(client, hidden_as):
     guide_id = str(await run(
         "INSERT INTO guides (title, slug, body_markdown) VALUES ('Consent', 'consent-x', 'Words.') RETURNING id"))
     report_id = await reported(client, "guide", guide_id)
-    await run("UPDATE guides SET status = 'draft' WHERE id = $1", guide_id)
+    await run("UPDATE guides SET status = $2 WHERE id = $1", guide_id, hidden_as)
     assert (await decide(client, report_id, "approve_content")).status_code == 200
-    assert await run("SELECT status FROM guides WHERE id = $1", guide_id) == "draft"
+    assert await run("SELECT status FROM guides WHERE id = $1", guide_id) == hidden_as
+    assert await fetch("SELECT 1 FROM notifications WHERE title LIKE 'Your guide%'") == []
 
 
 @pytest.mark.parametrize("text", [

@@ -178,10 +178,11 @@ CONTENT_STATUS_FOR_ACTION = {
 }
 VISIBLE = "approved"
 
-# The same decisions on other content a moderator can take down, in that table's own words
+# The same decisions on other content a moderator can take down, in that table's own words.
+# Approving never changes a guide: the team that writes guides also archives them.
 OTHER_CONTENT_STATUS = {
     "experience_review": {"approve_content": "published", "hide_content": "hidden", "delete_content": "removed"},
-    "guide": {"approve_content": "published", "hide_content": "archived", "delete_content": "archived"},
+    "guide": {"hide_content": "archived", "delete_content": "archived"},
 }
 
 # Reports that can't wait their turn in the queue
@@ -376,8 +377,7 @@ class ModerationService:
                 old_status = target["moderation_status" if content_target else "status"]
             new_status = old_status
             if statuses:
-                # Dismissing a report never publishes a draft: no moderator took it down
-                if action in statuses and not (action == "approve_content" and old_status == "draft"):
+                if action in statuses:
                     new_status = statuses[action]
                 elif remove_content:
                     new_status = statuses["delete_content"]
@@ -483,7 +483,7 @@ class ModerationService:
         because = f" Reason: {reason}" if reason else ""
 
         if action == "approve_content":
-            visible = OTHER_CONTENT_STATUS.get(target_type, CONTENT_STATUS_FOR_ACTION)["approve_content"]
+            visible = OTHER_CONTENT_STATUS.get(target_type, CONTENT_STATUS_FOR_ACTION).get("approve_content")
             if old_status and old_status != visible and new_status == visible:
                 return {
                     "title": f"Your {thing} is now visible",

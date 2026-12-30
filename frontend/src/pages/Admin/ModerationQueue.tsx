@@ -126,7 +126,7 @@ const DECISIONS: Record<ModerationAction, DecisionConfig> = {
   },
 };
 
-// Posts and replies can be hidden or deleted here; other content is only reviewed
+// Posts and replies can be approved, hidden or deleted here; reviews and guides can also be hidden or deleted
 const DISMISS: DecisionConfig = {
   title: 'Dismiss this report?',
   description: 'Nothing is wrong with the content. Every open report on it is closed.',
@@ -135,6 +135,8 @@ const DISMISS: DecisionConfig = {
 };
 
 const canBeRemoved = (item: QueueItem) => item.target_type === 'post' || item.target_type === 'comment';
+const canBeHidden = (item: QueueItem) =>
+  canBeRemoved(item) || item.target_type === 'experience_review' || item.target_type === 'guide';
 
 function decisionConfig(item: QueueItem, action: ModerationAction): DecisionConfig {
   if (canBeRemoved(item)) return DECISIONS[action];
@@ -219,7 +221,8 @@ export default function ModerationQueue({ source, escalations = false }: {
       ...(removeContent && { remove_content: true }),
     }),
     onSuccess: (_, { item, action }) => {
-      const authorTold = canBeRemoved(item) || ['warn_user', 'suspend_user', 'ban_user'].includes(action);
+      const authorTold = canBeRemoved(item)
+        || ['hide_content', 'delete_content', 'warn_user', 'suspend_user', 'ban_user'].includes(action);
       toast.success(authorTold ? `${DECISION_LABELS[action]}. The author has been notified.` : 'Report closed.');
       setPendingDecision(null);
       queryClient.invalidateQueries({ queryKey: ['admin'] });
@@ -433,7 +436,12 @@ function ReportCard({ item, isAdmin, tagging, onDecide, onTag, onPassOn }: {
           <Button size="sm" variant="outline" className="gap-1.5" onClick={() => onDecide('approve_content')}>
             <CheckCircle2 size={14} /> {canBeRemoved(item) ? 'Approve' : 'Dismiss'}
           </Button>
-          {canBeRemoved(item) ? (
+          {!canBeRemoved(item) && (
+            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => onDecide('resolve_report')}>
+              <CheckCheck size={14} /> Resolve
+            </Button>
+          )}
+          {canBeHidden(item) && (
             <>
               <Button size="sm" variant="outline" className="gap-1.5" onClick={() => onDecide('hide_content')}>
                 <EyeOff size={14} /> Hide
@@ -442,10 +450,6 @@ function ReportCard({ item, isAdmin, tagging, onDecide, onTag, onPassOn }: {
                 <Trash2 size={14} /> Delete
               </Button>
             </>
-          ) : (
-            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => onDecide('resolve_report')}>
-              <CheckCheck size={14} /> Resolve
-            </Button>
           )}
           {canActOnAuthor && (
             <>
