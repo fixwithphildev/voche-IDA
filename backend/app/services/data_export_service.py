@@ -152,12 +152,13 @@ SECTIONS: List[Section] = [
         SELECT e.title AS event, e.event_date AS date, r.status, r.registered_at AS registered
         FROM event_registrations r JOIN events e USING (event_id) WHERE r.user_id = $1 ORDER BY r.registered_at"""),
     Section("Events you sent in", f"""
-        SELECT title, description AS text, type, organizer AS organiser, event_date AS date, location,
+        SELECT title, description AS text, type, organizer AS organiser, speakers, language, event_date AS date, location,
                CASE WHEN {readable_sql('event', 'events', '$1')} THEN virtual_link END AS link,
                approval_status AS status, rejection_reason, created_at AS sent
         FROM events WHERE created_by = $1 ORDER BY created_at"""),
     Section("Resources you sent in", """
-        SELECT title, description AS text, type, category, url AS link, author, tags, file_name AS file, approval_status AS status,
+        SELECT title, description AS text, type, category, disease_area, version_note AS version, url AS link, author, tags,
+               file_name AS file, approval_status AS status,
                rejection_reason, created_at AS sent
         FROM resources WHERE submitted_by = $1 ORDER BY created_at"""),
     Section("What you shared with other communities", """

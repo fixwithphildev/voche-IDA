@@ -370,7 +370,10 @@ async def test_event_suggestion_checks(client, people):
         event_payload(virtual_link="meet.example.com/no-scheme"),
         event_payload(description="Too short"),
         event_payload(type="party"),
-        event_payload(registration_deadline=(date.today() + timedelta(days=60)).isoformat() + "T00:00:00Z"),
+        event_payload(last_day_to_register=(date.today() + timedelta(days=60)).isoformat()),
+        event_payload(last_day_to_register=yesterday),
+        event_payload(max_participants=0),
+        event_payload(speakers=[{"name": " "}]),
     ):
         res = await client.post(f"{BASE}/events/", json=bad, headers=headers)
         assert res.status_code == 422, bad

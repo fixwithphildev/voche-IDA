@@ -1570,6 +1570,11 @@ CREATE TABLE events (
 
     cancel_reason VARCHAR(500),                   -- shown on the event's page when its status is cancelled
 
+    -- Migration 053. The slides are a resource (resources.event_id), like the recording
+    speakers JSONB NOT NULL DEFAULT '[]',         -- [{"name": "...", "about": "..."}]
+    language VARCHAR(10),                         -- NULL: nobody said
+    slides_told_at TIMESTAMPTZ,                   -- when the people who registered were told
+
     -- Only for the people who can read this community. NULL: for all of VOCHE (migration 042)
     community_id UUID REFERENCES communities(community_id),
 
@@ -1672,6 +1677,15 @@ CREATE TABLE resources (
     file_type VARCHAR(100),
     file_size INTEGER,
 
+    -- Migration 053
+    disease_area VARCHAR(100),
+    version_note VARCHAR(300),                    -- "Second edition, June 2026"
+    version_at TIMESTAMPTZ,                       -- when its file or link was last replaced
+
+    -- The recording or the slides of an event: they follow the event (migration 053)
+    event_id UUID REFERENCES events(event_id) ON DELETE CASCADE,
+    event_part VARCHAR(20),                       -- recording, slides
+
     -- Only for the people who can read this community. NULL: for all of VOCHE (migration 042)
     community_id UUID REFERENCES communities(community_id),
 
@@ -1682,7 +1696,10 @@ CREATE TABLE resources (
     -- Constraints
     CONSTRAINT check_resource_type CHECK (type IN ('video', 'document', 'toolkit', 'course')),
     CONSTRAINT check_resource_rating CHECK (rating >= 0 AND rating <= 5),
-    CONSTRAINT check_resource_approval_status CHECK (approval_status IN ('draft', 'pending', 'approved', 'rejected', 'archived'))
+    CONSTRAINT check_resource_approval_status CHECK (approval_status IN ('draft', 'pending', 'approved', 'rejected', 'archived')),
+    CONSTRAINT check_resource_event CHECK (
+        (event_id IS NULL AND event_part IS NULL) OR (event_id IS NOT NULL AND event_part IS NOT NULL AND event_part IN ('recording', 'slides'))
+    )
 );
 
 COMMENT ON TABLE resources IS 'Educational materials, videos, documents, and toolkits';

@@ -96,67 +96,68 @@ export function useCancelRegistration(id?: string) {
 const peopleTold = (count: number) =>
   count ? `${count} ${count === 1 ? 'person' : 'people'} got a notification.` : undefined;
 
-// The next four are for the VOCHE Team, and in a community also for its moderators
+// The rest is for the VOCHE Team, and in a community also for its moderators
+
+export function useWhoRegistered(id: string, enabled: boolean) {
+  return useQuery({ queryKey: ['event', id, 'registered'], queryFn: () => eventService.whoRegistered(id), enabled });
+}
+
+/** Saves something about an event, and loads it again. Its recording and slides are resources too. */
+function useEventAction<Input, Result>(id: string, options: {
+  action: (input: Input) => Promise<Result>; done: (result: Result) => void; failed: string;
+}) {
+  const queryClient = useQueryClient();
+  const { handleError } = useErrorHandler();
+  return useMutation({
+    mutationFn: options.action,
+    onSuccess: (result) => {
+      options.done(result);
+      [['events'], ['event', id], ['resources'], ['resource']].forEach(queryKey => queryClient.invalidateQueries({ queryKey }));
+    },
+    onError: (err) => handleError(err, options.failed),
+  });
+}
 
 /** Correct an event. */
-export function useChangeEvent(id: string) {
-  const queryClient = useQueryClient();
-  const { handleError } = useErrorHandler();
-  return useMutation({
-    mutationFn: (event: EventSuggestion) => eventService.change(id, event),
-    onSuccess: ({ people_told }) => {
-      toast.success('Event changed', { description: peopleTold(people_told) });
-      queryClient.invalidateQueries({ queryKey: ['events'] });
-      queryClient.invalidateQueries({ queryKey: ['event', id] });
-    },
-    onError: (err) => handleError(err, 'Could not save the changes. Please try again.'),
-  });
-}
+export const useChangeEvent = (id: string) => useEventAction(id, {
+  action: (event: EventSuggestion) => eventService.change(id, event),
+  done: ({ people_told }) => toast.success('Event changed', { description: peopleTold(people_told) }),
+  failed: 'Could not save the changes. Please try again.',
+});
 
 /** Call an event off. */
-export function useCancelEvent(id: string) {
-  const queryClient = useQueryClient();
-  const { handleError } = useErrorHandler();
-  return useMutation({
-    mutationFn: (reason: string) => eventService.cancel(id, reason),
-    onSuccess: ({ people_told }) => {
-      toast.success('Event cancelled', { description: peopleTold(people_told) });
-      queryClient.invalidateQueries({ queryKey: ['events'] });
-      queryClient.invalidateQueries({ queryKey: ['event', id] });
-    },
-    onError: (err) => handleError(err, 'Could not cancel the event. Please try again.'),
-  });
-}
+export const useCancelEvent = (id: string) => useEventAction(id, {
+  action: (reason: string) => eventService.cancel(id, reason),
+  done: ({ people_told }) => toast.success('Event cancelled', { description: peopleTold(people_told) }),
+  failed: 'Could not cancel the event. Please try again.',
+});
+
+const onThePage = (people_told: number) => people_told
+  ? `On the event's page and in Resources. We told ${people_told} ${people_told === 1 ? 'person' : 'people'} who registered.`
+  : "On the event's page and in Resources.";
 
 /** Add or correct the link to a recording. */
-export function useSetRecording(id: string) {
-  const queryClient = useQueryClient();
-  const { handleError } = useErrorHandler();
-  return useMutation({
-    mutationFn: (link: string) => eventService.setRecording(id, link),
-    onSuccess: ({ people_told }) => {
-      toast.success('Recording saved', {
-        description: people_told
-          ? `It is on the event's page now. We told ${people_told} ${people_told === 1 ? 'person' : 'people'} who registered.`
-          : "It is on the event's page now.",
-      });
-      queryClient.invalidateQueries({ queryKey: ['events'] });
-      queryClient.invalidateQueries({ queryKey: ['event', id] });
-    },
-    onError: (err) => handleError(err, 'Could not save the recording. Please try again.'),
-  });
-}
+export const useSetRecording = (id: string) => useEventAction(id, {
+  action: (link: string) => eventService.setRecording(id, link),
+  done: ({ people_told }) => toast.success('Recording saved', { description: onThePage(people_told) }),
+  failed: 'Could not save the recording. Please try again.',
+});
 
-export function useRemoveRecording(id: string) {
-  const queryClient = useQueryClient();
-  const { handleError } = useErrorHandler();
-  return useMutation({
-    mutationFn: () => eventService.removeRecording(id),
-    onSuccess: () => {
-      toast.success('Recording removed', { description: 'The link is no longer on VOCHE. The video itself is still where you put it.' });
-      queryClient.invalidateQueries({ queryKey: ['events'] });
-      queryClient.invalidateQueries({ queryKey: ['event', id] });
-    },
-    onError: (err) => handleError(err, 'Could not remove the recording. Please try again.'),
-  });
-}
+export const useRemoveRecording = (id: string) => useEventAction(id, {
+  action: (_: void) => eventService.removeRecording(id),
+  done: () => toast.success('Recording removed', { description: 'The link is no longer on VOCHE. The video itself is still where you put it.' }),
+  failed: 'Could not remove the recording. Please try again.',
+});
+
+/** Add or replace the slides. */
+export const useSetSlides = (id: string) => useEventAction(id, {
+  action: (slides: { file: File } | { link: string }) => eventService.setSlides(id, slides),
+  done: ({ people_told }) => toast.success('Slides saved', { description: onThePage(people_told) }),
+  failed: 'Could not save the slides. Please try again.',
+});
+
+export const useRemoveSlides = (id: string) => useEventAction(id, {
+  action: (_: void) => eventService.removeSlides(id),
+  done: () => toast.success('Slides removed'),
+  failed: 'Could not remove the slides. Please try again.',
+});

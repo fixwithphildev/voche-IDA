@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
@@ -16,8 +16,9 @@ import {
   Pencil,
   Share2,
   CheckCircle2,
-  PlayCircle,
-  Plus
+  Languages,
+  Mic,
+  type LucideIcon,
 } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { toast } from 'sonner';
@@ -26,95 +27,45 @@ import { ShareWithCommunities } from '../../components/community/ShareWithCommun
 import { AddToCalendar } from '../../components/events/AddToCalendar';
 import { CancelEventModal } from '../../components/events/CancelEventModal';
 import { ChangeEventModal } from '../../components/events/ChangeEventModal';
-import { RecordingModal } from '../../components/events/RecordingModal';
-import { WatchRecording } from '../../components/events/WatchRecording';
+import { EventMaterials } from '../../components/events/EventMaterials';
+import { WhoRegisteredModal } from '../../components/events/WhoRegisteredModal';
+import { longDay } from '../../utils/days';
 import {
-  canBePlanned, canHaveRecording, eventDay, eventTime, isEventOver, isEventPassed, siteName, timeForMe,
+  canBePlanned, eventDay, eventTime, isEventOver, isEventPassed, isFull, siteName, timeForMe, whoRunsIt,
 } from '../../utils/events';
+import { languageName } from '../../utils/languages';
 import type { Event } from '../../types/db';
 
 import {
   useEventById,
   useRegisterEvent,
   useCancelRegistration,
-  useRemoveRecording
 } from '../../hooks/useEvents';
 import { useBackTo } from '../../hooks/useBackTo';
 import { usePageTitle } from '../../utils/pageTitle';
 
-/** Who runs the event: the VOCHE Team, and in a community also its moderators. */
-const whoRunsIt = (event: Event) => (event.community_slug ? 'the moderators and the VOCHE Team' : 'the VOCHE Team');
-
-/** Where to watch it. Those who run the event add the link here. */
-function RecordingCard({ event }: { event: Event }) {
-  const [sure, setSure] = useState(false);
-  const remove = useRemoveRecording(event.event_id);
-  const link = event.recording_link;
-  const box = useRef<HTMLDivElement>(null);
-  const linkBefore = useRef(link);
-
-  // The button someone just used is replaced by others: keep the keyboard here, not at the top of the page
-  useEffect(() => {
-    if (linkBefore.current === link) return;
-    linkBefore.current = link;
-    setSure(false);
-    const timer = setTimeout(() => {
-      if (document.activeElement === document.body) box.current?.focus({ preventScroll: true });
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [link]);
-
-  if (!link) {
-    if (!event.can_change || !canHaveRecording(event)) return null;
-    return (
-      <Card ref={box} tabIndex={-1} className="p-6 border-dashed shadow-none flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="font-bold">Is there a recording?</h2>
-          <p className="text-sm text-muted-foreground">Add the link, and {event.community_name ? `the people in ${event.community_name}` : 'everyone'} can watch it here. Only {whoRunsIt(event)} can see this box.</p>
-        </div>
-        <RecordingModal event={event}>
-          <Button className="gap-2 shrink-0 cursor-pointer"><Plus size={16} /> Add recording</Button>
-        </RecordingModal>
-      </Card>
-    );
-  }
+/** One fact about the event, like its day or its place. */
+function Fact({ icon: Icon, tone, name, children }: { icon: LucideIcon; tone: string; name: string; children: ReactNode }) {
   return (
-    <Card ref={box} tabIndex={-1} className="p-6 border-border/60 shadow-sm space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="min-w-0">
-          <h2 className="text-xl font-bold flex items-center gap-2"><PlayCircle className="text-accent" /> Recording</h2>
-          <p className="text-sm text-muted-foreground mt-1">The video opens on {siteName(link)}, in a new tab.</p>
-        </div>
-        <WatchRecording link={link} size="lg" className="gap-2 font-semibold shrink-0" />
+    <div className="flex items-start gap-4 p-4 rounded-xl border border-border bg-muted/50">
+      <Icon className={`${tone} mt-0.5 shrink-0`} size={22} />
+      <div className="min-w-0">
+        <h3 className="font-semibold text-sm text-foreground">{name}</h3>
+        <div className="text-foreground text-sm font-semibold mt-0.5 break-words">{children}</div>
       </div>
-      {event.can_change && (
-        <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
-          <span className="text-sm text-muted-foreground mr-auto">For {whoRunsIt(event)}</span>
-          {sure ? (
-            <>
-              <Button size="sm" variant="destructive" className="cursor-pointer" disabled={remove.isPending} onClick={() => remove.mutate()}>Yes, remove it</Button>
-              <Button size="sm" variant="outline" className="cursor-pointer" autoFocus onClick={() => setSure(false)}>Keep it</Button>
-            </>
-          ) : (
-            <>
-              <RecordingModal event={event}>
-                <Button size="sm" variant="outline" className="cursor-pointer">Change link</Button>
-              </RecordingModal>
-              <Button size="sm" variant="ghost" className="cursor-pointer" onClick={() => setSure(true)}>Remove</Button>
-            </>
-          )}
-        </div>
-      )}
-    </Card>
+    </div>
   );
 }
 
-/** For those who run the event: correct it, or call it off. */
+/** For those who run the event: see who comes, correct it, or call it off. */
 function TeamCard({ event, onCancelled }: { event: Event; onCancelled: () => void }) {
   if (event.status === 'cancelled' || (event.approval_status ?? 'approved') !== 'approved') return null;
   return (
     <Card className="p-4 border-dashed shadow-none flex flex-wrap items-center gap-2">
-      <span className="text-sm text-muted-foreground mr-auto pl-2">For {whoRunsIt(event)}</span>
+      <span className="basis-full text-sm text-muted-foreground pl-1">For {whoRunsIt(event)}</span>
+      <WhoRegisteredModal event={event}>
+        <Button size="sm" variant="outline" className="gap-2 cursor-pointer"><Users size={14} /> Who registered ({event.participants})</Button>
+      </WhoRegisteredModal>
       <ChangeEventModal event={event}>
         <Button size="sm" variant="outline" className="gap-2 cursor-pointer"><Pencil size={14} /> Change event</Button>
       </ChangeEventModal>
@@ -252,6 +203,7 @@ export default function EventDetail() {
   const distanceText = event.timezone ?? 'Online';
   const cancelled = event.status === 'cancelled';
   const over = isEventOver(event);
+  const full = isFull(event);
   const myTime = timeForMe(event);
 
   return (
@@ -281,7 +233,7 @@ export default function EventDetail() {
             </Card>
           )}
           {event.can_change && <TeamCard event={event} onCancelled={() => setJustCancelled(true)} />}
-          <RecordingCard event={event} />
+          <EventMaterials event={event} />
           <Card className="p-8 border-border/60 shadow-sm">
             <h2 className="text-xl font-bold mb-6 flex items-center gap-2">
               <Building className="text-accent" />
@@ -293,54 +245,41 @@ export default function EventDetail() {
               </p>
             )}
 
-            <div className="grid md:grid-cols-2 gap-6 mb-8">
-              <div className="space-y-4">
-                <div className="flex items-start gap-4 p-4 rounded-xl border border-border bg-muted/50">
-                  <Calendar className="text-coral-text mt-0.5 shrink-0" size={22} />
-                  <div>
-                    <h3 className="font-semibold text-sm text-foreground">Date</h3>
-                    <p className="text-foreground text-sm font-semibold mt-0.5">
-                      {eventDay(event).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-4 p-4 rounded-xl border border-border bg-muted/50">
-                  <Clock className="text-muted-foreground mt-0.5 shrink-0" size={22} />
-                  <div>
-                    <h3 className="font-semibold text-sm text-foreground">Time</h3>
-                    <p className="text-foreground text-sm font-semibold mt-0.5">
-                      {eventTime(event)}
-                    </p>
-                    {myTime && <p className="text-sm text-muted-foreground mt-0.5">Where you are: {myTime}</p>}
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                <div className="flex items-start gap-4 p-4 rounded-xl border border-border bg-muted/50">
-                  <MapPin className="text-teal-color mt-0.5 shrink-0" size={22} />
-                  <div>
-                    <h3 className="font-semibold text-sm text-foreground">Location</h3>
-                    <p className="text-foreground text-sm font-semibold mt-0.5">{locationText}</p>
-                  </div>
-                </div>
-
-                <div className="flex items-start gap-4 p-4 rounded-xl border border-border bg-muted/50">
-                  <Users className="text-purple-color mt-0.5 shrink-0" size={22} />
-                  <div>
-                    <h3 className="font-semibold text-sm text-foreground">Organizer</h3>
-                    <p className="text-foreground text-sm font-semibold mt-0.5">
-                      {event.organizer}
-                    </p>
-                  </div>
-                </div>
-              </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
+              <Fact icon={Calendar} tone="text-coral-text" name="Date">
+                {eventDay(event).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+              </Fact>
+              <Fact icon={Clock} tone="text-muted-foreground" name="Time">
+                {eventTime(event)}
+                {myTime && <p className="font-normal text-muted-foreground mt-0.5">Where you are: {myTime}</p>}
+              </Fact>
+              <Fact icon={MapPin} tone="text-teal-color" name="Location">{locationText}</Fact>
+              <Fact icon={Building} tone="text-purple-color" name="Organizer">{event.organizer}</Fact>
+              {event.language && <Fact icon={Languages} tone="text-muted-foreground" name="Language">{languageName(event.language)}</Fact>}
+              {!!event.max_participants && !over && !cancelled && (
+                <Fact icon={Users} tone="text-muted-foreground" name="Places">
+                  {full ? `All ${event.max_participants} places are taken` : `${event.max_participants - event.participants} of ${event.max_participants} left`}
+                </Fact>
+              )}
             </div>
 
-            <p className="text-muted-foreground leading-relaxed">
+            <p className="text-muted-foreground leading-relaxed whitespace-pre-line break-words">
               {event.description}
             </p>
+
+            {!!event.speakers?.length && (
+              <div className="mt-8">
+                <h3 className="font-bold mb-3 flex items-center gap-2"><Mic size={18} className="text-accent" /> {event.speakers.length === 1 ? 'Speaker' : 'Speakers'}</h3>
+                <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {event.speakers.map((speaker, index) => (
+                    <li key={index} className="rounded-xl border border-border p-4 text-sm break-words">
+                      <p className="font-semibold">{speaker.name}</p>
+                      {speaker.about && <p className="text-muted-foreground">{speaker.about}</p>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             <div className="mt-6 flex flex-wrap gap-2">
               {event.tags?.map(tag => (
@@ -362,10 +301,12 @@ export default function EventDetail() {
             ) : over ? (
               <p className="text-sm text-muted-foreground mb-4">
                 {event.recording_link
-                  ? 'You can still watch the recording.'
-                  : isRegistered
-                    ? 'You were registered. If we add a recording, we will tell you.'
-                    : 'There is no recording yet.'}
+                  ? `You can still watch the recording${event.slides ? ' and open the slides' : ''}.`
+                  : event.slides
+                    ? 'You can still open the slides.'
+                    : isRegistered
+                      ? 'You were registered. If we add a recording or slides, we will tell you.'
+                      : 'There is no recording yet.'}
               </p>
             ) : isRegistered ? (
               <div className="text-center p-5 bg-success/5 border border-success/30 rounded-xl mb-4 text-success">
@@ -381,13 +322,18 @@ export default function EventDetail() {
               <Button className="w-full mb-4 cursor-pointer bg-secondary text-secondary-foreground hover:bg-secondary font-bold py-6 text-base rounded-xl" disabled>
                 Registration closed
               </Button>
+            ) : full ? (
+              <p className="mb-4 rounded-xl bg-muted p-4 text-center text-sm font-semibold">This event is full: all places are taken.</p>
             ) : (
-              <Button 
-                className="w-full mb-4 cursor-pointer font-bold shadow-md py-6 text-base rounded-xl" 
-                onClick={handleRegister}
-              >
-                Register Now
-              </Button>
+              <div className="mb-4 space-y-2">
+                <Button className="w-full cursor-pointer font-bold shadow-md py-6 text-base rounded-xl" onClick={handleRegister}>
+                  Register Now
+                </Button>
+                <p className="text-xs text-muted-foreground">
+                  {event.last_day_to_register && `You can register until ${longDay(event.last_day_to_register)}. `}
+                  When you register, {whoRunsIt(event)} can see your name.
+                </p>
+              </div>
             )}
 
             <JoinOnline event={event} isRegistered={isRegistered} />

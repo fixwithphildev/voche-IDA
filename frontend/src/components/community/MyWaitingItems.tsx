@@ -22,7 +22,8 @@ export function MyWaitingItems({ space, kind }: { space: Space; kind: ItemKind }
               {item.rejection_reason && <p className="break-words text-sm text-muted-foreground">Reason: {item.rejection_reason}</p>}
             </div>
             <Badge variant={item.approval_status === 'rejected' ? 'destructive' : 'secondary'}>
-              {item.approval_status === 'rejected' ? 'Not published' : 'Waiting for approval'}
+              {item.approval_status === 'rejected' ? 'Not published' : item.approval_status !== 'archived' ? 'Waiting for approval'
+                : 'withdrawn' in item && item.withdrawn ? 'You took it out' : 'Taken out'}
             </Badge>
           </li>
         ))}

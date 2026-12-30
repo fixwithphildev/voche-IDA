@@ -19,6 +19,7 @@ from app.schemas.resources import (
     ResourceSubmissionListResponse,
     ResourceSubmissionResponse,
     SubmissionAccessResponse,
+    TakeOutRequest,
     CreateRatingRequest,
     ProgressUpdateRequest,
     ProgressResponse,
@@ -39,6 +40,7 @@ from app.services.approval_service import (
 from app.services.community_share_service import shows_share_button
 from app.services.community_space_service import Access
 from app.services.item_access import access_for, access_to_item, appears_at_once, in_community, moderating
+from app.services.resource_change_service import buttons, change_resource, put_back, take_out
 
 router = APIRouter(prefix="/resources", tags=["Resources"])
 
@@ -67,6 +69,8 @@ async def _shown(conn, resource_id: UUID, user: Optional[dict]) -> Tuple[Dict[st
     """What is stored about the resource, and what this person may do with it. 404 when they may not see it."""
     info = await ResourceModel(conn).get_file_info(str(resource_id))
     access = await access_to_item(conn, user, "resource", resource_id, info["community_id"]) if info else None
+    if info and not access and info["event_id"]:  # whoever can open an event can open its recording and slides
+        access = await access_to_item(conn, user, "event", info["event_id"], info["community_id"])
     if not info or not can_view_resource(info, user, access):
         raise HTTPException(status_code=404, detail=_NOT_FOUND)
     return info, access
@@ -93,6 +97,7 @@ async def list_resources(
     category: Optional[str] = Query(None, description="Filter by category"),
     language: Optional[str] = Query(None, description="Filter by language"),
     featured: Optional[bool] = Query(None, description="Filter by featured status"),
+    disease_area: Optional[str] = Query(None, max_length=100, description="Filter by disease area"),
     search: Optional[str] = Query(None, description="Search resources by title, topic, or description"),
     sort: ResourceSortOption = Query(
         ResourceSortOption.newest, description="Sort resources"
@@ -112,6 +117,7 @@ async def list_resources(
         category=category,
         language=language,
         featured=featured,
+        disease_area=disease_area,
         search=search,
         sort=sort.value,
         community_id=community_id,
@@ -132,17 +138,41 @@ async def can_submit(
     return {"can_submit": allowed, "reason": reason}
 
 
-@router.post("/submit", response_model=ResourceSubmissionResponse, status_code=status.HTTP_201_CREATED)
-async def submit_resource(
+def resource_fields(
     title: str = Form(..., min_length=5, max_length=500),
     description: str = Form(..., min_length=20, max_length=5000),
     type: ResourceType = Form(...),
     category: str = Form(..., min_length=2, max_length=100),
     language: str = Form("en", min_length=2, max_length=10),
     url: Optional[str] = Form(None, max_length=500, description="A link, e.g. YouTube or Vimeo for long videos"),
+    tags: Optional[str] = Form(None, max_length=500, description="Comma-separated"),
+    disease_area: Optional[str] = Form(None, max_length=100),
+    version_note: Optional[str] = Form(None, max_length=300, description="E.g. Second edition, June 2026"),
+) -> Dict[str, Any]:
+    """What someone fills in about a resource, to share it or to correct it."""
+    fields = {
+        "title": title.strip(),
+        "description": description.strip(),
+        "type": type.value,
+        "category": category.strip(),
+        "language": language.strip().lower(),
+        "url": (url or "").strip() or None,
+        "tags": _parse_tags(tags),
+        "disease_area": (disease_area or "").strip() or None,
+        "version_note": (version_note or "").strip() or None,
+    }
+    if fields["url"] and not fields["url"].lower().startswith(("https://", "http://")):
+        raise HTTPException(status_code=422, detail="The link must start with https://")
+    if len(fields["title"]) < 5 or len(fields["description"]) < 20:
+        raise HTTPException(status_code=422, detail="Add a title (5+ characters) and a description (20+ characters).")
+    return fields
+
+
+@router.post("/submit", response_model=ResourceSubmissionResponse, status_code=status.HTTP_201_CREATED)
+async def submit_resource(
+    fields: Dict[str, Any] = Depends(resource_fields),
     author: Optional[str] = Form(None, max_length=255),
     duration: Optional[str] = Form(None, max_length=50),
-    tags: Optional[str] = Form(None, max_length=500, description="Comma-separated"),
     requires_auth: bool = Form(False),
     community_id: Optional[UUID] = Form(None, description="Only for the people who can read this community"),
     file: Optional[UploadFile] = File(None, description="PDF (5 MB) or MP4/WebM video (20 MB)"),
@@ -163,32 +193,20 @@ async def submit_resource(
     except ApprovalError as e:
         raise _refused(e)
 
-    link = (url or "").strip() or None
-    if link and not link.lower().startswith(("https://", "http://")):
-        raise HTTPException(status_code=422, detail="The link must start with https://")
     has_file = file is not None and bool(file.filename)
-    if not has_file and not link:
+    if not has_file and not fields["url"]:
         raise HTTPException(status_code=422, detail="Add a file or a link.")
 
     payload = {
-        "title": title.strip(),
-        "description": description.strip(),
-        "type": type.value,
-        "category": category.strip(),
-        "language": language.strip().lower(),
-        "url": link,
+        **fields,
         "author": (author or "").strip() or await conn.fetchval(
             "SELECT COALESCE(display_name, TRIM(CONCAT(first_name, ' ', last_name))) FROM users WHERE id = $1",
             current_user["id"],
         ),
         "duration": (duration or "").strip() or None,
-        "tags": _parse_tags(tags),
         "requires_auth": requires_auth,
     }
-    if len(payload["title"]) < 5 or len(payload["description"]) < 20:
-        raise HTTPException(status_code=422, detail="Add a title (5+ characters) and a description (20+ characters).")
-
-    file_info = await store_resource_file(file, type.value) if has_file else None
+    file_info = await store_resource_file(file, fields["type"]) if has_file else None
     try:
         resource = await ResourceModel(conn).create_submission(
             submitted_by=current_user["id"],
@@ -232,15 +250,31 @@ async def pending_resources(
 ):
     """Resources waiting for approval, oldest first. All of them for the VOCHE Team; those of one community also for its
     moderators."""
+    return await _for_moderators(conn, current_user, ResourceModel(conn).list_pending, page, limit, community_id)
+
+
+@router.get("/taken-out", response_model=PendingResourceListResponse)
+async def taken_out_resources(
+    page: int = Query(1, ge=1),
+    limit: int = Query(20, ge=1, le=100),
+    community_id: Optional[UUID] = Query(None, description="Those of this community. Without it: those for all of VOCHE"),
+    conn=Depends(get_connection),
+    current_user: dict = Depends(auth_middleware),
+):
+    """Resources that a moderator took out, the last one first. For those who can put them back."""
+    return await _for_moderators(conn, current_user, ResourceModel(conn).list_taken_out, page, limit, community_id)
+
+
+async def _for_moderators(conn, user: dict, list_them, page: int, limit: int, community_id: Optional[UUID]) -> Dict[str, Any]:
     try:
-        await moderating(conn, current_user, community_id)
+        await moderating(conn, user, community_id)
     except ApprovalError as e:
         raise _refused(e)
-    pending = await ResourceModel(conn).list_pending(page=page, limit=limit, community_id=community_id)
-    if not is_security(current_user):  # moderators only see the name, like on a post
-        for resource in pending["data"]:
+    found = await list_them(page=page, limit=limit, community_id=community_id)
+    if not is_security(user):  # moderators only see the name, like on a post
+        for resource in found["data"]:
             resource.update(submitter_email=None, submitter_type=None)
-    return pending
+    return found
 
 
 # ======================================================================
@@ -264,7 +298,52 @@ async def get_resource(
     return {
         **resource, "can_rate": access.can_write or not access.is_space,
         "can_share": await shows_share_button(conn, current_user, "resource", resource_id, access),
+        **await buttons(conn, resource, current_user, access),
     }
+
+
+@router.put("/{resource_id}", response_model=ResourceSubmissionResponse)
+async def correct_resource(
+    resource_id: UUID,
+    fields: Dict[str, Any] = Depends(resource_fields),
+    file: Optional[UploadFile] = File(None, description="Replaces the file it has"),
+    keep_file: bool = Form(True, description="Without a new file: keep the one it has"),
+    conn=Depends(get_connection),
+    current_user: dict = Depends(member_middleware),
+):
+    """Correct a resource or replace its file. For those who approve it, at once. For whoever shared it, it waits for
+    approval again."""
+    try:
+        return await change_resource(conn, str(resource_id), current_user, fields, file if file and file.filename else None, keep_file)
+    except ApprovalError as e:
+        raise _refused(e)
+
+
+@router.post("/{resource_id}/take-out", status_code=status.HTTP_204_NO_CONTENT)
+async def take_resource_out(
+    resource_id: UUID,
+    request: TakeOutRequest,
+    conn=Depends(get_connection),
+    current_user: dict = Depends(auth_middleware),
+):
+    """Nobody else sees it any more: by whoever shared it, or with a reason by those who approve it."""
+    try:
+        await take_out(conn, str(resource_id), current_user, request.reason)
+    except ApprovalError as e:
+        raise _refused(e)
+
+
+@router.post("/{resource_id}/put-back", status_code=status.HTTP_204_NO_CONTENT)
+async def put_resource_back(
+    resource_id: UUID,
+    conn=Depends(get_connection),
+    current_user: dict = Depends(auth_middleware),
+):
+    """Publish what was taken out again: those who approve it, but not when whoever shared it took it out."""
+    try:
+        await put_back(conn, str(resource_id), current_user)
+    except ApprovalError as e:
+        raise _refused(e)
 
 
 @router.get("/{resource_id}/download")

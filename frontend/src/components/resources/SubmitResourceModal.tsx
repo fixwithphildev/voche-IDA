@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { FileUp, Link2, Loader2, Upload, X } from 'lucide-react';
+import { Link2, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   Dialog,
@@ -18,6 +18,7 @@ import {
   SelectValue,
 } from '../ui/select';
 import { Button } from '../ui/button';
+import { FilePicker } from '../ui/FilePicker';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Textarea } from '../ui/textarea';
@@ -26,9 +27,9 @@ import { useAuthContext } from '../../contexts/AuthContext';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
 import type { Space } from '../../services/communitySpaceService';
 import { resourceService } from '../../services/resourceService';
-import { languages } from '../../utils/languages';
-import { RESOURCE_CATEGORIES } from '../../utils/resourceCategories';
-import type { ResourceType } from '../../types/db';
+import { languages, toLanguageCode } from '../../utils/languages';
+import { DISEASE_AREAS, RESOURCE_CATEGORIES } from '../../utils/resourceCategories';
+import type { Resource, ResourceType } from '../../types/db';
 
 const MB = 1024 * 1024;
 // Same limits as the backend (Mouadh's answer Q37)
@@ -49,6 +50,7 @@ interface SubmitResourceModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   space?: Space; // share it in this community only
+  resource?: Resource; // correct this one
 }
 
 const EMPTY = {
@@ -59,64 +61,65 @@ const EMPTY = {
   language: 'en',
   url: '',
   tags: '',
+  disease_area: '',
+  version_note: '',
 };
 
+const toForm = (resource: Resource): typeof EMPTY => ({
+  title: resource.title,
+  description: resource.description,
+  type: resource.type,
+  category: resource.category,
+  language: toLanguageCode(resource.language),
+  url: resource.url ?? '',
+  tags: resource.tags.join(', '),
+  disease_area: resource.disease_area ?? '',
+  version_note: resource.version_note ?? '',
+});
+
+/** One that is no longer in the list stays a choice for the resource that has it. */
+const withOwn = (list: string[], own: string) => (own && !list.includes(own) ? [...list, own] : list);
+
 /**
- * Share an educational resource: a PDF or video file, a link, or both.
+ * Share an educational resource: a PDF or video file, a link, or both. Or correct one.
  * Those of admins, and of moderators in their community, are published at once; others wait for approval.
  */
-export function SubmitResourceModal({ open, onOpenChange, space }: SubmitResourceModalProps) {
+export function SubmitResourceModal({ open, onOpenChange, space, resource }: SubmitResourceModalProps) {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
   const { user } = useAuthContext();
-  const atOnce = space ? space.can_moderate : user?.platform_role === 'admin'; // without approval
+  const atOnce = resource ? !!resource.changes_at_once : space ? space.can_moderate : user?.platform_role === 'admin'; // without approval
+  const community = resource?.community_name ?? space?.name;
   const { handleError } = useErrorHandler();
   const queryClient = useQueryClient();
-  const fileInput = useRef<HTMLInputElement>(null);
 
-  const [form, setForm] = useState(EMPTY);
+  const [form, setForm] = useState(resource ? toForm(resource) : EMPTY);
   const [file, setFile] = useState<File | null>(null);
-  const [fileError, setFileError] = useState<string | null>(null);
+  const [keepsFile, setKeepsFile] = useState(!!resource?.has_file); // the one it has already
+  const kept = !file && keepsFile ? { name: resource?.file_name || 'The file it has', size: resource?.file_size, type: resource?.file_type ?? '' } : null;
 
   const typeInfo = TYPES.find((t) => t.value === form.type) ?? TYPES[0];
   const set = (field: keyof typeof EMPTY) => (value: string) => setForm((prev) => ({ ...prev, [field]: value }));
 
-  const reset = () => {
-    setForm(EMPTY);
-    setFile(null);
-    setFileError(null);
-  };
-
-  const checkFile = (candidate: File | null, type: ResourceType = form.type): string | null => {
-    if (!candidate) return null;
+  const checkFile = (candidate: { type: string; size?: number | null }): string | null => {
     const rule = FILE_RULES[candidate.type];
-    const allowed = (TYPES.find((t) => t.value === type)?.accepts ?? '').split(',');
-    if (!rule || !allowed.includes(candidate.type)) {
-      return type === 'video' ? 'Choose an MP4 or WebM video.' : `Choose a ${type === 'course' ? 'PDF or video' : 'PDF'} file.`;
+    if (!rule || !typeInfo.accepts.split(',').includes(candidate.type)) {
+      return form.type === 'video' ? 'Choose an MP4 or WebM video.' : `Choose a ${form.type === 'course' ? 'PDF or video' : 'PDF'} file.`;
     }
-    if (candidate.size > rule.max) {
+    if ((candidate.size ?? 0) > rule.max) {
       const extra = rule.max > 5 * MB ? ' For longer videos, add a YouTube or Vimeo link instead.' : '';
       return `${rule.label} files can be at most ${rule.max / MB} MB.${extra}`;
     }
     return null;
   };
-
-  const onFileChosen = (candidate: File | null) => {
-    setFile(candidate);
-    setFileError(checkFile(candidate));
-  };
-
-  const onTypeChange = (value: string) => {
-    const type = value as ResourceType;
-    setForm((prev) => ({ ...prev, type }));
-    setFileError(checkFile(file, type));
-  };
+  const current = file ?? kept;
+  const fileError = current && checkFile(current);
 
   const link = form.url.trim();
   const linkError = link && !/^https?:\/\//i.test(link) ? 'The link must start with https://' : null;
   const titleOk = form.title.trim().length >= 5;
   const descriptionOk = form.description.trim().length >= 20;
-  const canSend = titleOk && descriptionOk && !!form.category && (!!file || !!link) && !fileError && !linkError;
+  const canSend = titleOk && descriptionOk && !!form.category && (!!current || !!link) && !fileError && !linkError;
 
   const submit = useMutation({
     mutationFn: () => {
@@ -128,25 +131,35 @@ export function SubmitResourceModal({ open, onOpenChange, space }: SubmitResourc
       data.append('language', form.language);
       if (link) data.append('url', link);
       if (form.tags.trim()) data.append('tags', form.tags);
+      if (form.disease_area) data.append('disease_area', form.disease_area);
+      if (form.version_note.trim()) data.append('version_note', form.version_note.trim());
       if (file) data.append('file', file);
+      if (resource) {
+        data.append('keep_file', String(!!kept));
+        return resourceService.change(resource.resource_id, data);
+      }
       if (space) data.append('community_id', space.community_id);
       return resourceService.submit(data);
     },
-    onSuccess: (resource) => {
+    onSuccess: (saved) => {
       queryClient.invalidateQueries({ queryKey: ['resources'] });
+      queryClient.invalidateQueries({ queryKey: ['resource', saved.resource_id] });
       queryClient.invalidateQueries({ queryKey: ['community', 'spaces'] }); // how much waits for approval
-      if (resource.approval_status === 'approved') {
-        toast.success('Resource published', { description: `It is now in ${space?.name ?? 'the Resources hub'}.` });
+      if (resource && atOnce) {
+        toast.success('Resource changed');
+      } else if (saved.approval_status === 'approved') {
+        toast.success('Resource published', { description: `It is now in ${community ?? 'the Resources hub'}.` });
       } else {
         toast.success('Resource sent for review', {
-          description: `${space ? 'A moderator' : 'An admin'} will check it. We'll notify you when it's published.`,
+          description: `${community ? 'A moderator' : 'An admin'} will check it. We'll notify you when it's published.`,
           duration: 7000,
         });
       }
-      reset();
+      setForm(EMPTY);
+      setFile(null);
       onOpenChange(false);
     },
-    onError: (err) => handleError(err, 'Could not share the resource. Please try again.'),
+    onError: (err) => handleError(err, `Could not ${resource ? 'save' : 'share'} the resource. Please try again.`),
   });
 
   const fieldClass = isDark ? 'bg-zinc-950 border-input' : 'bg-white border-input';
@@ -162,9 +175,13 @@ export function SubmitResourceModal({ open, onOpenChange, space }: SubmitResourc
         isDark ? 'bg-zinc-900 text-white border-zinc-800' : 'bg-white text-zinc-950 border-zinc-200'
       }`}>
         <DialogHeader>
-          <DialogTitle className={isDark ? 'text-white' : 'text-zinc-950'}>Share a resource{space && ` in ${space.name}`}</DialogTitle>
+          <DialogTitle className={isDark ? 'text-white' : 'text-zinc-950'}>{resource ? 'Change this resource' : `Share a resource${space ? ` in ${space.name}` : ''}`}</DialogTitle>
           <DialogDescription className={isDark ? 'text-zinc-400' : 'text-zinc-500'}>
-            {space
+            {resource
+              ? atOnce
+                ? `${resource.approval_status === 'approved' ? 'People see your changes at once' : "It isn't published now, and stays that way"}. A new file replaces the old one.`
+                : `${community ? 'A moderator' : 'An admin'} checks it again before others see it.${resource.approval_status === 'approved' ? ' Until then it is not in the list.' : ''}`
+              : space
               ? `${space.visibility === 'public' ? 'Everyone can see it, on the page of this community.' : 'Only the people in this community can see it.'} ${atOnce ? 'It appears at once.' : 'A moderator checks it first.'}`
               : atOnce
               ? 'As an admin, your resource is published straight away.'
@@ -188,7 +205,7 @@ export function SubmitResourceModal({ open, onOpenChange, space }: SubmitResourc
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="space-y-2">
               <Label htmlFor="resource-type" className={labelClass}>Type</Label>
-              <Select value={form.type} onValueChange={onTypeChange}>
+              <Select value={form.type} onValueChange={set('type')}>
                 <SelectTrigger id="resource-type" className={`w-full ${fieldClass}`}><SelectValue /></SelectTrigger>
                 <SelectContent className={menuClass}>
                   {TYPES.map((t) => (
@@ -204,7 +221,7 @@ export function SubmitResourceModal({ open, onOpenChange, space }: SubmitResourc
                   <SelectValue placeholder="Choose" />
                 </SelectTrigger>
                 <SelectContent className={menuClass}>
-                  {RESOURCE_CATEGORIES.map((c) => (
+                  {withOwn(RESOURCE_CATEGORIES, form.category).map((c) => (
                     <SelectItem key={c} value={c} className={`cursor-pointer ${optionClass}`}>{c}</SelectItem>
                   ))}
                 </SelectContent>
@@ -240,53 +257,19 @@ export function SubmitResourceModal({ open, onOpenChange, space }: SubmitResourc
           </div>
 
           <div className="space-y-2">
-            <Label className={labelClass}>File</Label>
-            <input
-              ref={fileInput}
-              type="file"
+            <p className={`text-sm font-medium ${labelClass}`}>File</p>
+            <FilePicker
+              current={current}
               accept={typeInfo.accepts}
-              className="sr-only"
-              aria-label="Choose a file to upload"
-              onChange={(e) => onFileChosen(e.target.files?.[0] ?? null)}
+              hint={form.type === 'video'
+                ? 'MP4 or WebM, up to 20 MB'
+                : form.type === 'course'
+                  ? 'PDF up to 5 MB, or MP4/WebM up to 20 MB'
+                  : 'PDF, up to 5 MB'}
+              error={fileError}
+              onChoose={setFile}
+              onRemove={() => { setFile(null); if (!file) setKeepsFile(false); }}
             />
-            {file ? (
-              <div className={`flex items-center gap-3 rounded-lg border px-3 py-2 ${fieldClass}`}>
-                <FileUp size={18} className="shrink-0 text-primary-color" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{file.name}</p>
-                  <p className="text-xs text-muted-foreground">{(file.size / MB).toFixed(1)} MB</p>
-                </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="h-8 w-8 cursor-pointer"
-                  aria-label="Remove the file"
-                  onClick={() => { onFileChosen(null); if (fileInput.current) fileInput.current.value = ''; }}
-                >
-                  <X size={16} />
-                </Button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => fileInput.current?.click()}
-                className={`flex w-full flex-col items-center gap-1 rounded-lg border border-dashed px-4 py-5 text-sm transition-colors cursor-pointer ${
-                  isDark ? 'border-zinc-700 hover:bg-zinc-800/60' : 'border-zinc-300 hover:bg-zinc-50'
-                }`}
-              >
-                <Upload size={20} className="text-muted-foreground" />
-                <span className="font-medium">Choose a file</span>
-                <span className="text-xs text-muted-foreground">
-                  {form.type === 'video'
-                    ? 'MP4 or WebM, up to 20 MB'
-                    : form.type === 'course'
-                      ? 'PDF up to 5 MB, or MP4/WebM up to 20 MB'
-                      : 'PDF, up to 5 MB'}
-                </span>
-              </button>
-            )}
-            {fileError && <p className="text-xs text-destructive" role="alert">{fileError}</p>}
           </div>
 
           <div className="space-y-2">
@@ -302,6 +285,36 @@ export function SubmitResourceModal({ open, onOpenChange, space }: SubmitResourc
               className={fieldClass}
             />
             {linkError && <p className="text-xs text-destructive" role="alert">{linkError}</p>}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="resource-disease" className={labelClass}>
+                Disease area <span className="font-normal text-muted-foreground">(optional)</span>
+              </Label>
+              <Select value={form.disease_area || 'none'} onValueChange={(value) => set('disease_area')(value === 'none' ? '' : value)}>
+                <SelectTrigger id="resource-disease" className={`w-full ${fieldClass}`}><SelectValue /></SelectTrigger>
+                <SelectContent className={menuClass}>
+                  <SelectItem value="none" className={`cursor-pointer ${optionClass}`}>Not about one</SelectItem>
+                  {withOwn(DISEASE_AREAS, form.disease_area).map((area) => (
+                    <SelectItem key={area} value={area} className={`cursor-pointer ${optionClass}`}>{area}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="resource-version" className={labelClass}>
+                Version <span className="font-normal text-muted-foreground">(optional)</span>
+              </Label>
+              <Input
+                id="resource-version"
+                value={form.version_note}
+                onChange={(e) => set('version_note')(e.target.value)}
+                maxLength={300}
+                placeholder="e.g. Second edition, June 2026"
+                className={fieldClass}
+              />
+            </div>
           </div>
 
           <div className="space-y-2">
@@ -336,7 +349,7 @@ export function SubmitResourceModal({ open, onOpenChange, space }: SubmitResourc
             className="gap-2 cursor-pointer"
           >
             {submit.isPending && <Loader2 size={16} className="animate-spin" />}
-            {submit.isPending ? 'Sending...' : atOnce ? 'Publish' : 'Send for review'}
+            {submit.isPending ? 'Sending...' : !atOnce ? 'Send for review' : resource ? 'Save' : 'Publish'}
           </Button>
         </DialogFooter>
       </DialogContent>

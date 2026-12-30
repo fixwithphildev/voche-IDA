@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
-import { recordingLinkError } from '../../utils/events';
+import { fullLinkError } from '../../utils/events';
 
 export interface Recording {
   link: string;
@@ -10,7 +10,7 @@ export interface Recording {
 
 export const NO_RECORDING: Recording = { link: '', agreed: false };
 
-export const recordingReady = ({ link, agreed }: Recording) => agreed && !!link.trim() && !recordingLinkError(link.trim());
+export const recordingReady = ({ link, agreed }: Recording) => agreed && !!link.trim() && !fullLinkError(link.trim());
 
 /** The link to a video, and the promise that the people in it know. */
 export function RecordingFields({ value, onChange, space }: {
@@ -18,7 +18,7 @@ export function RecordingFields({ value, onChange, space }: {
 }) {
   const link = value.link.trim();
   const [typing, setTyping] = useState(false); // no red text about a link that is only half written
-  const error = link && !typing ? recordingLinkError(link) : null;
+  const error = link && !typing ? fullLinkError(link) : null;
   return (
     <div className="space-y-3">
       <div className="space-y-2">

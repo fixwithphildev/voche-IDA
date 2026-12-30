@@ -33,7 +33,7 @@ class EventStatus(str, Enum):
 PEOPLE_AGREED = "Confirm that the people in the recording know that it is shared"
 
 
-def check_recording_link(value: str) -> str:
+def check_full_link(value: str, what: str = "The recording needs") -> str:
     """A full https address of a website. Everyone can click it, so nothing that looks like one site and opens another."""
     value = value.strip()
     try:
@@ -42,8 +42,18 @@ def check_recording_link(value: str) -> str:
     except ValueError:
         parts, site = None, ""
     if not parts or parts.scheme.lower() != "https" or "." not in site or "@" in parts.netloc or any(c.isspace() for c in value):
-        raise ValueError("The recording needs a full link that starts with https://")
+        raise ValueError(f"{what} a full link that starts with https://")
     return value
+
+
+class Speaker(BaseModel):
+    name: str = Field(..., min_length=2, max_length=120)
+    about: Optional[str] = Field(None, max_length=200)  # their role or organisation
+
+    @field_validator("name", "about", mode="before")
+    @classmethod
+    def strip_text(cls, value: Optional[str]) -> Optional[str]:
+        return (value.strip() or None) if isinstance(value, str) else value
 
 
 class RegistrationStatus(str, Enum):
@@ -64,6 +74,8 @@ class EventSummaryResponse(InCommunity):
     organizer: str
     location: Optional[str] = None
     participants: int = 0
+    max_participants: Optional[int] = None
+    language: Optional[str] = None
     status: Optional[str] = None
     registration_status: Optional[str] = None  
     registration_deadline: Optional[datetime] = None
@@ -82,6 +94,14 @@ class EventListResponse(BaseModel):
 
 # ─── Response: Event Details ─────────────────────────────────────────────────
 
+class EventSlides(BaseModel):
+    """They are a resource too: its file opens there."""
+    resource_id: UUID
+    url: Optional[str] = None
+    has_file: bool = False
+    file_size: Optional[int] = None
+
+
 class EventDetailResponse(InCommunity):
     event_id: UUID
     title: str
@@ -97,6 +117,10 @@ class EventDetailResponse(InCommunity):
     participants: int = 0
     max_participants: Optional[int] = None
     registration_deadline: Optional[datetime] = None
+    last_day_to_register: Optional[date] = None  # where the event is. Only on the event's own page, like the slides
+    speakers: List[Speaker] = []
+    language: Optional[str] = None
+    slides: Optional[EventSlides] = None
     status: Optional[str] = None
     tags: List[str] = []
     banner_image: Optional[str] = None
@@ -117,6 +141,10 @@ class EventDetailResponse(InCommunity):
 
 # ─── Suggesting an event, and the admin's decision ──────────────────────────
 
+# Came later than the others (migration 053)
+LATER_FIELDS = {"speakers", "language", "max_participants", "last_day_to_register"}
+
+
 class EventFields(BaseModel):
     """What someone fills in about an event."""
     title: str = Field(..., min_length=5, max_length=500)
@@ -128,6 +156,14 @@ class EventFields(BaseModel):
     timezone: str = Field(..., min_length=1, max_length=50)
     location: Optional[str] = Field(None, max_length=255)
     virtual_link: Optional[str] = Field(None, max_length=500)
+    speakers: List[Speaker] = Field(default_factory=list, max_length=20)
+    language: Optional[str] = Field(None, min_length=2, max_length=10)
+    max_participants: Optional[int] = Field(None, ge=1, le=100000)
+    last_day_to_register: Optional[date] = None
+
+    def sent(self) -> Dict[str, Any]:
+        """Without the later fields that were not sent: they stay as they are."""
+        return {name: value for name, value in self.model_dump().items() if name not in LATER_FIELDS or name in self.model_fields_set}
 
     @field_validator("title", "description", "organizer", "location", "virtual_link", "timezone", mode="before")
     @classmethod
@@ -138,6 +174,17 @@ class EventFields(BaseModel):
     @classmethod
     def empty_location(cls, value: Optional[str]) -> Optional[str]:
         return value or None
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def empty_language(cls, value: Optional[str]) -> Optional[str]:
+        return (value.strip().lower() or None) if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def check_last_day(self):
+        if self.last_day_to_register and self.last_day_to_register > self.event_date:
+            raise ValueError("The last day to register must be on or before the event date")
+        return self
 
     @field_validator("virtual_link")
     @classmethod
@@ -151,8 +198,6 @@ class EventFields(BaseModel):
 
 class EventSuggestionRequest(EventFields):
     timezone: str = Field("UTC", min_length=1, max_length=50)
-    max_participants: Optional[int] = Field(None, ge=1, le=100000)
-    registration_deadline: Optional[datetime] = None
     tags: List[str] = Field(default_factory=list, max_length=10)
     community_id: Optional[UUID] = None  # only for the people who can read this community
     # Only for those whose events need no approval: one that already took place, with its recording
@@ -162,7 +207,7 @@ class EventSuggestionRequest(EventFields):
     @field_validator("recording_link")
     @classmethod
     def check_recording(cls, value: Optional[str]) -> Optional[str]:
-        return check_recording_link(value) if value and value.strip() else None
+        return check_full_link(value) if value and value.strip() else None
 
     @field_validator("tags")
     @classmethod
@@ -182,8 +227,8 @@ class EventSuggestionRequest(EventFields):
             raise ValueError("The event date can't be in the past")
         if not self.location and not self.virtual_link:
             raise ValueError("Add a location or an online link")
-        if self.registration_deadline and self.registration_deadline.date() > self.event_date:
-            raise ValueError("The registration deadline must be on or before the event date")
+        if self.last_day_to_register and self.last_day_to_register < date.today():
+            raise ValueError("The last day to register can't be in the past")
         return self
 
 
@@ -208,7 +253,7 @@ class RecordingRequest(BaseModel):
     @field_validator("link")
     @classmethod
     def check_link(cls, value: str) -> str:
-        return check_recording_link(value)
+        return check_full_link(value)
 
     @field_validator("people_agreed")
     @classmethod
@@ -222,6 +267,20 @@ class RecordingResponse(BaseModel):
     recording_link: str
     recording_added_at: datetime
     people_told: int
+
+
+class SlidesResponse(BaseModel):
+    resource_id: UUID
+    people_told: int
+
+
+class RegisteredPerson(BaseModel):
+    user_id: UUID
+    name: str
+
+
+class RegisteredPeopleResponse(BaseModel):
+    data: List[RegisteredPerson]
 
 
 class EventSubmissionResponse(EventDetailResponse):

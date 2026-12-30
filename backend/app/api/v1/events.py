@@ -9,7 +9,7 @@ from datetime import date
 from typing import Any, Dict, Optional, Tuple
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status as http_status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status as http_status
 from app.core.errors import ApprovalError
 from app.core.roles import is_security
 
@@ -17,6 +17,7 @@ from app.api.dependencies.connections import get_connection
 from app.services.audit_service import AuditService
 from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_optional, member_middleware
 from app.models.event_model import EventModel, can_join_event, can_view_event
+from app.models.resource_model import ResourceModel
 from app.schemas.events import (
     EventCancelRequest,
     EventChangeResponse,
@@ -31,16 +32,21 @@ from app.schemas.events import (
     PendingEventListResponse,
     RecordingRequest,
     RecordingResponse,
+    RegisteredPeopleResponse,
     RegistrationActionResponse,
+    SlidesResponse,
     UserEventListResponse,
+    check_full_link,
 )
 from app.schemas.resources import ApprovalDecisionRequest, ApprovalDecisionResponse
 from app.services.approval_service import decide_event, tell_event_suggested
 from app.services.community_share_service import shows_share_button
 from app.services.community_space_service import Access
-from app.services.event_calendar_service import add_start_times, calendar_file, calendar_key, file_name, key_opens
+from app.services.event_calendar_service import (
+    add_start_times, calendar_file, calendar_key, end_of_day, file_name, key_opens, last_day_to_register,
+)
 from app.services.event_change_service import cancel_event, change_event
-from app.services.event_recording_service import remove_recording, set_recording
+from app.services.event_recording_service import remove_recording, remove_slides, set_recording, set_slides
 from app.services.item_access import access_for, access_to_item, appears_at_once, in_community, moderating
 from app.services.storage_service import content_disposition
 
@@ -117,12 +123,16 @@ async def suggest_event(
         raise _refused(e)
     if request.recording_link and not at_once:
         raise HTTPException(status_code=403, detail="Only admins can add an event with a recording")
-    event = await EventModel(conn).create_event(
-        created_by=current_user["id"],
-        payload=request.model_dump(),
-        approval_status="approved" if at_once else "pending",
-        community_id=request.community_id,
-    )
+    deadline = await end_of_day(conn, request.last_day_to_register, request.timezone)
+    async with conn.transaction():
+        event = await EventModel(conn).create_event(
+            created_by=current_user["id"],
+            payload={**request.model_dump(), "registration_deadline": deadline},
+            approval_status="approved" if at_once else "pending",
+            community_id=request.community_id,
+        )
+        if event["recording_link"]:
+            await ResourceModel(conn).save_event_part(event, "recording", str(current_user["id"]), url=event["recording_link"])
     if not at_once:
         await tell_event_suggested(conn, event)
     else:
@@ -159,6 +169,8 @@ async def pending_events(
     except ApprovalError as e:
         raise _refused(e)
     pending = await EventModel(conn).list_pending(page=page, limit=limit, community_id=community_id)
+    for event in pending["data"]:
+        event["last_day_to_register"] = await last_day_to_register(conn, event)
     if not is_security(current_user):  # moderators only see the name, like on a post
         for event in pending["data"]:
             event.update(suggester_email=None, suggester_type=None)
@@ -191,7 +203,7 @@ async def correct_event(
     """Correct a published event: the VOCHE Team, or the moderators of its community. Everyone who registered gets a
     notification when the date, the time, the place or the link to join changes."""
     try:
-        return await change_event(conn, str(event_id), member, request.model_dump(mode="python"))
+        return await change_event(conn, str(event_id), member, request.sent())
     except ApprovalError as e:
         raise _refused(e)
 
@@ -239,6 +251,59 @@ async def delete_recording(
         raise _refused(e)
 
 
+@router.put("/{event_id}/slides", response_model=SlidesResponse)
+async def add_slides(
+    event_id: UUID,
+    link: Optional[str] = Form(None, max_length=500),
+    file: Optional[UploadFile] = File(None, description="PDF (5 MB)"),
+    conn=Depends(get_connection),
+    member: dict = Depends(auth_middleware),
+):
+    """Add or replace the slides of an event, a PDF or a link: the VOCHE Team, or the moderators of its community. The
+    first time, everyone who registered gets a notification."""
+    file = file if file and file.filename else None
+    link = (link or "").strip() or None
+    if bool(file) == bool(link):
+        raise HTTPException(status_code=422, detail="Add a PDF or a link.")
+    try:
+        link = check_full_link(link, "The slides need") if link else None
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    try:
+        return await set_slides(conn, str(event_id), member, link, file)
+    except ApprovalError as e:
+        raise _refused(e)
+
+
+@router.delete("/{event_id}/slides", status_code=http_status.HTTP_204_NO_CONTENT)
+async def delete_slides(
+    event_id: UUID,
+    conn=Depends(get_connection),
+    member: dict = Depends(auth_middleware),
+):
+    """Take the slides away: the VOCHE Team, or the moderators of its community."""
+    try:
+        await remove_slides(conn, str(event_id), member)
+    except ApprovalError as e:
+        raise _refused(e)
+
+
+@router.get("/{event_id}/registrations", response_model=RegisteredPeopleResponse)
+async def people_who_registered(
+    event_id: UUID,
+    conn=Depends(get_connection),
+    member: dict = Depends(auth_middleware),
+):
+    """The names of the people who registered, only for those who run the event: the VOCHE Team, or the moderators of
+    its community. Not for whoever suggested it."""
+    try:
+        event, _ = await _shown(conn, event_id, member)
+        await moderating(conn, member, event["community_id"], "Event")
+    except ApprovalError as e:
+        raise _refused(e)
+    return {"data": await EventModel(conn).registered_people(str(event_id))}
+
+
 # ─── 2. Get Event Details (Public, optional auth for registration_status) ───
 
 @router.get("/{event_id}", response_model=EventDetailResponse)
@@ -253,6 +318,8 @@ async def get_event_details(
     event, access = await _shown(conn, event_id, current_user)
     await add_start_times(conn, [event])
     event["is_online"] = bool(event["virtual_link"])
+    event["last_day_to_register"] = await last_day_to_register(conn, event)
+    event["slides"] = await ResourceModel(conn).get_event_part(event_id, "slides")
     if not can_join_event(event, current_user, access):
         event["virtual_link"] = None
     event["can_change"] = access.can_moderate

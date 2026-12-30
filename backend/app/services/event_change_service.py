@@ -5,14 +5,15 @@ Everyone who registered, and whoever suggested it, is told when it starts at ano
 else, gets another link to join, or is cancelled. Other corrections tell nobody.
 """
 import logging
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Dict, List, Optional
 
 from app.core.errors import ApprovalError
 from app.models.event_model import EventModel
+from app.models.resource_model import ResourceModel
 from app.schemas.notification import NotificationType
 from app.services.audit_service import AuditService
-from app.services.event_calendar_service import add_start_times
+from app.services.event_calendar_service import add_start_times, end_of_day, last_day_to_register
 from app.services.item_access import in_community, moderating, who_can_read_event
 from app.services.notification_service import NotificationService
 
@@ -20,10 +21,11 @@ logger = logging.getLogger(__name__)
 
 
 async def change_event(conn, event_id: str, member: Dict[str, Any], values: Dict[str, Any]) -> Dict[str, Any]:
-    """Save the corrected event. Returns what changed and how many people were told."""
+    """Save the corrected event. Its recording and slides follow. Returns what changed and how many people were told."""
     model = EventModel(conn)
     async with conn.transaction():
         before = await _open_event(model, event_id, member)
+        before["last_day_to_register"] = await last_day_to_register(conn, before)
         changed = [field for field, value in values.items() if value != before[field]]
         if not changed:
             return {"changed": [], "people_told": 0}
@@ -34,9 +36,13 @@ async def change_event(conn, event_id: str, member: Dict[str, Any], values: Dict
             raise ApprovalError(400, "IN_THE_PAST", "The event date can't be in the past")
         if not over and not values["location"] and not values["virtual_link"]:
             raise ApprovalError(400, "NO_PLACE", "Add a location or an online link")
+        places = values.get("max_participants")
+        if "max_participants" in changed and places and places < before["participants"]:
+            raise ApprovalError(409, "TOO_FEW_PLACES", f"{before['participants']} people have registered, so there can't be fewer places")
         await add_start_times(conn, [before])  # reads the event as it is in the database, so once before and once after
-        after = await model.change_event(event_id, values)
+        after = await model.change_event(event_id, {**before, **values, "registration_deadline": await _new_deadline(conn, before, values)})
         await add_start_times(conn, [after])
+        await ResourceModel(conn).follow_event(after)
         await AuditService(conn).log_action(
             user_id=str(member["id"]), action="event.changed", target_type="event", target_id=event_id,
             metadata={"title": after["title"], "fields": changed, **in_community(after)},
@@ -89,6 +95,15 @@ async def _open_event(model: EventModel, event_id: str, member: Dict[str, Any]) 
     if event["status"] == "cancelled":
         raise ApprovalError(409, "CANCELLED", "This event is cancelled")
     return event
+
+
+async def _new_deadline(conn, before: Dict[str, Any], values: Dict[str, Any]) -> Optional[datetime]:
+    """When nobody chose another last day, it moves as many days as the event, or a postponed event would stay closed."""
+    if "last_day_to_register" in values and values["last_day_to_register"] != before["last_day_to_register"]:
+        return await end_of_day(conn, values["last_day_to_register"], values["timezone"])
+    if "last_day_to_register" in values or not before["registration_deadline"]:
+        return before["registration_deadline"]
+    return before["registration_deadline"] + (values["event_date"] - before["event_date"])
 
 
 def _is_over(event: Dict[str, Any]) -> bool:

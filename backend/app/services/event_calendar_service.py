@@ -3,7 +3,7 @@ file has one event, or all those of a member: their calendar program reads that 
 import hashlib
 import hmac
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
@@ -18,11 +18,34 @@ KEY_LIFETIME = timedelta(days=1)  # a page can stay open for hours before someon
 _zone_names: set[str] = set()
 
 
+async def _load_zone_names(conn) -> None:
+    if not _zone_names:  # reading them takes the database half a second, so once
+        _zone_names.update(r["name"] for r in await conn.fetch("SELECT name FROM pg_timezone_names"))
+
+
+async def end_of_day(conn, day: Optional[date], zone: str) -> Optional[datetime]:
+    """The midnight after that day, where the event is. In UTC when its time zone is not a known one."""
+    if not day:
+        return None
+    await _load_zone_names(conn)
+    return await conn.fetchval("SELECT ($1::date + 1)::timestamp AT TIME ZONE $2", day, zone if zone in _zone_names else "UTC")
+
+
+async def last_day_to_register(conn, event: Dict[str, Any]) -> Optional[date]:
+    """The day of its deadline, where the event is. The other way around from end_of_day."""
+    if not event["registration_deadline"]:
+        return None
+    await _load_zone_names(conn)
+    return await conn.fetchval(
+        "SELECT (($1::timestamptz - INTERVAL '1 second') AT TIME ZONE $2)::date",
+        event["registration_deadline"], event["timezone"] if event["timezone"] in _zone_names else "UTC",
+    )
+
+
 async def add_start_times(conn, events: List[Dict[str, Any]]) -> None:
     """Adds starts_at, the moment each one starts. None when its time zone is not a known one: better no hour than a
     wrong one."""
-    if not _zone_names:  # reading them takes the database half a second, so once
-        _zone_names.update(r["name"] for r in await conn.fetch("SELECT name FROM pg_timezone_names"))
+    await _load_zone_names(conn)
     rows = await conn.fetch(
         "SELECT event_id, (event_date + event_time) AT TIME ZONE timezone AS moment FROM events WHERE event_id = ANY($1::uuid[])",
         [e["event_id"] for e in events if e["timezone"] in _zone_names],

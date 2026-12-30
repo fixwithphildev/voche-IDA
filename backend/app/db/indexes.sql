@@ -326,6 +326,8 @@ COMMENT ON INDEX idx_resources_featured IS 'Partial index for featured resources
 CREATE INDEX idx_resources_approval_created ON resources(approval_status, created_at DESC);
 CREATE INDEX idx_resources_submitted_by ON resources(submitted_by);
 CREATE INDEX idx_resources_community ON resources(community_id) WHERE community_id IS NOT NULL;
+CREATE INDEX idx_resources_disease_area ON resources(disease_area) WHERE disease_area IS NOT NULL;
+CREATE UNIQUE INDEX uq_resources_event_part ON resources(event_id, event_part) WHERE event_id IS NOT NULL;
 
 
 -- directory_profiles table

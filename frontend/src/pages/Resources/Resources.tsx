@@ -37,7 +37,10 @@ import {
 } from "../../components/ui/select";
 import { resourceService } from "../../services/resourceService";
 import type { Resource } from "../../types/db";
-import { RESOURCE_CATEGORIES } from "../../utils/resourceCategories";
+import { DISEASE_AREAS, RESOURCE_CATEGORIES } from "../../utils/resourceCategories";
+import { languageName, languages } from "../../utils/languages";
+import { isSecurity } from "../../utils/userTypes";
+import { TakenOutResources } from "../../components/resources/TakenOutResources";
 import { CardLink } from "../../components/ui/CardLink";
 
 const resourceTypes = [
@@ -67,6 +70,7 @@ export default function ResourceLibrary() {
   const [currentPage, setCurrentPage] = useState(1);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [selectedLanguage, setSelectedLanguage] = useState("All");
+  const [selectedDisease, setSelectedDisease] = useState("All");
   const [selectedFeatured, setSelectedFeatured] = useState<boolean | null>(null);
 
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -86,6 +90,7 @@ export default function ResourceLibrary() {
       sortBy,
       currentPage,
       selectedLanguage,
+      selectedDisease,
       selectedFeatured,
     ],
     queryFn: () =>
@@ -97,6 +102,7 @@ export default function ResourceLibrary() {
         page: currentPage,
         limit: 9,
         language: selectedLanguage,
+        diseaseArea: selectedDisease,
         featured: selectedFeatured !== null ? selectedFeatured : undefined,
       }),
     staleTime: 5 * 60 * 1000,
@@ -106,7 +112,7 @@ export default function ResourceLibrary() {
   const totalPages = data?.meta?.pages || 1;
 
   // Sharing resources: verified HCPs, approved organization members and admins
-  const { isAuthenticated } = useAuthContext();
+  const { isAuthenticated, user } = useAuthContext();
   const { theme } = useTheme();
   const isDark = theme === "dark";
   const [isSubmitOpen, setIsSubmitOpen] = useState(false);
@@ -214,7 +220,7 @@ export default function ResourceLibrary() {
           <div>
             <h2 className="font-semibold">Your submissions</h2>
             <p className="text-sm text-muted-foreground">
-              Resources you shared that aren't in the hub yet.
+              Resources you shared that aren't in the hub.
             </p>
           </div>
           <ul className="divide-y divide-border">
@@ -238,6 +244,13 @@ export default function ResourceLibrary() {
                       </p>
                     )}
                   </div>
+                ) : submission.approval_status === "archived" ? (
+                  <div className="flex flex-col items-start gap-1 sm:items-end">
+                    <Badge variant="outline">{submission.withdrawn ? "You took it out" : "Taken out"}</Badge>
+                    {submission.rejection_reason && (
+                      <p className="text-xs text-muted-foreground max-w-md sm:text-right">{submission.rejection_reason}</p>
+                    )}
+                  </div>
                 ) : (
                   <Badge variant="outline" className={`gap-1 self-start sm:self-auto ${isDark ? "border-amber-500/40 bg-amber-500/15 text-amber-300" : "border-amber-300 bg-amber-100 text-amber-800"}`}>
                     <Clock size={12} aria-hidden="true" /> Waiting for review
@@ -246,12 +259,16 @@ export default function ResourceLibrary() {
               </li>
             ))}
           </ul>
-          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <CheckCircle2 size={12} aria-hidden="true" />
-            You'll get a notification and an email when an admin decides.
-          </p>
+          {openSubmissions.some((submission) => submission.approval_status === "pending") && (
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <CheckCircle2 size={12} aria-hidden="true" />
+              You'll get a notification when an admin decides.
+            </p>
+          )}
         </Card>
       )}
+
+      <TakenOutResources canSee={isSecurity(user)} />
 
       {/* Resource Types */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
@@ -333,6 +350,30 @@ export default function ResourceLibrary() {
             </div>
 
             <div className="flex-1">
+              <label htmlFor="filter-disease" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5 block">
+                Disease area
+              </label>
+              <Select
+                value={selectedDisease}
+                onValueChange={(v) => {
+                  setSelectedDisease(v);
+                  setCurrentPage(1);
+                }}
+              >
+                <SelectTrigger id="filter-disease" className="h-10 cursor-pointer">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {["All", ...DISEASE_AREAS].map((area) => (
+                    <SelectItem key={area} value={area} className="cursor-pointer">
+                      {area}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex-1">
               <label htmlFor="filter-sort" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-1.5 block">
                 Sort By
               </label>
@@ -379,9 +420,9 @@ export default function ResourceLibrary() {
                     <SelectValue placeholder="Select Language" />
                   </SelectTrigger>
                   <SelectContent>
-                    {["All", "English", "French", "Spanish", "Arabic"].map((lang) => (
-                      <SelectItem key={lang} value={lang} className="cursor-pointer">
-                        {lang}
+                    {[{ code: "All", name: "All" }, ...languages].map((lang) => (
+                      <SelectItem key={lang.code} value={lang.code} className="cursor-pointer">
+                        {lang.name}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -478,7 +519,7 @@ export default function ResourceLibrary() {
       {/* All Resources Grid */}
       <div className="space-y-4 pt-4">
         <h2 className="text-xl font-bold text-foreground">All Resources</h2>
-        <p role="status" className="sr-only">{isLoading ? "" : `${resources.length} resources on this page`}</p>
+        <p role="status" className="sr-only">{isLoading ? "" : `${resources.length} ${resources.length === 1 ? 'resource' : 'resources'} on this page`}</p>
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
           {isLoading && resources.length === 0 ? (
             [...Array(6)].map((_, i) => (
@@ -536,8 +577,9 @@ export default function ResourceLibrary() {
                   <div className="flex items-center justify-between text-xs text-muted-foreground">
                     <span className="flex items-center gap-1.5">
                       <Globe size={12} />
-                      {resource.language}
+                      {languageName(resource.language)}
                     </span>
+                    {resource.disease_area && <span>{resource.disease_area}</span>}
                     {resource.duration && (
                       <span className="flex items-center gap-1.5">
                         <Clock size={12} />

@@ -10,7 +10,8 @@ export interface ResourceFilters {
   page?: number;
   limit?: number;
   sort?: string;
-  language?: string;
+  language?: string; // its code
+  diseaseArea?: string;
   featured?: boolean;
   /** The resources of this community. Without it: those for all of VOCHE */
   communityId?: string;
@@ -39,6 +40,8 @@ export const resourceService = {
     if (filters.limit) params.append("limit", String(filters.limit));
     if (filters.language && filters.language !== "All")
       params.append("language", filters.language);
+    if (filters.diseaseArea && filters.diseaseArea !== "All")
+      params.append("disease_area", filters.diseaseArea);
     if (filters.featured !== undefined && filters.featured !== null)
       params.append("featured", String(filters.featured));
     if (filters.communityId) params.append("community_id", filters.communityId);
@@ -92,6 +95,29 @@ export const resourceService = {
       headers: { "Content-Type": "multipart/form-data" },
     });
     return response.data;
+  },
+
+  /** The whole form again. Without a new file, keep_file says whether the old one stays. */
+  change: async (id: string, form: FormData): Promise<Resource> => {
+    const response = await apiClient.put<Resource>(RESOURCES.DETAILS(id), form, {
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+    return response.data;
+  },
+
+  /** Nobody else sees it any more. A moderator gives a reason. */
+  takeOut: async (id: string, reason: string): Promise<void> => {
+    await apiClient.post(RESOURCES.TAKE_OUT(id), { reason });
+  },
+
+  putBack: async (id: string): Promise<void> => {
+    await apiClient.post(RESOURCES.PUT_BACK(id));
+  },
+
+  /** What moderators took out: in one community, or of what is for all of VOCHE. Only for those who can put it back. */
+  getTakenOut: async (communityId?: string): Promise<Resource[]> => {
+    const response = await apiClient.get<ResourcesResponse>(RESOURCES.TAKEN_OUT, { params: { limit: 100, community_id: communityId } });
+    return response.data.data;
   },
 
   getMine: async (): Promise<ResourcesResponse> => {

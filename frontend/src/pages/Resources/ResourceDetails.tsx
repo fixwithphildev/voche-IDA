@@ -40,6 +40,8 @@ import { useBackTo } from "../../hooks/useBackTo";
 import { useErrorHandler } from "../../hooks/useErrorHandler";
 import { StarRating } from "../../components/ui/StarRating";
 import { usePageTitle } from "../../utils/pageTitle";
+import { FromEvent, ResourceActions } from "../../components/resources/ResourceActions";
+import { languageName } from "../../utils/languages";
 
 export default function ResourceDetail() {
   const { id } = useParams<{ id: string }>();
@@ -345,6 +347,17 @@ export default function ResourceDetail() {
                   <p className="text-muted-foreground">Reason: {resource.rejection_reason}</p>
                 )}
               </>
+            ) : approval === "archived" ? (
+              <>
+                <p className="font-semibold">This resource is taken out</p>
+                <p className="text-muted-foreground">
+                  {resource.withdrawn && resource.is_mine
+                    ? "You took it out, so only you and those who approve resources can open this page."
+                    : resource.withdrawn
+                      ? "The person who shared it took it out."
+                      : resource.rejection_reason ? `Reason: ${resource.rejection_reason}` : "Other people can't find or open it."}
+                </p>
+              </>
             ) : (
               <>
                 <p className="font-semibold">Waiting for review</p>
@@ -382,6 +395,8 @@ export default function ResourceDetail() {
         }
       />
 
+      <ResourceActions resource={resource} />
+
       <div className="grid lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6 min-w-0">
           {/* Locked State */}
@@ -415,6 +430,7 @@ export default function ResourceDetail() {
             <p className="text-muted-foreground leading-relaxed whitespace-pre-line">
               {resource.description}
             </p>
+            <FromEvent resource={resource} />
             {resource.community_slug && (
               <p className="mt-4 text-sm text-muted-foreground">
                 Shared in <Link to={`/community/${resource.community_slug}`} className="text-primary-color underline">{resource.community_name}</Link>
@@ -489,9 +505,27 @@ export default function ResourceDetail() {
                 <span className="text-muted-foreground">Language</span>
                 <span className="font-medium flex items-center gap-1">
                   <Globe size={12} />
-                  {resource.language}
+                  {languageName(resource.language)}
                 </span>
               </div>
+              {resource.disease_area && (
+                <div className="flex justify-between gap-4 border-b border-border/50 pb-2">
+                  <span className="text-muted-foreground">Disease area</span>
+                  <span className="font-medium text-right">{resource.disease_area}</span>
+                </div>
+              )}
+              {resource.version_note && (
+                <div className="flex justify-between gap-4 border-b border-border/50 pb-2">
+                  <span className="text-muted-foreground">Version</span>
+                  <span className="font-medium text-right break-words min-w-0">{resource.version_note}</span>
+                </div>
+              )}
+              {resource.version_at && (
+                <div className="flex justify-between gap-4 border-b border-border/50 pb-2">
+                  <span className="text-muted-foreground">Updated</span>
+                  <span className="font-medium">{new Date(resource.version_at).toLocaleDateString()}</span>
+                </div>
+              )}
               {resource.downloads > 0 && (
                 <div className="flex justify-between border-b border-border/50 pb-2">
                   <span className="text-muted-foreground">Downloads</span>

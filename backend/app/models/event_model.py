@@ -16,7 +16,7 @@ from app.services.item_access import COMMUNITY_COLUMNS, for_member_sql, readable
 
 DETAIL_COLUMNS = f"""
     event_id, title, description, event_date, event_time,
-    timezone, type, organizer, location, virtual_link,
+    timezone, type, organizer, location, virtual_link, speakers, language,
     participants, max_participants, registration_deadline,
     status, tags, banner_image, approval_status, created_by,
     rejection_reason, reviewed_at, recording_link, recording_added_at, cancel_reason,
@@ -53,15 +53,16 @@ class EventModel(DBModel):
     # HELPER: Deserialize JSONB → Python list
     # ──────────────────────────────────────────────────────────────────────
     @staticmethod
-    def _deserialize_tags(data: Dict[str, Any]) -> Dict[str, Any]:
-        """Ensure tags JSONB field is a proper Python list."""
-        if isinstance(data.get("tags"), str):
-            try:
-                data["tags"] = json.loads(data["tags"])
-            except Exception:
-                data["tags"] = []
-        if data.get("tags") is None:
-            data["tags"] = []
+    def _read_lists(data: Dict[str, Any]) -> Dict[str, Any]:
+        """The tags and the speakers arrive as text."""
+        for field in ("tags", "speakers"):
+            if isinstance(data.get(field), str):
+                try:
+                    data[field] = json.loads(data[field])
+                except Exception:
+                    data[field] = []
+            if data.get(field) is None:
+                data[field] = []
         return data
 
     # ──────────────────────────────────────────────────────────────────────
@@ -145,7 +146,7 @@ class EventModel(DBModel):
         query = f"""
             SELECT
                 e.event_id, e.title, e.event_date, e.event_time, e.timezone,
-                e.type, e.organizer, e.location, e.participants, e.status,
+                e.type, e.organizer, e.location, e.participants, e.max_participants, e.language, e.status,
                 e.registration_deadline, e.recording_link,
                 LEFT(e.description, 300) AS description, {COMMUNITY_COLUMNS.format(table='e')}{in_my_communities}
             FROM events e
@@ -206,7 +207,7 @@ class EventModel(DBModel):
             return None
 
         data = self._record_to_dict(record)
-        data = self._deserialize_tags(data)
+        data = self._read_lists(data)
 
         # Attach registration_status if authenticated
         if user_id:
@@ -245,13 +246,14 @@ class EventModel(DBModel):
                 if existing["status"] != "cancelled":
                     raise ValueError("You are already registered for this event")
 
-            # 2. Verify event exists
+            # 2. Verify event exists. Locked, or two people could take the last place at the same moment
             event = await self.conn.fetchrow(
                 """
                 SELECT event_id, registration_deadline, participants,
                        max_participants, status
                 FROM events
                 WHERE event_id = $1 AND approval_status = 'approved'
+                FOR UPDATE
                 """,
                 event_id,
             )
@@ -260,7 +262,7 @@ class EventModel(DBModel):
 
             # 3. Check event is not cancelled/completed
             if event["status"] in ("cancelled", "completed"):
-                raise ValueError(f"Event is {event['status']} and cannot accept registrations")
+                raise ValueError(f"This event is {event['status']}, so you can't register any more")
 
             # 4. Check registration deadline
             from datetime import datetime, timezone as tz
@@ -268,12 +270,12 @@ class EventModel(DBModel):
             if event["registration_deadline"]:
                 now = datetime.now(tz.utc)
                 if now > event["registration_deadline"]:
-                    raise ValueError("Registration deadline has passed")
+                    raise ValueError("The registration deadline has passed")
 
             # 5. Check capacity
             if event["max_participants"] is not None:
                 if event["participants"] >= event["max_participants"]:
-                    raise ValueError("Event is full — no more spots available")
+                    raise ValueError("This event is full: all places are taken")
 
             if existing and existing["status"] == "cancelled":
                 # Re-activate cancelled registration
@@ -457,7 +459,7 @@ class EventModel(DBModel):
                 location, virtual_link, max_participants, registration_deadline, tags,
                 status, approval_status, created_by,
                 reviewed_by, reviewed_at,
-                recording_link, recording_added_at, recording_added_by, community_id
+                recording_link, recording_added_at, recording_added_by, community_id, speakers, language
             )
             VALUES (
                 $1, $2, $3, $4, $5, $6, $7,
@@ -468,7 +470,7 @@ class EventModel(DBModel):
                 $15::varchar,
                 CASE WHEN $15::varchar IS NOT NULL THEN NOW() ELSE NULL END,
                 CASE WHEN $15::varchar IS NOT NULL THEN $14::uuid ELSE NULL END,
-                $16
+                $16, $17::jsonb, $18
             )
             RETURNING {DETAIL_COLUMNS}
             """,
@@ -477,8 +479,9 @@ class EventModel(DBModel):
             payload.get("location"), payload.get("virtual_link"), payload.get("max_participants"),
             payload.get("registration_deadline"), json.dumps(payload.get("tags") or []),
             approval_status, created_by, payload.get("recording_link"), community_id,
+            json.dumps(payload.get("speakers") or []), payload.get("language"),
         )
-        data = self._deserialize_tags(self._record_to_dict(row))
+        data = self._read_lists(self._record_to_dict(row))
         data["registration_status"] = None
         return data
 
@@ -495,7 +498,7 @@ class EventModel(DBModel):
             user_id, (page - 1) * limit, limit,
         )
         return {
-            "data": [self._deserialize_tags(r) for r in self._records_to_list(rows)],
+            "data": [self._read_lists(r) for r in self._records_to_list(rows)],
             "meta": {"total": total, "page": page, "limit": limit, "pages": (total + limit - 1) // limit},
         }
 
@@ -514,7 +517,7 @@ class EventModel(DBModel):
             community_id, (page - 1) * limit, limit,
         )
         return {
-            "data": [self._deserialize_tags(r) for r in self._records_to_list(rows)],
+            "data": [self._read_lists(r) for r in self._records_to_list(rows)],
             "meta": {"total": total, "page": page, "limit": limit, "pages": (total + limit - 1) // limit},
         }
 
@@ -547,16 +550,11 @@ class EventModel(DBModel):
         return self._record_to_dict(row)
 
     # ──────────────────────────────────────────────────────────────────────
-    # 7. RECORDINGS
+    # 7. RECORDINGS AND SLIDES
     # ──────────────────────────────────────────────────────────────────────
     async def get_for_recording(self, event_id: str) -> Optional[Dict[str, Any]]:
         row = await self.conn.fetchrow(
-            f"""
-            SELECT event_id, title, event_date, status, approval_status, recording_link, recording_told_at,
-                   {COMMUNITY_COLUMNS.format(table='events')}
-            FROM events WHERE event_id = $1 FOR UPDATE
-            """,
-            event_id,
+            f"SELECT {DETAIL_COLUMNS}, recording_told_at, slides_told_at FROM events WHERE event_id = $1 FOR UPDATE", event_id
         )
         return self._record_to_dict(row) if row else None
 
@@ -586,29 +584,32 @@ class EventModel(DBModel):
             event_id,
         )
 
+    async def set_slides_told(self, event_id: str) -> None:
+        await self.conn.execute("UPDATE events SET slides_told_at = COALESCE(slides_told_at, NOW()) WHERE event_id = $1", event_id)
+
     # ──────────────────────────────────────────────────────────────────────
     # 8. CHANGING AND CANCELLING
     # ──────────────────────────────────────────────────────────────────────
     async def get_for_change(self, event_id: str) -> Optional[Dict[str, Any]]:
         row = await self.conn.fetchrow(f"SELECT {DETAIL_COLUMNS} FROM events WHERE event_id = $1 FOR UPDATE", event_id)
-        return self._record_to_dict(row) if row else None
+        return self._read_lists(self._record_to_dict(row)) if row else None
 
     async def change_event(self, event_id: str, values: Dict[str, Any]) -> Dict[str, Any]:
-        """The deadline to register moves as many days as the event, or a postponed event would stay closed."""
         row = await self.conn.fetchrow(
             f"""
             UPDATE events
             SET title = $2, description = $3, type = $4, organizer = $5,
                 event_date = $6::date, event_time = $7, timezone = $8, location = $9, virtual_link = $10,
-                registration_deadline = registration_deadline + ($6::date - event_date) * INTERVAL '1 day',
+                speakers = $11::jsonb, language = $12, max_participants = $13, registration_deadline = $14,
                 updated_at = NOW()
             WHERE event_id = $1
             RETURNING {DETAIL_COLUMNS}
             """,
             event_id, values["title"], values["description"], values["type"], values["organizer"],
             values["event_date"], values["event_time"], values["timezone"], values["location"], values["virtual_link"],
+            json.dumps(values["speakers"]), values["language"], values["max_participants"], values["registration_deadline"],
         )
-        return self._record_to_dict(row)
+        return self._read_lists(self._record_to_dict(row))
 
     async def cancel_event(self, event_id: str, reason: Optional[str]) -> None:
         await self.conn.execute(
@@ -621,3 +622,15 @@ class EventModel(DBModel):
             "SELECT user_id FROM event_registrations WHERE event_id = $1 AND status != 'cancelled'", event_id
         )
         return [str(r["user_id"]) for r in rows]
+
+    async def registered_people(self, event_id: str) -> List[Dict[str, Any]]:
+        rows = await self.conn.fetch(
+            """
+            SELECT u.id AS user_id, COALESCE(NULLIF(TRIM(u.display_name), ''), 'A member') AS name
+            FROM event_registrations r JOIN users u ON u.id = r.user_id
+            WHERE r.event_id = $1 AND r.status != 'cancelled' AND u.status <> 'deleted'
+            ORDER BY LOWER(u.display_name), u.id
+            """,
+            event_id,
+        )
+        return self._records_to_list(rows)

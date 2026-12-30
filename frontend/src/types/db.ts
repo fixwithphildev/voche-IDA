@@ -358,6 +358,19 @@ export interface WorkingGroupMember {
 }
 
 // --- EVENTS & RESOURCES ---
+export interface Speaker {
+  name: string;
+  about?: string | null; // their role or organisation
+}
+
+/** They are also a resource: a file opens there. */
+export interface EventSlides {
+  resource_id: string;
+  url?: string | null;
+  has_file: boolean;
+  file_size?: number | null;
+}
+
 export interface Event {
   event_id: string;
   title: string;
@@ -371,8 +384,12 @@ export interface Event {
   virtual_link?: string | null; // only for people who may join: registered, the VOCHE Team, or who suggested it
   is_online?: boolean | null; // there is a link to join. Only on the event's own page
   participants: number;
-  max_participants?: number;
-  registration_deadline?: string;
+  max_participants?: number | null;
+  registration_deadline?: string | null;
+  last_day_to_register?: string | null; // YYYY-MM-DD, where the event is. Not in public lists
+  language?: string | null; // a code of utils/languages. Null: nobody said
+  speakers?: Speaker[]; // not in lists
+  slides?: EventSlides | null; // only on the event's own page
   status: EventStatus;
   tags: string[];
   banner_image?: string;
@@ -404,6 +421,10 @@ export interface EventSuggestion {
   timezone: string;
   location?: string;
   virtual_link?: string;
+  speakers?: Speaker[];
+  language?: string | null;
+  max_participants?: number | null;
+  last_day_to_register?: string | null; // YYYY-MM-DD
   tags?: string[];
   community_id?: string; // only for the people who can read this community
   // Only those whose events need no approval: one that already took place
@@ -438,7 +459,13 @@ export interface Resource {
   rating: number;
   featured: boolean;
   requires_auth: boolean;
-  approval_status?: ApprovalStatus;
+  disease_area?: string | null;
+  version_note?: string | null;
+  version_at?: string | null; // when its file or link was last replaced
+  event_id?: string | null; // it is the recording or the slides of this event, and is changed there
+  event_part?: 'recording' | 'slides' | null;
+  approval_status?: ApprovalStatus; // archived: taken out
+  withdrawn?: boolean; // taken out by whoever sent it in
   has_file?: boolean;
   file_name?: string | null;
   file_type?: string | null;
@@ -447,7 +474,12 @@ export interface Resource {
   rejection_reason?: string | null;
   reviewed_at?: string | null;
   can_rate?: boolean; // only on the resource's own page
-  can_share?: boolean; // with other communities, or stop that. Only on the resource's own page
+  can_share?: boolean; // with other communities, or stop that. Only on the resource's own page, like the next five
+  is_mine?: boolean; // you sent it in
+  can_change?: boolean;
+  changes_at_once?: boolean; // without approval
+  can_take_out?: boolean;
+  can_put_back?: boolean;
   community_slug?: string | null; // null: for all of VOCHE
   community_name?: string | null;
   created_at: string;

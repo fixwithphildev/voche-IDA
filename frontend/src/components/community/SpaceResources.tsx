@@ -6,6 +6,7 @@ import { Card } from '../ui/card';
 import { CardLink } from '../ui/CardLink';
 import { Skeleton } from '../ui/skeleton';
 import { SubmitResourceModal } from '../resources/SubmitResourceModal';
+import { TakenOutResources } from '../resources/TakenOutResources';
 import { useSpaceResources } from '../../hooks/useCommunityItems';
 import type { Space } from '../../services/communitySpaceService';
 import { MyWaitingItems } from './MyWaitingItems';
@@ -28,6 +29,7 @@ export function SpaceResources({ space }: { space: Space }) {
         </div>
       )}
       <MyWaitingItems space={space} kind="resource" />
+      <TakenOutResources communityId={space.community_id} canSee={!!space.can_moderate} />
       {isLoading ? <Skeleton className="h-40 w-full rounded-xl" /> : error ? (
         <Card role="alert" className="p-10 text-center text-muted-foreground">The resources could not be loaded. Please try again later.</Card>
       ) : resources.length === 0 ? (
@@ -43,7 +45,7 @@ export function SpaceResources({ space }: { space: Space }) {
               <Card className="h-full space-y-2 p-5 shadow-sm">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="outline" className="font-normal capitalize text-muted-foreground">{resource.type}</Badge>
-                  <span className="text-xs text-muted-foreground">{resource.category}</span>
+                  <span className="text-xs text-muted-foreground">{[resource.category, resource.disease_area].filter(Boolean).join(' · ')}</span>
                   <SharedFrom item={resource} here={space.slug} />
                 </div>
                 <h3 className="break-words font-semibold"><CardLink to={`/resources/${resource.resource_id}`} back={{ path: `/community/${space.slug}?tab=resources`, name: space.name }}>{resource.title}</CardLink></h3>

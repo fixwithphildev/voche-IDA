@@ -195,6 +195,11 @@ ALSO_FOR_MODERATORS = {
     ("POST", "/api/v1/events/{event_id}/cancel"): "event.cancelled",
     ("PUT", "/api/v1/events/{event_id}/recording"): "event.recording_added / _changed",
     ("DELETE", "/api/v1/events/{event_id}/recording"): "event.recording_removed",
+    ("PUT", "/api/v1/events/{event_id}/slides"): "event.slides_added / _changed",
+    ("DELETE", "/api/v1/events/{event_id}/slides"): "event.slides_removed",
+    ("PUT", "/api/v1/resources/{resource_id}"): "resource.changed",
+    ("POST", "/api/v1/resources/{resource_id}/take-out"): "resource.taken_out",
+    ("POST", "/api/v1/resources/{resource_id}/put-back"): "resource.put_back",
 }
 
 

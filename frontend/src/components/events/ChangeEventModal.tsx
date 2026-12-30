@@ -4,7 +4,7 @@ import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '../ui/dialog';
 import { EventFields, eventReady, eventToSend, myTimezone, type EventForm } from './EventFields';
 import { useChangeEvent } from '../../hooks/useEvents';
-import { today } from '../../utils/days';
+import { addDays, daysBetween, today } from '../../utils/days';
 import { isEventOver } from '../../utils/events';
 import type { Event } from '../../types/db';
 
@@ -21,6 +21,10 @@ const toForm = (event: Event): EventForm => ({
   link: event.virtual_link ?? '',
   location: isOnline(event) && /^(online|virtual)$/i.test(event.location ?? '') ? '' : event.location ?? '',
   description: event.description,
+  speakers: (event.speakers ?? []).map(({ name, about }) => ({ name, about: about ?? '' })),
+  language: event.language ?? '',
+  places: event.max_participants ? String(event.max_participants) : '',
+  lastDay: event.last_day_to_register ?? '',
 });
 
 /** What people who want to come have to know. The server decides who is told (event_change_service.py). */
@@ -33,9 +37,16 @@ export function ChangeEventModal({ event, children }: { event: Event; children: 
   const save = useChangeEvent(event.event_id);
   const before = toForm(event);
   const over = isEventOver(event);
-  const differs = (field: keyof EventForm) => form[field] !== before[field];
+  const differs = (field: keyof EventForm) => JSON.stringify(form[field]) !== JSON.stringify(before[field]);
   const changed = (Object.keys(form) as (keyof EventForm)[]).some(differs);
   const ready = changed && eventReady(form, over) && !save.isPending;
+
+  /** The last day to register moves along with the event, until someone chooses another one. */
+  const lastDayFor = (date: string) => date ? addDays(before.lastDay, daysBetween(before.date, date)) : before.lastDay;
+  const handleChange = (next: EventForm) => {
+    const moves = next.date !== form.date && before.lastDay && form.lastDay === lastDayFor(form.date);
+    setForm(moves ? { ...next, lastDay: lastDayFor(next.date) } : next);
+  };
 
   const handleOpen = (next: boolean) => {
     if (save.isPending) return;
@@ -46,7 +57,7 @@ export function ChangeEventModal({ event, children }: { event: Event; children: 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!ready) return;
-    const sent = eventToSend(form);
+    const sent = eventToSend(form, over);
     // An event can be online and in a city at the same time: the form has no box for that city, so it stays as it is
     if (form.format === 'online' && isOnline(event)) sent.location = event.location ?? undefined;
     save.mutate(sent, { onSuccess: () => setOpen(false) });
@@ -67,7 +78,7 @@ export function ChangeEventModal({ event, children }: { event: Event; children: 
         <form onSubmit={handleSubmit} className="space-y-4">
           <EventFields
             value={form}
-            onChange={setForm}
+            onChange={handleChange}
             past={over}
             minDate={over ? undefined : today()}
             maxDate={over ? today() : undefined}

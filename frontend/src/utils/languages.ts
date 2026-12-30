@@ -6,6 +6,9 @@ export const languages = [
   { code: 'ar', name: 'العربية' },
 ];
 
+/** "Français" for "fr". A code that isn't in the list stays as it is. */
+export const languageName = (code: string) => languages.find((lang) => lang.code === code)?.name ?? code.toUpperCase();
+
 /**
  * Saved languages may be a code ("en") or, on older profiles, a name ("English").
  */

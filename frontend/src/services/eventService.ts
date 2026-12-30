@@ -29,6 +29,10 @@ export const eventService = {
     return items.map(item => item.event_id);
   },
 
+  /** The address of its calendar file. The phone or computer opens it itself, so it is a link and not a request. */
+  calendarFile: ({ event_id, calendar_key }: Event): string =>
+    apiClient.getUri({ url: EVENTS.CALENDAR_FILE(event_id), params: { key: calendar_key ?? undefined } }),
+
   /** Everything the logged-in user suggested, also what is not published. */
   getMySuggestions: async (): Promise<Event[]> => {
     const response = await apiClient.get(EVENTS.MY_SUGGESTIONS, { params: { limit: 100 } });
@@ -41,7 +45,7 @@ export const eventService = {
     return response.data;
   },
 
-  // The next three are for the VOCHE Team, and in a community also for its moderators
+  // The rest is for the VOCHE Team, and in a community also for its moderators
 
   /** Tells everyone who registered when the date, the time, the place or the link changes. */
   change: async (id: string, event: EventSuggestion): Promise<{ people_told: number }> => {
@@ -61,12 +65,23 @@ export const eventService = {
     return response.data;
   },
 
-  /** The address of its calendar file. The phone or computer opens it itself, so it is a link and not a request. */
-  calendarFile: ({ event_id, calendar_key }: Event): string =>
-    apiClient.getUri({ url: EVENTS.CALENDAR_FILE(event_id), params: { key: calendar_key ?? undefined } }),
-
   removeRecording: async (id: string): Promise<void> => {
     await apiClient.delete(EVENTS.RECORDING(id));
+  },
+
+  /** A PDF or a link. Tells everyone who registered, the first time. */
+  setSlides: async (id: string, slides: { file: File } | { link: string }): Promise<{ people_told: number }> => {
+    const response = await apiClient.putForm(EVENTS.SLIDES(id), slides);
+    return response.data;
+  },
+
+  removeSlides: async (id: string): Promise<void> => {
+    await apiClient.delete(EVENTS.SLIDES(id));
+  },
+
+  whoRegistered: async (id: string): Promise<{ user_id: string; name: string }[]> => {
+    const response = await apiClient.get(EVENTS.REGISTRATIONS(id));
+    return response.data.data;
   },
 };
 

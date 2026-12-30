@@ -3,7 +3,7 @@ from enum import Enum
 from typing import Any, Dict, List, Literal, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from app.schemas.community_spaces import InCommunity
 
@@ -37,6 +37,11 @@ class ResourceSummaryResponse(InCommunity):
     rating: float = 0.0
     featured: bool = False
     requires_auth: bool = False
+    disease_area: Optional[str] = None
+    version_note: Optional[str] = None
+    version_at: Optional[datetime] = None  # when its file or link was last replaced
+    event_id: Optional[UUID] = None  # it is the recording or the slides (event_part) of this event
+    event_part: Optional[str] = None
     approval_status: str = "approved"
     has_file: bool = False
     file_name: Optional[str] = None
@@ -68,6 +73,13 @@ class ResourceRatingResponse(BaseModel):
 class ResourceDetailsResponse(ResourceSummaryResponse):
     can_rate: bool = True  # not for people who can only read its community
     can_share: bool = False  # this person may share it with other communities, or stop that
+    is_mine: bool = False  # this person sent it in
+    can_change: bool = False
+    changes_at_once: bool = False  # their change needs no approval
+    can_take_out: bool = False
+    can_put_back: bool = False
+    withdrawn: bool = False  # whoever shared it took it out themselves
+    rejection_reason: Optional[str] = None  # also why it was taken out. Nobody else sees one that isn't published
     ratings_count: int = 0
     reviews: List[ResourceRatingResponse] = []
     related_resources: List[ResourceSummaryResponse] = []
@@ -102,6 +114,16 @@ class ResourceSubmissionResponse(ResourceSummaryResponse):
     submitted_by: Optional[UUID] = None
     rejection_reason: Optional[str] = None
     reviewed_at: Optional[datetime] = None
+    withdrawn: bool = False
+
+
+class TakeOutRequest(BaseModel):
+    reason: Optional[str] = Field(None, max_length=1000, description="Required from a moderator; sent to whoever shared it")
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: Optional[str]) -> Optional[str]:
+        return (value or "").strip() or None
 
 
 class ResourceSubmissionListResponse(BaseModel):

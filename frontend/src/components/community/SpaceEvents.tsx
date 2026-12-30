@@ -10,7 +10,7 @@ import { useSpaceEvents } from '../../hooks/useCommunityItems';
 import { useMyEventIds } from '../../hooks/useEvents';
 import type { Space } from '../../services/communitySpaceService';
 import type { Event } from '../../types/db';
-import { eventDay, eventTime, isEventOver } from '../../utils/events';
+import { eventDay, eventTime, isEventOver, isFull } from '../../utils/events';
 import { MyWaitingItems } from './MyWaitingItems';
 import { SharedFrom } from './SharedFrom';
 
@@ -70,6 +70,7 @@ function EventRow({ event, space, registered = false }: { event: Event; space: S
             <Badge variant="outline" className="font-normal capitalize text-muted-foreground">{event.type}</Badge>
             {event.status === 'cancelled' && <Badge variant="destructive">Cancelled</Badge>}
             {registered && event.status !== 'cancelled' && <Badge variant="secondary" className="gap-1"><CheckCircle2 size={12} aria-hidden="true" />You are registered</Badge>}
+            {isFull(event) && !registered && !isEventOver(event) && event.status !== 'cancelled' && <Badge variant="secondary">Full</Badge>}
             <SharedFrom item={event} here={space.slug} />
           </div>
           <h3 className="break-words font-semibold"><CardLink to={`/events/${event.event_id}`} back={{ path: `/community/${space.slug}?tab=events`, name: space.name }}>{event.title}</CardLink></h3>

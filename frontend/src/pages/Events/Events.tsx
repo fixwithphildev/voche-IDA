@@ -9,7 +9,7 @@ import { Badge } from '../../components/ui/badge';
 import {
   Calendar, MapPin, Clock, Video, Users, Search, 
   ArrowRight, Plus, Share2, Building,
-  CheckCircle2, Loader2, PlayCircle, History, type LucideIcon,
+  CheckCircle2, Languages, Loader2, PlayCircle, History, type LucideIcon,
 } from 'lucide-react';
 import { Input } from '../../components/ui/input';
 import {
@@ -27,7 +27,8 @@ import type { Event } from '../../types/db';
 import { useAuthContext } from '../../contexts/AuthContext';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
 import { useMyEventIds } from '../../hooks/useEvents';
-import { eventDay, eventTime, isEventOver, isEventPassed } from '../../utils/events';
+import { eventDay, eventTime, howManyRegistered, isEventOver, isEventPassed, isFull } from '../../utils/events';
+import { languageName } from '../../utils/languages';
 
 const fetchEvents = async (): Promise<Event[]> => {
   const res = await apiClient.get(EVENTS.LIST);
@@ -45,6 +46,7 @@ const cancelRegistration = async (id: string): Promise<void> => {
 const BACK = { path: '/events', name: 'Events' }; // also from an event that a community shared with everyone
 
 const isCancelled = (event: Event) => event.status === 'cancelled';
+const noPlaceFor = (event: Event) => isFull(event) && !event.is_registered; // whoever has a place can still give it back
 
 type View = 'upcoming' | 'recordings' | 'past';
 
@@ -318,14 +320,14 @@ export default function Events() {
                   </div>
                   <div className="flex items-center gap-2">
                     <Users size={14} />
-                    {event.participants} attending
+                    {howManyRegistered(event)}
                   </div>
                 </div>
                 <div className="flex gap-2 pt-2">
                   <Button
                     className={`flex-1 shadow-sm transition-all cursor-pointer ${event.is_registered ? 'bg-success hover:bg-success/90 text-success-foreground' : ''}`}
                     onClick={(e) => handleRegister(e, event)}
-                    disabled={pendingEventId !== null || isEventPassed(event)}
+                    disabled={pendingEventId !== null || isEventPassed(event) || noPlaceFor(event)}
                   >
                     {pendingEventId === event.event_id ? (
                       <><Loader2 className="animate-spin" /> Loading...</>
@@ -333,7 +335,7 @@ export default function Events() {
                       'Registration closed'
                     ) : event.is_registered ? (
                       <><CheckCircle2 /> Registered</>
-                    ) : 'Register Now'}
+                    ) : isFull(event) ? 'Full' : 'Register Now'}
                   </Button>
                   <Button variant="outline" size="icon" className="cursor-pointer" aria-label="Share this event" title="Share this event" onClick={(e) => handleShare(e, event)}>
                     <Share2 size={18} />
@@ -349,6 +351,9 @@ export default function Events() {
       {/* All Events List */}
       <div className="space-y-4 pt-4">
         <h2 className="text-xl font-bold">{VIEWS[view].heading}</h2>
+        {view === 'upcoming' && filteredEvents.length > 0 && (
+          <p className="text-sm text-muted-foreground">When you register for an event, the people who run it can see your name.</p>
+        )}
         <p role="status" className="sr-only">{isLoading ? '' : `${filteredEvents.length} events found`}</p>
         <div className="space-y-4">
           {isLoading ? (
@@ -413,13 +418,18 @@ export default function Events() {
                     {event.description || 'No description available.'}
                   </p>
                 </div>
-                <div className="flex items-center gap-4 mt-3 text-xs font-medium text-muted-foreground">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mt-3 text-xs font-medium text-muted-foreground">
                   <span className="flex items-center gap-1.5 bg-muted/40 px-2 py-1 rounded">
                     <MapPin size={12} /> {event.location || 'Online'}
                   </span>
                   <span className="flex items-center gap-1.5 bg-muted/40 px-2 py-1 rounded">
-                    <Users size={12} /> {event.participants} registered
+                    <Users size={12} /> {howManyRegistered(event)}
                   </span>
+                  {event.language && (
+                    <span className="flex items-center gap-1.5 bg-muted/40 px-2 py-1 rounded">
+                      <Languages size={12} aria-label="Language" /> {languageName(event.language)}
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -431,7 +441,7 @@ export default function Events() {
                   className={`w-full shadow-sm cursor-pointer ${event.is_registered ? 'bg-success hover:bg-success/90 text-success-foreground' : ''}`}
                   variant={event.is_registered ? 'default' : 'outline'}
                   onClick={(e) => handleRegister(e, event)}
-                  disabled={pendingEventId !== null || isEventPassed(event)}
+                  disabled={pendingEventId !== null || isEventPassed(event) || noPlaceFor(event)}
                 >
                   {pendingEventId === event.event_id ? (
                     <><Loader2 className="animate-spin" /> Loading...</>
@@ -439,7 +449,7 @@ export default function Events() {
                     'Registration closed'
                   ) : event.is_registered ? (
                     <><CheckCircle2 /> Registered</>
-                  ) : 'Register'}
+                  ) : isFull(event) ? 'Full' : 'Register'}
                 </Button>}
                 <Button
                   variant="ghost"

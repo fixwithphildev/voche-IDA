@@ -10,6 +10,8 @@ import type { Space } from '../../services/communitySpaceService';
 import { resourceService } from '../../services/resourceService';
 import type { Event, Resource } from '../../types/db';
 import { eventDay, eventTime } from '../../utils/events';
+import { languageName } from '../../utils/languages';
+import { EventExtras } from '../events/EventExtras';
 import { PublishOrNot } from './PublishOrNot';
 
 /** Events and resources that members sent in, for the moderators. */
@@ -60,6 +62,7 @@ function EventFacts({ event }: { event: Event }) {
           ? <a href={event.virtual_link} target="_blank" rel="noopener noreferrer" className="text-primary-color underline">{event.virtual_link}<span className="sr-only"> (opens in a new tab)</span></a>
           : event.location}
       </p>
+      <EventExtras event={event} />
     </div>
   );
 }
@@ -74,13 +77,16 @@ function ResourceFacts({ resource }: { resource: Resource }) {
     }
   };
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="space-y-2">
+      <p className="text-sm">{[resource.category, resource.disease_area, languageName(resource.language), resource.version_note].filter(Boolean).join(' · ')}</p>
+      <div className="flex flex-wrap gap-2">
       {resource.has_file && <Button size="sm" variant="outline" className="cursor-pointer gap-1.5" onClick={openFile}><FileText size={14} />Open the file</Button>}
       {resource.url && (
         <Button size="sm" variant="outline" className="gap-1.5" asChild>
           <a href={resource.url} target="_blank" rel="noopener noreferrer"><Link2 size={14} />Open the link<span className="sr-only"> (opens in a new tab)</span></a>
         </Button>
       )}
+      </div>
     </div>
   );
 }

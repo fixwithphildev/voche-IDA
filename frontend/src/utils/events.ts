@@ -22,6 +22,16 @@ export const isEventPassed = (event: Event) => {
   return false;
 };
 
+/** Who runs an event: the VOCHE Team, and in a community also its moderators. */
+export const whoRunsIt = (event: Event) => (event.community_slug ? 'the moderators and the VOCHE Team' : 'the VOCHE Team');
+
+/** All places are taken. */
+export const isFull = (event: Event) => !!event.max_participants && event.participants >= event.max_participants;
+
+/** "12 registered", or "12 of 30 registered". */
+export const howManyRegistered = (event: Event) =>
+  `${event.participants} ${event.max_participants ? `of ${event.max_participants} ` : ''}registered`;
+
 const HOUR = 60 * 60_000;
 
 /** It has taken place: its day has passed where the visitor is, and it is not still going on around midnight.
@@ -60,8 +70,8 @@ export function timeForMe(event: Event): string | null {
   return dayOf(start) === event.event_date ? start.toLocaleTimeString(undefined, CLOCK) : startForMe(event.starts_at);
 }
 
-/** The server only allows a recording from the day of the event on. */
-export const canHaveRecording = (event: Event) => event.status !== 'cancelled' && event.event_date <= today();
+/** The server only allows a recording or slides from the day of the event on. */
+export const canHaveMaterials = (event: Event) => event.status !== 'cancelled' && event.event_date <= today();
 
 /** Someone can still plan to go: it is published, not cancelled and not over. */
 export const canBePlanned = (event: Event) =>
@@ -98,8 +108,8 @@ export function siteName(link: string): string {
   }
 }
 
-/** What is wrong with the link to a recording, or null. The server checks the same. */
-export function recordingLinkError(link: string): string | null {
+/** What is wrong with the link to a recording or slides, or null. The server checks the same. */
+export function fullLinkError(link: string): string | null {
   const message = 'Paste the full link. It must start with https://';
   if (/\s/.test(link)) return message;
   try {

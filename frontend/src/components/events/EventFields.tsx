@@ -1,4 +1,6 @@
-import { Calendar, Building, AlignLeft, Type, Clock, MapPin, Link2, Globe } from 'lucide-react';
+import type { ChangeEvent } from 'react';
+import { Calendar, Building, AlignLeft, Type, Clock, MapPin, Link2, Globe, Mic, Plus, X } from 'lucide-react';
+import { Button } from '../ui/button';
 import {
     Select,
     SelectContent,
@@ -11,6 +13,7 @@ import { Label } from '../ui/label';
 import { Textarea } from '../ui/textarea';
 import { useTheme } from '../../contexts/ThemeContext';
 import { today } from '../../utils/days';
+import { languages } from '../../utils/languages';
 import type { EventSuggestion, EventType } from '../../types/db';
 
 const EVENT_TYPES: { value: EventType; label: string }[] = [
@@ -31,7 +34,13 @@ export interface EventForm {
     link: string;
     location: string;
     description: string;
+    speakers: { name: string; about: string }[];
+    language: string;
+    places: string; // empty: no limit
+    lastDay: string; // to register. Empty: until it starts
 }
+
+const MOST_SPEAKERS = 20; // like the server
 
 export const myTimezone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
@@ -46,10 +55,18 @@ export const EMPTY_EVENT: EventForm = {
     link: '',
     location: '',
     description: '',
+    speakers: [],
+    language: '',
+    places: '',
+    lastDay: '',
 };
 
 const linkError = ({ format, link }: EventForm) =>
     format === 'online' && link.trim() && !/^https?:\/\//i.test(link.trim()) ? 'The link must start with https://' : null;
+
+const speakerOk = ({ name, about }: EventForm['speakers'][number]) => name.trim().length >= 2 || (!name.trim() && !about.trim());
+const placesOk = (places: string) => !places || (/^\d+$/.test(places) && Number(places) >= 1 && Number(places) <= 100000);
+const lastDayOk = ({ date, lastDay }: EventForm) => !lastDay || !date || lastDay <= date;
 
 /** Everything is filled in. A past event stays in the past, and nobody needs to know where to join it. */
 export function eventReady(form: EventForm, past: boolean): boolean {
@@ -59,11 +76,13 @@ export function eventReady(form: EventForm, past: boolean): boolean {
         && !!form.date && (past ? form.date <= today() : form.date >= today())
         && !!form.time
         && placeOk
-        && form.description.trim().length >= 20;
+        && form.description.trim().length >= 20
+        && form.speakers.every(speakerOk)
+        && (past || (placesOk(form.places) && lastDayOk(form)));
 }
 
-/** The way the server wants it. */
-export const eventToSend = (form: EventForm): EventSuggestion => ({
+/** The way the server wants it. Nobody registers for a past event, so its places stay as they are. */
+export const eventToSend = (form: EventForm, past: boolean): EventSuggestion => ({
     title: form.title.trim(),
     type: form.type,
     organizer: form.organizer.trim(),
@@ -74,6 +93,9 @@ export const eventToSend = (form: EventForm): EventSuggestion => ({
     ...(form.format === 'online'
         ? { virtual_link: form.link.trim() || undefined, location: 'Online' }
         : { location: form.location.trim() }),
+    speakers: form.speakers.filter(({ name }) => name.trim()).map(({ name, about }) => ({ name: name.trim(), about: about.trim() || null })),
+    language: form.language || null,
+    ...(!past && { max_participants: form.places ? Number(form.places) : null, last_day_to_register: form.lastDay || null }),
 });
 
 interface EventFieldsProps {
@@ -83,13 +105,17 @@ interface EventFieldsProps {
     minDate?: string;
     maxDate?: string;
     timezones?: string[]; // to choose from. Without them it is the time where the person is
+    isNew?: boolean;
 }
 
 /** What someone fills in about an event, to suggest one or to correct one. */
-export function EventFields({ value, onChange, past, minDate, maxDate, timezones }: EventFieldsProps) {
+export function EventFields({ value, onChange, past, minDate, maxDate, timezones, isNew = false }: EventFieldsProps) {
     const { theme } = useTheme();
     const isDark = theme === 'dark';
     const set = (field: keyof EventForm) => (next: string) => onChange({ ...value, [field]: next });
+    const setSpeakers = (speakers: EventForm['speakers']) => onChange({ ...value, speakers });
+    const setSpeaker = (index: number, part: 'name' | 'about') => (e: ChangeEvent<HTMLInputElement>) =>
+        setSpeakers(value.speakers.map((speaker, i) => (i === index ? { ...speaker, [part]: e.target.value } : speaker)));
     const error = linkError(value);
 
     const labelClass = `flex items-center gap-2 ${!isDark ? 'text-zinc-700' : 'text-zinc-300'}`;
@@ -248,6 +274,95 @@ export function EventFields({ value, onChange, past, minDate, maxDate, timezones
                 />
                 {value.description && value.description.trim().length < 20 && (
                     <p className="text-xs text-muted-foreground">At least 20 characters.</p>
+                )}
+            </div>
+            <fieldset className="space-y-2">
+                <legend className={`mb-2 text-sm font-medium ${labelClass}`}><Mic size={14} aria-hidden="true" /> Speakers (optional)</legend>
+                {value.speakers.map((speaker, index) => (
+                    <div key={index} className="flex items-start gap-2">
+                        <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 min-[400px]:grid-cols-2">
+                            <Input
+                                aria-label={`Name of speaker ${index + 1}`}
+                                value={speaker.name}
+                                onChange={setSpeaker(index, 'name')}
+                                maxLength={120}
+                                placeholder="Name"
+                                className={fieldClass}
+                                autoFocus={!speaker.name && !speaker.about}
+                            />
+                            <Input
+                                aria-label={`Role or organisation of speaker ${index + 1}`}
+                                value={speaker.about}
+                                onChange={setSpeaker(index, 'about')}
+                                maxLength={200}
+                                placeholder="Role or organisation"
+                                className={fieldClass}
+                            />
+                        </div>
+                        <Button
+                            type="button" variant="ghost" size="icon" className="shrink-0 cursor-pointer" aria-label={`Remove speaker ${index + 1}`}
+                            onClick={() => setSpeakers(value.speakers.filter((_, i) => i !== index))}
+                        >
+                            <X size={16} />
+                        </Button>
+                    </div>
+                ))}
+                {!value.speakers.every(speakerOk) && <p className="text-xs text-destructive" role="status">Every speaker needs a name.</p>}
+                {value.speakers.length < MOST_SPEAKERS && (
+                    <Button
+                        type="button" variant="outline" size="sm" className="cursor-pointer gap-1.5"
+                        onClick={() => setSpeakers([...value.speakers, { name: '', about: '' }])}
+                    >
+                        <Plus size={14} /> Add a speaker
+                    </Button>
+                )}
+            </fieldset>
+            <div className={`grid grid-cols-1 gap-4 ${past ? '' : 'sm:grid-cols-3'}`}>
+                <div className="space-y-2">
+                    <Label htmlFor="event-language" className={labelClass}>Language</Label>
+                    <Select value={value.language || 'none'} onValueChange={next => set('language')(next === 'none' ? '' : next)}>
+                        <SelectTrigger id="event-language" className={`w-full ${fieldClass}`}><SelectValue /></SelectTrigger>
+                        <SelectContent className={menuClass}>
+                            {[{ code: 'none', name: 'Not said' }, ...languages].map(({ code, name }) => (
+                                <SelectItem key={code} value={code} className={`cursor-pointer ${optionClass}`}>{name}</SelectItem>
+                            ))}
+                        </SelectContent>
+                    </Select>
+                </div>
+                {!past && (
+                    <>
+                        <div className="space-y-2">
+                            <Label htmlFor="places" className={labelClass}>Places</Label>
+                            <Input
+                                id="places"
+                                inputMode="numeric"
+                                value={value.places}
+                                onChange={(e) => set('places')(e.target.value.trim())}
+                                maxLength={6}
+                                placeholder="No limit"
+                                aria-invalid={!placesOk(value.places)}
+                                className={fieldClass}
+                            />
+                            {!placesOk(value.places) && <p className="text-xs text-destructive" role="alert">A number from 1 to 100000.</p>}
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="last-day" className={labelClass}>Register until</Label>
+                            <Input
+                                id="last-day"
+                                type="date"
+                                min={isNew ? today() : undefined}
+                                max={value.date || undefined}
+                                value={value.lastDay}
+                                onChange={(e) => set('lastDay')(e.target.value)}
+                                aria-invalid={!lastDayOk(value)}
+                                aria-describedby="last-day-help"
+                                className={fieldClass}
+                            />
+                            <p id="last-day-help" className={`text-xs ${lastDayOk(value) ? 'text-muted-foreground' : 'text-destructive'}`}>
+                                {lastDayOk(value) ? 'Empty: until it starts.' : 'Not after the event.'}
+                            </p>
+                        </div>
+                    </>
                 )}
             </div>
         </>

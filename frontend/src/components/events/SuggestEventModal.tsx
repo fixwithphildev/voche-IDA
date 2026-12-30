@@ -39,7 +39,7 @@ export function SuggestEventModal({ children, space }: { children?: React.ReactN
 
     const suggest = useMutation({
         mutationFn: () => eventService.suggest({
-            ...eventToSend(form),
+            ...eventToSend(form, isPast),
             community_id: space?.community_id,
             ...(isPast && { virtual_link: undefined, recording_link: recording.link.trim(), people_agreed: true }),
         }),
@@ -96,7 +96,7 @@ export function SuggestEventModal({ children, space }: { children?: React.ReactN
                     </DialogDescription>
                 </DialogHeader>
                 <form onSubmit={handleSubmit} className="space-y-4 py-2">
-                    <EventFields value={form} onChange={setForm} past={isPast} minDate={atOnce ? undefined : today()} />
+                    <EventFields value={form} onChange={setForm} past={isPast} minDate={atOnce ? undefined : today()} isNew />
                     {isPast && (
                         <div className="rounded-lg border border-border p-4 space-y-3">
                             <p className="text-sm font-medium">This event is over, so it needs a recording.</p>

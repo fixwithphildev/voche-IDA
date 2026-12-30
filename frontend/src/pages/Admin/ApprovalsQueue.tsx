@@ -13,6 +13,8 @@ import { resourceService } from '../../services/resourceService';
 import { DecisionDialog, EmptyState, LoadingCards, ToneBadge, type DecisionConfig } from './AdminParts';
 import { formatBytes, formatDate, timeAgo, USER_TYPE_LABELS } from './adminUtils';
 import { openPrivateFile } from '../../lib/privateLinks';
+import { EventExtras } from '../../components/events/EventExtras';
+import { languageName } from '../../utils/languages';
 
 type Kind = 'resource' | 'event';
 type Decision = 'approve' | 'reject';
@@ -176,7 +178,9 @@ function ResourceCard({ resource, onPreview, onDecide }: {
         <ToneBadge tone="blue">{resource.type}</ToneBadge>
         <ToneBadge tone="gray">{resource.category}</ToneBadge>
         <CommunityBadge name={resource.community_name} />
-        <span className="text-xs text-muted-foreground uppercase">{resource.language}</span>
+        {resource.disease_area && <ToneBadge tone="gray">{resource.disease_area}</ToneBadge>}
+        <span className="text-xs text-muted-foreground">{languageName(resource.language)}</span>
+        {resource.version_note && <span className="text-xs text-muted-foreground">{resource.version_note}</span>}
       </div>
       <p className="font-semibold text-lg">{resource.title}</p>
       <p className="text-sm whitespace-pre-wrap break-words line-clamp-6">{resource.description}</p>
@@ -229,6 +233,7 @@ function EventCard({ event, onDecide }: { event: PendingEvent; onDecide: (decisi
           <span className="flex items-center gap-1.5"><MapPin size={14} /> {event.location}</span>
         )}
       </div>
+      <EventExtras event={event} />
       <p className="text-sm whitespace-pre-wrap break-words line-clamp-6">{event.description}</p>
       <SubmittedBy name={event.suggester_name} type={event.suggester_type} email={event.suggester_email} at={event.created_at} />
       <div className="flex flex-wrap items-center gap-2 pt-1">

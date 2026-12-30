@@ -8,6 +8,7 @@ export function addDays(day: string, count: number): string {
   const [year, month, date] = day.split('-').map(Number);
   return dayOf(new Date(year, month - 1, date + count));
 }
+export const daysBetween = (from: string, to: string) => Math.round((dateOf(to).getTime() - dateOf(from).getTime()) / 86_400_000);
 /** The first day of the month that many months later. */
 export function addMonths(month: string, count: number): string {
   const [year, number] = month.split('-').map(Number);

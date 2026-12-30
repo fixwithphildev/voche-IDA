@@ -328,6 +328,8 @@ export const EVENTS = {
   APPROVAL: (id: string) => `${API_BASE}/events/${id}/approval`,
   CANCEL: (id: string) => `${API_BASE}/events/${id}/cancel`,
   RECORDING: (id: string) => `${API_BASE}/events/${id}/recording`,
+  SLIDES: (id: string) => `${API_BASE}/events/${id}/slides`,
+  REGISTRATIONS: (id: string) => `${API_BASE}/events/${id}/registrations`,
   CALENDAR_FILE: (id: string) => `${API_BASE}/events/${id}/calendar.ics`,
 };
 
@@ -344,6 +346,9 @@ export const RESOURCES = {
   MINE: `${API_BASE}/resources/mine`,
   PENDING: `${API_BASE}/resources/pending`,
   APPROVAL: (id: string) => `${API_BASE}/resources/${id}/approval`,
+  TAKE_OUT: (id: string) => `${API_BASE}/resources/${id}/take-out`,
+  PUT_BACK: (id: string) => `${API_BASE}/resources/${id}/put-back`,
+  TAKEN_OUT: `${API_BASE}/resources/taken-out`,
 };
 
 export const SYSTEM = {
