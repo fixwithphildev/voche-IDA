@@ -10,9 +10,10 @@ CONSENT_VERSION = "v1"
 _DIMENSIONS = ("communication", "burden", "travel", "support", "overall")
 _RATINGS = tuple(f"{name}_rating" for name in _DIMENSIONS)
 
-# What anyone may see of a review ($-free: add the WHERE). The author is only ever a name.
+# What anyone may see of a review ($1 is the reader's id or NULL; add the WHERE from $2 on).
+# The author is only ever a name.
 _PUBLIC = f"""
-    SELECT r.id, {", ".join(f"r.{name}" for name in _RATINGS)},
+    SELECT COALESCE(r.author_id = $1::uuid, FALSE) AS is_mine, r.id, {", ".join(f"r.{name}" for name in _RATINGS)},
            r.review_text, r.participation_date, r.enrolled_via_voche, r.trust_label,
            r.side_effect_flagged, r.created_at,
            CASE WHEN r.is_anonymous_public THEN 'Anonymous participant'
@@ -56,11 +57,11 @@ class ReviewModel(DBModel):
     async def mark_side_effect(self, review_id: str) -> None:
         await self.conn.execute("UPDATE experience_reviews SET side_effect_flagged = TRUE WHERE id = $1", review_id)
 
-    async def get(self, review_id: str) -> Optional[Dict[str, Any]]:
-        row = await self.conn.fetchrow(f"{_PUBLIC} WHERE r.id = $1", review_id)
+    async def get(self, review_id: str, viewer_id: Any = None) -> Optional[Dict[str, Any]]:
+        row = await self.conn.fetchrow(f"{_PUBLIC} WHERE r.id = $2", viewer_id, review_id)
         return dict(row) if row else None
 
-    async def published(self, trial_id: Any, limit: int, offset: int) -> Dict[str, Any]:
+    async def published(self, trial_id: Any, limit: int, offset: int, viewer_id: Any = None) -> Dict[str, Any]:
         """A page of a trial's published reviews, newest first, with the count and averages of all of them."""
         where = "WHERE r.trial_id = $1 AND r.moderation_status = 'published'"
         averages = ", ".join(f"ROUND(AVG(r.{name}_rating), 1)::float8 AS {name}" for name in _DIMENSIONS)
@@ -68,6 +69,7 @@ class ReviewModel(DBModel):
             f"SELECT COUNT(*) AS count, {averages} FROM experience_reviews r {where}", trial_id,
         ))
         rows = await self.conn.fetch(
-            f"{_PUBLIC} {where} ORDER BY r.created_at DESC, r.id LIMIT $2 OFFSET $3", trial_id, limit, offset,
+            f"{_PUBLIC} WHERE r.trial_id = $2 AND r.moderation_status = 'published' "
+            "ORDER BY r.created_at DESC, r.id LIMIT $3 OFFSET $4", viewer_id, trial_id, limit, offset,
         )
         return {"reviews": [dict(row) for row in rows], "count": totals.pop("count"), "averages": totals}

@@ -390,3 +390,43 @@ async def test_related_hides_drafts_except_from_admins(client):
     assert (await client.get(url)).status_code == 404
     assert (await client.get(url, headers=admin)).status_code == 200
     assert (await client.get("/api/v1/trials/00000000-0000-0000-0000-000000000000/related")).status_code == 404
+
+
+async def test_trials_list_filters_by_topic_slug(client):
+    hiv, malaria = await topic("hiv"), await topic("malaria")
+    await linked_trial(hiv, "HIV study")
+    await linked_trial(malaria, "Malaria study")
+    await linked_trial(hiv, "HIV draft", status="Draft")
+
+    async def listed(**params):
+        res = await client.get("/api/v1/trials", params=params)
+        assert res.status_code == 200, res.text
+        body = res.json()
+        assert body["total"] == len(body["items"])
+        return sorted(item["title"] for item in body["items"])
+
+    assert await listed(topic="hiv") == ["HIV study"]
+    assert await listed(topic="nothing-here") == []
+    assert await listed() == ["HIV study", "Malaria study"]
+
+
+async def test_trials_list_carries_what_a_card_shows(client):
+    trial_id = await trial("Carded")
+    await run("UPDATE clinical_trials SET summary = 'Registry text.' WHERE trial_id = $1", trial_id)
+    item = (await client.get("/api/v1/trials")).json()["items"][0]
+    assert item["summary"] == "Registry text." and item["trust_label"]
+    await run("UPDATE clinical_trials SET plain_summary = 'Plain words.' WHERE trial_id = $1", trial_id)
+    assert (await client.get("/api/v1/trials")).json()["items"][0]["summary"] == "Plain words."
+
+
+async def test_review_list_marks_the_readers_own_review(client):
+    headers, member = await user(client, "mine@example.com")
+    _, other = await user(client, "other@example.com")
+    trial_id = await trial("Mine")
+    async with PostgresDB.get_pool().acquire() as conn:
+        mine = await review(conn, trial_id, member, is_anonymous_public=True)
+        await review(conn, trial_id, other)
+    url = f"/api/v1/trials/{trial_id}/reviews"
+    signed_in = (await client.get(url, headers=headers)).json()["reviews"]
+    assert [r["id"] for r in signed_in if r["is_mine"]] == [mine]
+    assert not any(r["is_mine"] for r in (await client.get(url)).json()["reviews"])

@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, EmailStr, Field, ConfigDict, HttpUrl, TypeAdapter, field_validator
 
-from app.schemas.blocks import BlockLabels, BlockTags
+from app.schemas.blocks import BlockLabels, BlockTags, TrustLabel
 from app.schemas.topics import BlockHit, TopicCard
 
 
@@ -42,6 +42,8 @@ class TrialSummary(BaseModel):
     id: UUID = Field(..., alias="trial_id")
     countries: List[str] = []
     title: str
+    summary: Optional[str] = None       # the plain-language one when there is one
+    trust_label: Optional[TrustLabel] = None
     phase: Optional[str]
     status: Optional[str]
     location: Optional[str]             

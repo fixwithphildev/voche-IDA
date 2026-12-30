@@ -25,6 +25,7 @@ class ClinicalModel(DBModel):
         statuses: Optional[List[str]] = None,
         location: Optional[str] = None,
         sponsor: Optional[str] = None,
+        topic: Optional[str] = None,
         page: int = 1,
         limit: int = 20,
         sort_by: str = "relevance",
@@ -73,6 +74,15 @@ class ClinicalModel(DBModel):
         if sponsor:
             sp_ph = add_param(f"%{sponsor}%")
             where_conditions.append(f"t.sponsor ILIKE {sp_ph}")
+
+        if topic:
+            topic_ph = add_param(topic)
+            where_conditions.append(
+                f"""EXISTS (
+                    SELECT 1 FROM block_topics bt JOIN topics tp ON tp.id = bt.topic_id
+                    WHERE bt.block_type = 'trial' AND bt.block_id = t.trial_id AND tp.slug = {topic_ph}
+                )"""
+            )
 
         if not include_drafts:
             where_conditions.append("t.status <> 'Draft'")
@@ -144,6 +154,8 @@ class ClinicalModel(DBModel):
                 t.phase,
                 t.status,
                 t.disease_area,
+                COALESCE(t.plain_summary, t.summary) AS summary,
+                t.trust_label,
                 ARRAY(SELECT jsonb_array_elements_text(t.countries)) AS countries,
                 {location_agg},
                 t.enrollment AS enrollment_count,

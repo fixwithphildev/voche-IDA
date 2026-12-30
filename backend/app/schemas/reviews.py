@@ -50,6 +50,7 @@ class ReviewOut(BaseModel):
     trust_label: TrustLabel
     side_effect_flagged: bool
     created_at: datetime
+    is_mine: bool = False  # true for the signed-in reader's own review
 
 
 class ReviewAverages(BaseModel):

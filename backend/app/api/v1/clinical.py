@@ -82,6 +82,7 @@ async def search_trials(
     statuses: Optional[List[str]] = Query(None),
     location: Optional[str] = Query(None),
     sponsor: Optional[str] = Query(None),
+    topic: Optional[str] = Query(None, max_length=120, description="A topic slug: only trials linked to it"),
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
     sort_by: str = Query("relevance"),
@@ -111,6 +112,7 @@ async def search_trials(
         statuses=statuses,
         location=location,
         sponsor=sponsor,
+        topic=topic,
         page=page,
         limit=limit,
         sort_by=sort_by,
@@ -252,7 +254,8 @@ async def reviews_of_trial(
 ):
     """Published experience reviews, newest first, with the average ratings of all of them."""
     await _require_visible_trial(conn, trial_id, current_user)
-    return await ReviewModel(conn).published(trial_id, limit, offset)
+    viewer_id = current_user["id"] if current_user else None
+    return await ReviewModel(conn).published(trial_id, limit, offset, viewer_id)
 
 
 @router.post("/trials/{trial_id}/reviews", status_code=status.HTTP_201_CREATED, response_model=ReviewOut)
@@ -280,7 +283,7 @@ async def review_trial(
             await reviews.mark_side_effect(review_id)
     except Exception:  # noqa: BLE001 - the review is saved: the member must not be told it failed
         logger.exception("Could not flag experience review %s: check it by hand", review_id)
-    return await reviews.get(review_id)
+    return await reviews.get(review_id, current_user["id"])
 
 
 @router.post("/trials/{trial_id}/save", status_code=status.HTTP_201_CREATED, response_model=TrialSaveResponse)
