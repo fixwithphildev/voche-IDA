@@ -46,6 +46,18 @@ BLOCKS: Dict[str, Block] = {
           AND t.status <> 'Draft'
         """,
     ),
+    "guide": Block(
+        "guides", "/guides", "guides", "id",
+        # The summary is the first line of plain text, skipping headings and lists
+        f"""
+        SELECT g.id, g.title, left(substring(g.body_markdown from '(?n)^[^#>|*`[:space:]-].*$'), 200) AS summary,
+               g.place_codes, g.language, g.audience, g.trust_label, g.created_at, g.slug,
+               jsonb_build_object('reading_time_mins', g.reading_time_mins) AS meta
+        FROM guides g
+        WHERE {_linked('guide', 'g.id')}
+          AND g.status = 'published'
+        """,
+    ),
     "request": Block("requests", "/requests"),
     "event": Block(
         "events", "/events", "events", "event_id",
@@ -204,7 +216,7 @@ class TopicModel:
         items = [
             BlockHit(
                 block_type=block_type, id=row["id"], title=row["title"], summary=row["summary"],
-                url=f"{block.url}/{row['id']}", meta=json.loads(row["meta"]),
+                url=f"{block.url}/{row.get('slug') or row['id']}", meta=json.loads(row["meta"]),
                 place_codes=row["place_codes"], audience=row["audience"], trust_label=row["trust_label"],
                 language=row["language"] if row["language"] in _LANGUAGES else "en",
             )

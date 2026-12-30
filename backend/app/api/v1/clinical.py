@@ -10,6 +10,7 @@ from app.api.middleware.admin_middleware import admin_required
 from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_optional
 from app.api.middleware.hcp_middleware import verified_hcp_required
 from app.models.clinical_model import ClinicalModel
+from app.models.guide_model import GuideModel
 from app.models.topic_model import TopicModel
 from app.schemas.clinical import (
     TrialSearchParams,
@@ -38,13 +39,14 @@ from app.schemas.clinical import (
     RelatedBlocks,
 )
 from app.schemas.blocks import Audience, Language
+from app.schemas.guides import GuideCard
 from app.schemas.notification import NotificationType
 from app.db.postgres import PostgresDB
 from app.services import eligibility_service, trial_sync_service
 from app.services.audit_service import AuditService
 from app.services.email import EmailService
 from app.services.notification_service import NotificationService
-from app.services.ordering import viewer_for
+from app.services.ordering import viewer_of
 
 logger = logging.getLogger(__name__)
 
@@ -174,6 +176,28 @@ async def update_trial_layers(
     return await model.get_trial_by_id(str(trial_id), current_user["id"], include_drafts=True)
 
 
+async def _require_visible_trial(conn, trial_id: UUID, user: Optional[dict]) -> None:
+    """404 for a missing trial, and for a draft unless an admin asks."""
+    trial_status = await ClinicalModel(conn).get_trial_status(str(trial_id))
+    if trial_status is None or (trial_status == "Draft" and not is_admin(user)):
+        raise HTTPException(status_code=404, detail="Trial not found")
+
+
+@router.get("/trials/{trial_id}/guides", response_model=List[GuideCard])
+async def guides_of_trial(
+    trial_id: UUID,
+    place: Optional[str] = Query(None, max_length=20, description="A place code, such as KE or EAST_AFRICA"),
+    language: Optional[Language] = None,
+    audience: Optional[Audience] = None,
+    conn=Depends(get_connection),
+    current_user: Optional[dict] = Depends(auth_middleware_optional),
+):
+    """The guides pinned to the trial, in order, then the guides every trial has."""
+    await _require_visible_trial(conn, trial_id, current_user)
+    viewer = await viewer_of(conn, current_user, place, language, audience)
+    return await GuideModel(conn).for_trial(trial_id, viewer)
+
+
 @router.get("/trials/{trial_id}/related", response_model=RelatedBlocks)
 async def related_to_trial(
     trial_id: UUID,
@@ -184,16 +208,8 @@ async def related_to_trial(
     current_user: Optional[dict] = Depends(auth_middleware_optional),
 ):
     """Up to 3 upcoming events and 3 resources that share a topic with the trial."""
-    trial_status = await ClinicalModel(conn).get_trial_status(str(trial_id))
-    if trial_status is None or (trial_status == "Draft" and not is_admin(current_user)):
-        raise HTTPException(status_code=404, detail="Trial not found")
-
-    profile = None
-    if current_user:
-        profile = dict(await conn.fetchrow("SELECT country, audience FROM users WHERE id = $1", current_user["id"]))
-    viewer = viewer_for(
-        profile, place, language.value if language else None, audience.value if audience else None,
-    )
+    await _require_visible_trial(conn, trial_id, current_user)
+    viewer = await viewer_of(conn, current_user, place, language, audience)
     topics = TopicModel(conn)
     topic_ids = [topic["id"] for topic in await topics.of_block("trial", trial_id)]
     return {

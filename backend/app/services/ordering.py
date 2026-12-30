@@ -5,6 +5,7 @@ language, then audience, then newest.
 from typing import NamedTuple, Optional
 
 from app.core.places import place_code_for
+from app.schemas.blocks import Audience, Language
 
 
 class Viewer(NamedTuple):
@@ -22,6 +23,17 @@ def viewer_for(user: Optional[dict], place: Optional[str], language: Optional[st
         place=(place or "").strip().upper() or place_code_for(user.get("country")),
         language=language,
         audience=audience or user.get("audience"),
+    )
+
+
+async def viewer_of(conn, user: Optional[dict], place: Optional[str], language: Optional[Language],
+                    audience: Optional[Audience]) -> Viewer:
+    """viewer_for with a request's query parameters, reading the signed-in user's country and audience from the database."""
+    profile = None
+    if user:
+        profile = dict(await conn.fetchrow("SELECT country, audience FROM users WHERE id = $1", user["id"]))
+    return viewer_for(
+        profile, place, language.value if language else None, audience.value if audience else None,
     )
 
 

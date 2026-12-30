@@ -224,8 +224,8 @@ async def test_hub_items_carry_labels_urls_and_meta(client):
 
     body = await hub(client)
     assert body["topic"]["key_facts"] == ["One fact"] and body["topic"]["following"] is False
-    assert list(body["sections"]) == ["trials", "requests", "events", "resources"]
-    found = {name: section["items"][0] for name, section in body["sections"].items()}
+    assert list(body["sections"]) == ["trials", "guides", "requests", "events", "resources"]
+    found = {name: section["items"][0] for name, section in body["sections"].items() if name != "guides"}
 
     assert found["trials"]["url"] == f"/trials/{trial_id}"
     assert found["trials"]["trust_label"] == "automated_feed"
@@ -277,7 +277,7 @@ async def test_signed_in_place_comes_from_country(client):
 async def test_empty_topic_has_empty_sections(client):
     await topic()
     sections = (await hub(client))["sections"]
-    assert set(sections) == {"trials", "requests", "events", "resources"}
+    assert set(sections) == {"trials", "guides", "requests", "events", "resources"}
     assert all(section == {"items": [], "total": 0} for section in sections.values())
 
 
