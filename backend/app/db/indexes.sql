@@ -488,6 +488,10 @@ CREATE INDEX IF NOT EXISTS idx_guides_universal ON guides(is_universal_trial_gui
 CREATE INDEX IF NOT EXISTS idx_user_consents_user ON user_consents(user_id, consent_type);
 CREATE INDEX IF NOT EXISTS idx_experience_reviews_trial ON experience_reviews(trial_id);
 
+-- Search (migration 011)
+CREATE INDEX IF NOT EXISTS idx_search_vector ON global_search_index USING GIN (search_vector);
+CREATE INDEX IF NOT EXISTS idx_search_title_trgm ON global_search_index USING GIN (title gin_trgm_ops);
+
 -- Performance Statistics
 -- Run ANALYZE after index creation to update query planner statistics
 ANALYZE;
