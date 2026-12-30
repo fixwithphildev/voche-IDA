@@ -54,6 +54,9 @@ export function ModerationStatusBadge({ status }: { status?: ModerationStatus | 
   );
 }
 
+/** Others can see it, so they can react to it. */
+export const isPublished = (status?: ModerationStatus | null) => !status || status === 'approved';
+
 export function moderationHint(status?: ModerationStatus | null): string | null {
   return (status && STATUS_LABELS[status]?.hint) || null;
 }
@@ -62,5 +65,5 @@ export function moderationHint(status?: ModerationStatus | null): string | null 
  * Next to the name of a doctor whose medical license an admin has approved.
  */
 export function VerifiedHcpBadge({ show }: { show?: boolean }) {
-  return show ? <TrustBadge label="verified_health_worker" /> : null;
+  return show ? <TrustBadge label="verified_health_worker" className="whitespace-normal" /> : null;
 }

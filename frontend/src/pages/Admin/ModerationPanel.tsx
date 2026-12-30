@@ -28,7 +28,7 @@ export default function ModerationPanel({ flags, postCount, resourceCount, event
           Flagged content{flags ? ` (${flags})` : ''}
         </button>
         <button role="tab" aria-selected={view === 'posts'} onClick={() => show('posts')} className={pill(view === 'posts')}>
-          New posts{postCount ? ` (${postCount})` : ''}
+          New posts and replies{postCount ? ` (${postCount})` : ''}
         </button>
         <button role="tab" aria-selected={view === 'approvals'} onClick={() => show('approvals')} className={pill(view === 'approvals')}>
           Resources & events{submissions ? ` (${submissions})` : ''}

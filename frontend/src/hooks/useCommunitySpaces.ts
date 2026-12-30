@@ -136,8 +136,8 @@ export const useSetPicture = (slug: string, picture: 'logo' | 'banner') => useSp
 );
 
 export const useDecidePost = (slug: string) => useSpaceChange(
-  ({ postId, publish, reason }: { postId: string; publish: boolean; reason?: string }) => service.decidePost(slug, postId, publish, reason),
-  (_, { publish }) => (publish ? 'Post published' : 'Post not published'), 'Could not save your decision. Please try again.',
+  ({ itemId, publish, reason }: { itemId: string; publish: boolean; reason?: string }) => service.decidePost(slug, itemId, publish, reason),
+  (_, { publish }) => (publish ? 'Published' : 'Not published'), 'Could not save your decision. Please try again.',
 );
 
 export const usePinPost = (slug: string) => useSpaceChange(

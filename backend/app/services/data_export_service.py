@@ -62,18 +62,25 @@ SECTIONS: List[Section] = [
                m.was_removed AS removed_by_an_admin, m.joined_at AS joined
         FROM community_members m JOIN communities c USING (community_id) WHERE m.user_id = $1 ORDER BY m.joined_at"""),
     Section("Posts", """
-        SELECT c.name AS community, p.title, p.content AS text, p.post_type AS type, p.tags, p.moderation_status AS status,
+        SELECT c.name AS community, p.title, p.content AS text, p.post_type AS type, p.tags,
+               ARRAY(SELECT f.file_name FROM content_files f WHERE f.post_id = p.post_id AND f.comment_id IS NULL ORDER BY f.created_at) AS files,
+               p.moderation_status AS status,
                p.is_deleted AS deleted, p.created_at AS written, p.edited_at AS edited
         FROM forum_posts p JOIN communities c USING (community_id) WHERE p.user_id = $1 ORDER BY p.created_at"""),
     Section("Replies", """
-        SELECT p.title AS reply_to, m.content AS text, m.moderation_status AS status, m.is_deleted AS deleted,
+        SELECT p.title AS reply_to, m.content AS text,
+               ARRAY(SELECT f.file_name FROM content_files f WHERE f.comment_id = m.comment_id ORDER BY f.created_at) AS files,
+               m.moderation_status AS status, m.is_deleted AS deleted,
                m.created_at AS written, m.edited_at AS edited
         FROM comments m JOIN forum_posts p USING (post_id) WHERE m.user_id = $1 ORDER BY m.created_at"""),
-    Section("Posts and replies you liked", """
-        SELECT 'Post' AS liked, p.title AS post FROM post_likes l JOIN forum_posts p USING (post_id) WHERE l.user_id = $1
+    Section("Your reactions to posts and replies", """
+        SELECT 'Post' AS what, p.title AS post, l.reaction FROM post_likes l JOIN forum_posts p USING (post_id) WHERE l.user_id = $1
         UNION ALL
-        SELECT 'Reply', p.title FROM comment_likes l JOIN comments m USING (comment_id) JOIN forum_posts p ON p.post_id = m.post_id
+        SELECT 'Reply', p.title, l.reaction FROM comment_likes l JOIN comments m USING (comment_id) JOIN forum_posts p ON p.post_id = m.post_id
         WHERE l.user_id = $1"""),
+    Section("Discussions you follow or stopped following", """
+        SELECT p.title AS post, f.following, f.created_at AS since
+        FROM post_follows f JOIN forum_posts p USING (post_id) WHERE f.user_id = $1 ORDER BY f.created_at"""),
     Section("Requests you posted", """
         SELECT r.title, r.description AS text, r.request_type AS type, r.target_audience AS for_whom, r.offer_summary AS offer,
                r.compensation_amount, r.compensation_currency, r.compensation_details, r.participants_needed, r.language,

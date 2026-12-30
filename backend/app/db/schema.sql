@@ -703,6 +703,7 @@ CREATE TABLE comments (
     flagged_reason VARCHAR(255),
     edited_at TIMESTAMPTZ,
     is_deleted BOOLEAN DEFAULT FALSE,
+    followers_told_at TIMESTAMPTZ,  -- NULL until the reply is published (migration 050)
     
     -- Timestamps
     created_at TIMESTAMPTZ DEFAULT NOW(),
@@ -2362,6 +2363,50 @@ CREATE TABLE IF NOT EXISTS direct_messages (
 CREATE TABLE IF NOT EXISTS message_files (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     message_id UUID NOT NULL REFERENCES direct_messages(id) ON DELETE CASCADE,
+    file_key VARCHAR(500) NOT NULL,
+    file_name VARCHAR(255) NOT NULL,
+    content_type VARCHAR(100) NOT NULL,
+    file_size INTEGER NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
+);
+
+
+-- -----------------------------------------------------------------------------
+-- Discussions: reactions, who follows one, and files (migrations 002 and 050)
+-- -----------------------------------------------------------------------------
+-- One reaction for each person. likes_count counts all kinds
+CREATE TABLE IF NOT EXISTS post_likes (
+    post_id UUID REFERENCES forum_posts(post_id) ON DELETE CASCADE,
+    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    reaction VARCHAR(20) NOT NULL DEFAULT 'like',
+    PRIMARY KEY (post_id, user_id),
+    CONSTRAINT check_post_reaction CHECK (reaction IN ('like', 'helpful', 'support', 'thanks'))
+);
+
+CREATE TABLE IF NOT EXISTS comment_likes (
+    comment_id UUID REFERENCES comments(comment_id) ON DELETE CASCADE,
+    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    reaction VARCHAR(20) NOT NULL DEFAULT 'like',
+    PRIMARY KEY (comment_id, user_id),
+    CONSTRAINT check_comment_reaction CHECK (reaction IN ('like', 'helpful', 'support', 'thanks'))
+);
+
+-- Who follows a discussion. Its writer does without a row here (post_follow_service.py)
+CREATE TABLE IF NOT EXISTS post_follows (
+    post_id UUID NOT NULL REFERENCES forum_posts(post_id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    following BOOLEAN NOT NULL DEFAULT TRUE,  -- FALSE: they stopped. Another reply of theirs doesn't change that
+    notification_id UUID REFERENCES notifications(notification_id) ON DELETE SET NULL,  -- the last one about it
+    new_replies INTEGER NOT NULL DEFAULT 0,   -- how many replies that one is about
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (post_id, user_id)
+);
+
+-- The files of a post or a reply, in the private storage. They go when it is deleted, or the account of who wrote it
+CREATE TABLE IF NOT EXISTS content_files (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    post_id UUID NOT NULL REFERENCES forum_posts(post_id) ON DELETE CASCADE,
+    comment_id UUID REFERENCES comments(comment_id) ON DELETE CASCADE,  -- NULL: in the post itself
     file_key VARCHAR(500) NOT NULL,
     file_name VARCHAR(255) NOT NULL,
     content_type VARCHAR(100) NOT NULL,

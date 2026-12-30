@@ -531,7 +531,7 @@ async def test_deleting_a_reply_updates_the_reply_count(client, setup):
     assert res.status_code == 200
     row = await fetchrow("SELECT replies_count FROM forum_posts WHERE post_id = $1", post["post_id"])
     assert row["replies_count"] == 0
-    assert (await notifications_for(setup["other"]))[0]["title"] == "Your comment was removed"
+    assert (await notifications_for(setup["other"]))[0]["title"] == "Your reply was removed"
 
 
 async def test_warning_can_also_remove_the_content(client, setup):

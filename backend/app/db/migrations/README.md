@@ -58,3 +58,4 @@ Each `.sql` file here runs **once** per database, in number order, when the back
 | 047 | Philip (Files in chats, community banners) |
 | 048 | Philip (Private calendar links) |
 | 049 | Philip (Mentions in discussions, event reminders) |
+| 050 | Philip (Following a discussion, reactions, files in posts) |

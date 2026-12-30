@@ -1,21 +1,35 @@
 import json
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 from app.core.roles import HEALTH_WORKER, is_security
 from app.models.base_model import DBModel
 from app.models.community_share_model import shown_in
+from app.models.content_file_model import FILES_SQL, ContentFileModel, NewFile, listed
 from app.models.moderation_model import ModerationModel, VISIBLE_STATUSES_FOR_AUTHOR
 from app.services.community_space_service import READABLE_SQL
 from app.services.item_access import shared_sql
 from app.services.moderation_service import (
-    FilterResult, flag_for_review, score_content, send_for_approval, tell_team_post_waiting,
+    FilterResult, flag_for_review, score_content, send_for_approval, tell_team_waiting,
 )
+from app.services.post_follow_service import FOLLOWS_SQL
 
 # Shown next to a verified doctor's name
 VERIFIED_HCP_SQL = "(u.user_type = 'healthcare_professional' AND u.is_verified = TRUE) AS author_is_verified_hcp"
 
 # Content a moderator hid or removed can't be edited by its author any more
 LOCKED_BY_MODERATOR = ("hidden", "removed")
+
+# Reactions: the table with what people chose, the one that counts them, and its key
+_REACTIONS = {"post": ("post_likes", "forum_posts", "post_id"), "comment": ("comment_likes", "comments", "comment_id")}
+
+
+def _reactions_sql(target: str, item: str, me: str) -> str:
+    """How many people chose each reaction, and which one the person {me} chose. item: the post or reply in the query."""
+    likes, _, key = _REACTIONS[target]
+    return f"""
+        (SELECT json_object_agg(k.reaction, k.people) FROM (
+            SELECT reaction, COUNT(*) AS people FROM {likes} WHERE {key} = {item}.{key} GROUP BY reaction) k) AS reactions,
+        (SELECT reaction FROM {likes} WHERE {key} = {item}.{key} AND user_id = {me}::uuid) AS my_reaction"""
 
 
 def can_view_content(item: Dict[str, Any], viewer: Optional[Dict[str, Any]]) -> bool:
@@ -134,9 +148,10 @@ class CommunityModel(DBModel):
         category: Optional[str] = None,
         sort: str = "recent",
         one_community: bool = False,
+        following: bool = False,
     ) -> Dict[str, Any]:
         """one_community: the caller checked that this person can read `category`. Its pinned posts come first, and what
-        others shared with it is there too."""
+        others shared with it is there too. following: only the discussions this person follows."""
         params: list = []
 
         def add_param(value: Any) -> str:
@@ -156,13 +171,16 @@ class CommunityModel(DBModel):
         else:
             conditions.append("fp.moderation_status = 'approved'")
 
+        me = viewer_ph if user_id else "NULL"
+        if following:
+            conditions.append(FOLLOWS_SQL.format(me=me))
+
         pinned = "fp.is_pinned"
         if one_community:
             place = f"{add_param(category)}::uuid"
             conditions.append(shown_in("post", "fp", place))
             pinned = f"(fp.is_pinned AND fp.community_id = {place})"  # not what is pinned where it comes from
         else:
-            me = viewer_ph if user_id else "NULL"
             conditions.append(f"({READABLE_SQL.format(me=me)} OR {shared_sql('post', 'fp', me)})")
 
         if category and not one_community:
@@ -197,11 +215,6 @@ class CommunityModel(DBModel):
         offset_ph = add_param(offset)
         limit_ph = add_param(limit)
 
-        if user_id:
-            is_liked_clause = f"EXISTS (SELECT 1 FROM post_likes WHERE post_id = fp.post_id AND user_id = {viewer_ph}) AS is_liked_by_me"
-        else:
-            is_liked_clause = "FALSE AS is_liked_by_me"
-
         query = f"""
             SELECT
                 fp.post_id,
@@ -222,7 +235,8 @@ class CommunityModel(DBModel):
                 fp.created_at,
                 fp.likes_count,
                 fp.replies_count,
-                {is_liked_clause}
+                (SELECT COUNT(*) FROM content_files f WHERE f.post_id = fp.post_id AND f.comment_id IS NULL) AS files_count,
+                {_reactions_sql("post", "fp", me)}
             FROM forum_posts fp
             JOIN users u ON fp.user_id = u.id
             JOIN communities c ON fp.community_id = c.community_id
@@ -240,6 +254,7 @@ class CommunityModel(DBModel):
                     item["tags"] = []
             if item.get("tags") is None:
                 item["tags"] = []
+            item["reactions"] = json.loads(item["reactions"] or "{}")
 
         pages = (total + limit - 1) // limit if limit > 0 else 0
 
@@ -259,13 +274,6 @@ class CommunityModel(DBModel):
     async def get_post_details(
         self, post_id: str, user_id: Optional[str] = None
     ) -> Optional[Dict[str, Any]]:
-        if user_id:
-            is_liked_clause = ", EXISTS (SELECT 1 FROM post_likes WHERE post_id = fp.post_id AND user_id = $2) AS is_liked_by_me"
-            params = [post_id, user_id]
-        else:
-            is_liked_clause = ", FALSE AS is_liked_by_me"
-            params = [post_id]
-
         query = f"""
             SELECT
                 fp.post_id,
@@ -290,18 +298,20 @@ class CommunityModel(DBModel):
                 {VERIFIED_HCP_SQL},
                 c.name AS community_name,
                 c.slug AS community_slug,
-                ARRAY(SELECT n.name FROM content_mentions n WHERE n.post_id = fp.post_id AND n.comment_id IS NULL) AS mentions
-                {is_liked_clause}
+                ARRAY(SELECT n.name FROM content_mentions n WHERE n.post_id = fp.post_id AND n.comment_id IS NULL) AS mentions,
+                {FILES_SQL.format(which="f.post_id = fp.post_id AND f.comment_id IS NULL")},
+                {FOLLOWS_SQL.format(me="$2")} AS is_following,
+                {_reactions_sql("post", "fp", "$2")}
             FROM forum_posts fp
             JOIN users u ON fp.user_id = u.id
             JOIN communities c ON fp.community_id = c.community_id
             WHERE fp.post_id = $1
               AND fp.is_deleted = FALSE
         """
-        record = await self.conn.fetchrow(query, *params)
+        record = await self.conn.fetchrow(query, post_id, user_id)
         if not record:
             return None
-        data = self._record_to_dict(record)
+        data = self._with_extras(record)
         # Deserialize tags if string
         if isinstance(data.get("tags"), str):
             try:
@@ -315,12 +325,7 @@ class CommunityModel(DBModel):
     async def get_post_comments(
         self, post_id: str, user_id: Optional[str] = None, is_admin: bool = False
     ) -> List[Dict[str, Any]]:
-        if user_id:
-            is_liked_clause = ", EXISTS (SELECT 1 FROM comment_likes WHERE comment_id = cm.comment_id AND user_id = $2) AS is_liked_by_me"
-            params = [post_id, user_id]
-        else:
-            is_liked_clause = ", FALSE AS is_liked_by_me"
-            params = [post_id]
+        params = [post_id, user_id]
 
         # Everyone sees approved comments; authors also see their own comments waiting
         # for review; admins see every comment so they can moderate the thread.
@@ -351,8 +356,9 @@ class CommunityModel(DBModel):
                 cm.is_deleted,
                 cm.created_at,
                 cm.updated_at,
-                ARRAY(SELECT n.name FROM content_mentions n WHERE n.comment_id = cm.comment_id) AS mentions
-                {is_liked_clause}
+                ARRAY(SELECT n.name FROM content_mentions n WHERE n.comment_id = cm.comment_id) AS mentions,
+                {FILES_SQL.format(which="f.comment_id = cm.comment_id")},
+                {_reactions_sql("comment", "cm", "$2")}
             FROM comments cm
             JOIN users u ON cm.user_id = u.id
             WHERE cm.post_id = $1
@@ -360,8 +366,11 @@ class CommunityModel(DBModel):
               {visibility}
             ORDER BY cm.created_at ASC
         """
-        records = await self.conn.fetch(query, *params)
-        return self._records_to_list(records)
+        return [self._with_extras(record) for record in await self.conn.fetch(query, *params)]
+
+    def _with_extras(self, record: Any) -> Dict[str, Any]:
+        data = self._record_to_dict(record)
+        return {**data, "files": listed(data["files"]), "reactions": json.loads(data["reactions"] or "{}")}
 
     async def increment_post_views(self, post_id: str) -> None:
         await self.conn.execute(
@@ -373,7 +382,7 @@ class CommunityModel(DBModel):
     # 4. CREATE POST
     # ------------------------------------------------------------------
     async def create_post(
-        self, user_id: str, payload: Dict[str, Any], by_moderator: bool = False
+        self, user_id: str, payload: Dict[str, Any], by_moderator: bool = False, files: Sequence[NewFile] = ()
     ) -> Dict[str, Any]:
         """Each post is approved first, unless the forum is open or one of its moderators writes it."""
         community_id = str(payload["community_id"])
@@ -425,14 +434,15 @@ class CommunityModel(DBModel):
                 check.score,
                 check.reason,
             )
+            added = await ContentFileModel(self.conn).add(files, row["post_id"])
             await self._report_if_needed("post", str(row["post_id"]), content, check)
             if only_waits:
-                await send_for_approval(self.conn, str(row["post_id"]), content)
+                await send_for_approval(self.conn, "post", str(row["post_id"]), content)
             await ModerationModel(self.conn).recount_posts(str(row["post_id"]))
 
-        data = self._record_to_dict(row)
+        data = {**self._record_to_dict(row), "files": added}
         if only_waits:
-            await tell_team_post_waiting(self.conn, data)
+            await tell_team_waiting(self.conn, "post", data["community_id"], data["title"], user_id)
         if isinstance(data.get("tags"), str):
             try:
                 data["tags"] = json.loads(data["tags"])
@@ -513,14 +523,14 @@ class CommunityModel(DBModel):
             if row:
                 await self._report_if_needed("post", post_id, row["content"], check)
                 if only_waits:
-                    await send_for_approval(self.conn, post_id, row["content"])
+                    await send_for_approval(self.conn, "post", post_id, row["content"])
                 if waits_again:
                     await ModerationModel(self.conn).recount_posts(post_id)
         if not row:
             return None
         data = self._record_to_dict(row)
         if only_waits:
-            await tell_team_post_waiting(self.conn, data)
+            await tell_team_waiting(self.conn, "post", data["community_id"], data["title"], data["user_id"])
         if isinstance(data.get("tags"), str):
             try:
                 data["tags"] = json.loads(data["tags"])
@@ -549,7 +559,7 @@ class CommunityModel(DBModel):
                 post_id,
             )
             await ModerationModel(self.conn).recount_posts(post_id)
-            await ModerationModel(self.conn).close_approval(post_id)
+            await ModerationModel(self.conn).close_approvals(post_id)
         return True
 
     # ------------------------------------------------------------------
@@ -561,10 +571,14 @@ class CommunityModel(DBModel):
         user_id: str,
         content: str,
         parent_comment_id: Optional[str] = None,
+        by_moderator: bool = False,
+        files: Sequence[NewFile] = (),
     ) -> Dict[str, Any]:
+        """A reply is there at once. One with files is approved first, where each post is."""
         # Validate post is not locked
         post = await self.conn.fetchrow(
-            "SELECT is_locked, is_deleted FROM forum_posts WHERE post_id = $1",
+            "SELECT p.is_locked, p.is_deleted, p.title, p.community_id, c.moderation_level "
+            "FROM forum_posts p JOIN communities c USING (community_id) WHERE p.post_id = $1",
             post_id,
         )
         if not post:
@@ -576,7 +590,9 @@ class CommunityModel(DBModel):
 
         # Automatic filter: a held reply waits for a moderator and isn't counted yet
         check = score_content(content)
-        moderation_status = "pending" if check.held else "approved"
+        needs_approval = bool(files) and post["moderation_level"] != "open" and not by_moderator
+        moderation_status = "pending" if check.held or needs_approval else "approved"
+        only_waits = needs_approval and not check.needs_review
 
         async with self.conn.transaction():
             query = """
@@ -594,7 +610,10 @@ class CommunityModel(DBModel):
                 query, post_id, user_id, parent_comment_id, content,
                 moderation_status, check.score, check.reason,
             )
+            added = await ContentFileModel(self.conn).add(files, post_id, row["comment_id"])
             await self._report_if_needed("comment", str(row["comment_id"]), content, check)
+            if only_waits:
+                await send_for_approval(self.conn, "comment", str(row["comment_id"]), content)
 
             # Update replies_count
             if moderation_status == "approved":
@@ -603,7 +622,9 @@ class CommunityModel(DBModel):
                     post_id,
                 )
 
-        data = self._record_to_dict(row)
+        data = {**self._record_to_dict(row), "files": added}
+        if only_waits:
+            await tell_team_waiting(self.conn, "reply", post["community_id"], post["title"], user_id)
         await self._add_comment_author(data, user_id)
         return data
 
@@ -708,101 +729,42 @@ class CommunityModel(DBModel):
                     "UPDATE forum_posts SET replies_count = GREATEST(replies_count - 1, 0), updated_at = NOW() WHERE post_id = $1",
                     comment["post_id"],
                 )
+            await ModerationModel(self.conn).close_approvals(comment["post_id"])
         return True
 
     # ------------------------------------------------------------------
-    # 8. LIKE POST / LIKE COMMENT
+    # 8. REACTIONS TO A POST OR A REPLY ("post" or "comment")
     # ------------------------------------------------------------------
-    async def like_post(self, post_id: str, user_id: str) -> Dict[str, Any]:
+    async def react(self, target: str, item_id: str, user_id: str, reaction: str) -> Dict[str, Any]:
+        """Each person has one. Another one takes the place of the first. is_new: they had none."""
+        likes, items, key = _REACTIONS[target]
         async with self.conn.transaction():
-            try:
-                await self.conn.execute(
-                    "INSERT INTO post_likes (post_id, user_id) VALUES ($1, $2)",
-                    post_id,
-                    user_id,
-                )
-            except Exception:
-                raise ValueError("You have already liked this post")
-
-            row = await self.conn.fetchrow(
-                """
-                UPDATE forum_posts
-                SET likes_count = likes_count + 1
-                WHERE post_id = $1 AND is_deleted = FALSE
-                RETURNING post_id, likes_count
-                """,
-                post_id,
+            if not await self.conn.fetchval(
+                f"SELECT 1 FROM {items} WHERE {key} = $1 AND NOT is_deleted AND moderation_status = 'approved' FOR UPDATE", item_id,
+            ):
+                raise ValueError("This is no longer there")
+            is_new = await self.conn.fetchval(
+                f"INSERT INTO {likes} ({key}, user_id, reaction) VALUES ($1, $2, $3) "
+                f"ON CONFLICT ({key}, user_id) DO UPDATE SET reaction = EXCLUDED.reaction RETURNING xmax = 0",
+                item_id, user_id, reaction,
             )
-            if not row:
-                raise ValueError("Post not found")
-            return self._record_to_dict(row)
+            return {**await self._count_reactions(target, item_id, user_id, 1 if is_new else 0), "is_new": is_new}
 
-    async def unlike_post(self, post_id: str, user_id: str) -> Dict[str, Any]:
+    async def take_back_reaction(self, target: str, item_id: str, user_id: str) -> Dict[str, Any]:
+        likes, _, key = _REACTIONS[target]
         async with self.conn.transaction():
-            res = await self.conn.execute(
-                "DELETE FROM post_likes WHERE post_id = $1 AND user_id = $2",
-                post_id,
-                user_id,
-            )
-            if res == "DELETE 0":
-                raise ValueError("You have not liked this post yet")
+            result = await self.conn.execute(f"DELETE FROM {likes} WHERE {key} = $1 AND user_id = $2", item_id, user_id)
+            if result == "DELETE 0":
+                raise ValueError("You haven't reacted to this")
+            return await self._count_reactions(target, item_id, user_id, -1)
 
-            row = await self.conn.fetchrow(
-                """
-                UPDATE forum_posts
-                SET likes_count = GREATEST(likes_count - 1, 0)
-                WHERE post_id = $1 AND is_deleted = FALSE
-                RETURNING post_id, likes_count
-                """,
-                post_id,
-            )
-            if not row:
-                raise ValueError("Post not found")
-            return self._record_to_dict(row)
-
-    async def like_comment(self, comment_id: str, user_id: str) -> Dict[str, Any]:
-        async with self.conn.transaction():
-            try:
-                await self.conn.execute(
-                    "INSERT INTO comment_likes (comment_id, user_id) VALUES ($1, $2)",
-                    comment_id,
-                    user_id,
-                )
-            except Exception:
-                raise ValueError("You have already liked this comment")
-
-            row = await self.conn.fetchrow(
-                """
-                UPDATE comments
-                SET likes_count = likes_count + 1
-                WHERE comment_id = $1 AND is_deleted = FALSE
-                RETURNING comment_id, likes_count
-                """,
-                comment_id,
-            )
-            if not row:
-                raise ValueError("Comment not found")
-            return self._record_to_dict(row)
-
-    async def unlike_comment(self, comment_id: str, user_id: str) -> Dict[str, Any]:
-        async with self.conn.transaction():
-            res = await self.conn.execute(
-                "DELETE FROM comment_likes WHERE comment_id = $1 AND user_id = $2",
-                comment_id,
-                user_id,
-            )
-            if res == "DELETE 0":
-                raise ValueError("You have not liked this comment yet")
-
-            row = await self.conn.fetchrow(
-                """
-                UPDATE comments
-                SET likes_count = GREATEST(likes_count - 1, 0)
-                WHERE comment_id = $1 AND is_deleted = FALSE
-                RETURNING comment_id, likes_count
-                """,
-                comment_id,
-            )
-            if not row:
-                raise ValueError("Comment not found")
-            return self._record_to_dict(row)
+    async def _count_reactions(self, target: str, item_id: str, user_id: str, change: int) -> Dict[str, Any]:
+        _, items, key = _REACTIONS[target]
+        row = await self.conn.fetchrow(
+            f"""
+            UPDATE {items} item SET likes_count = GREATEST(likes_count + $3, 0) WHERE {key} = $1
+            RETURNING {key}, likes_count, {_reactions_sql(target, "item", "$2")}
+            """,
+            item_id, user_id, change,
+        )
+        return {**self._record_to_dict(row), "reactions": json.loads(row["reactions"] or "{}")}

@@ -1,19 +1,25 @@
 from typing import List, Optional, Tuple
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
+from fastapi.exceptions import RequestValidationError
+from pydantic import ValidationError
+
 from app.core.roles import is_admin
 
 from app.api.dependencies.connections import get_connection
 from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_optional, member_middleware
 from app.models.community_model import CommunityModel, can_view_content
 from app.models.community_share_model import CommunityShareModel
+from app.models.content_file_model import ContentFileModel
 from app.models.user_model import UserModel
-from app.services import mention_service
+from app.schemas.notification import NotificationType
+from app.services import attachment_service, mention_service, post_file_service, post_follow_service
 from app.services.audit_service import AuditService
 from app.services.community_space_service import Access, access_to
 from app.services.community_share_service import shows_share_button
 from app.services.item_access import access_to_item
+from app.services.notification_service import NotificationService
 from app.schemas.community import (
     CommunityListResponse,
     CommunityResponse,
@@ -22,14 +28,18 @@ from app.schemas.community import (
     CreatePostRequest,
     EditCommentRequest,
     EditPostRequest,
+    FollowRequest,
     PersonToMention,
     PostDetailsWithReplies,
     PostListResponse,
     CommunitySortOption,
     PostSortOption,
     PostType,
+    Reaction,
+    ReactionRequest,
 )
 from app.schemas.community_shares import NewsList
+from app.schemas.files import PrivateFileLink
 
 router = APIRouter(prefix="/community", tags=["Community"])
 
@@ -100,6 +110,14 @@ async def _author_reads(conn, author_id, community_id) -> bool:
     return bool(access and access.can_read)
 
 
+def _read_form(shape, text: str):
+    """What the same address without files takes as JSON, sent in a form next to the files."""
+    try:
+        return shape.model_validate_json(text)
+    except ValidationError as e:
+        raise RequestValidationError(e.errors(include_url=False, include_context=False))
+
+
 async def _keep_mentions(conn, access: Access, user: dict, item: dict, chosen: List[UUID], post_id, comment_id=None) -> None:
     """After a change. Only the writer mentions people: not an admin who corrects the text."""
     chosen = chosen if str(item["user_id"]) == str(user["id"]) else []
@@ -161,6 +179,7 @@ async def global_feed(
     limit: int = Query(20, ge=1, le=100),
     category: Optional[str] = Query(None, description="Community name or ID"),
     sort: PostSortOption = Query(PostSortOption.recent, description="Sort posts"),
+    following: bool = Query(False, description="Only the discussions this person follows"),
     conn=Depends(get_connection),
     current_user: Optional[dict] = Depends(auth_middleware_optional),
 ):
@@ -173,6 +192,7 @@ async def global_feed(
         limit=limit,
         category=category,
         sort=sort.value,
+        following=following,
     )
     return result
 
@@ -272,6 +292,22 @@ async def create_post(
     current_user: dict = Depends(member_middleware),
 ):
     """Create a new forum post. It appears once a moderator approved it (a moderator's own post at once)."""
+    return await _create_post(conn, community_id, request, current_user)
+
+
+@router.post("/{community_id}/posts/with-files", status_code=status.HTTP_201_CREATED)
+async def create_post_with_files(
+    community_id: UUID,
+    post: str = Form(..., description="What POST /posts takes, as JSON"),
+    files: List[UploadFile] = File(...),
+    conn=Depends(get_connection),
+    current_user: dict = Depends(member_middleware),
+):
+    """The same, with up to 3 files."""
+    return await _create_post(conn, community_id, _read_form(CreatePostRequest, post), current_user, files)
+
+
+async def _create_post(conn, community_id: UUID, request: CreatePostRequest, current_user: dict, uploads: Optional[List[UploadFile]] = None):
     access = await _readable(conn, community_id, current_user)
     _must_write(access)
     if access.is_space and request.post_type == PostType.announcement and not access.can_moderate:
@@ -282,11 +318,13 @@ async def create_post(
     try:
         payload = request.model_dump()
         payload["community_id"] = community_id
-        post = await model.create_post(
-            user_id=current_user["id"],
-            payload=payload,
-            by_moderator=access.can_moderate,
-        )
+        async with post_file_service.saved(conn, current_user["id"], f"posts/{community_id}", uploads) as files:
+            post = await model.create_post(
+                user_id=current_user["id"],
+                payload=payload,
+                by_moderator=access.can_moderate,
+                files=files,
+            )
         await mention_service.save(conn, access, current_user["id"], post["content"], request.mentions, post["post_id"])
         await mention_service.tell(conn, post["post_id"])
         return {"success": True, "data": post}
@@ -330,7 +368,47 @@ async def get_post(
     return {
         "post": post, "replies": comments, "replies_hidden": access.is_shared,
         "can_share": await shows_share_button(conn, current_user, "post", post_id, access),
+        "following": post["is_following"] if current_user and not access.is_shared else None,
     }
+
+
+# ----------------------------------------------------------------------
+# 5b. FOLLOW A DISCUSSION, AND OPEN A FILE IN IT
+# ----------------------------------------------------------------------
+@router.put("/{community_id}/posts/{post_id}/follow", status_code=status.HTTP_204_NO_CONTENT)
+async def follow_post(
+    community_id: UUID,
+    post_id: UUID,
+    request: FollowRequest,
+    conn=Depends(get_connection),
+    current_user: dict = Depends(auth_middleware),
+):
+    """Hear about new replies, or stop that. Not where a post is only shared: the replies aren't there."""
+    _, access = await _visible_post(CommunityModel(conn), post_id, current_user)
+    if access.is_shared:
+        raise HTTPException(status_code=403, detail={
+            "success": False, "error": {"code": "MEMBERS_ONLY", "message": access.why_not("follow its discussions")},
+        })
+    await post_follow_service.follow(conn, post_id, current_user["id"], request.following)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/{community_id}/posts/{post_id}/files/{file_id}", response_model=PrivateFileLink)
+async def open_post_file(
+    community_id: UUID,
+    post_id: UUID,
+    file_id: UUID,
+    conn=Depends(get_connection),
+    current_user: Optional[dict] = Depends(auth_middleware_optional),
+):
+    """An expiring link to a file, for everyone who can read the post or the reply it is in. Public endpoint with optional auth."""
+    _, access = await _visible_post(CommunityModel(conn), post_id, current_user)
+    file = await ContentFileModel(conn).find(file_id)
+    if not file or file["post_id"] != post_id or file["is_deleted"] or (file["comment_id"] and access.is_shared) or not (
+        can_view_content(file, current_user) or (access.can_moderate and file["moderation_status"] == "pending")
+    ):
+        raise HTTPException(status_code=404, detail={"success": False, "error": {"code": "NOT_FOUND", "message": "File not found"}})
+    return await attachment_service.link(file)
 
 
 # ----------------------------------------------------------------------
@@ -421,6 +499,7 @@ async def delete_post(
                     "error": {"code": "NOT_FOUND", "message": "Post not found"},
                 },
             )
+        await post_file_service.clean_up(conn, post_id)
         await _log_team_change(conn, current_user, "post", str(post_id), "deleted", author_id)
         return {"success": True, "message": "Post deleted"}
     except PermissionError as e:
@@ -449,46 +528,48 @@ async def reply_to_post(
     current_user: dict = Depends(member_middleware),
 ):
     """Reply to a post. Auth required."""
-    model = CommunityModel(conn)
-    from app.services.notification_service import NotificationService
-    from app.schemas.notification import NotificationType
+    return await _reply(conn, post_id, request, current_user)
 
-    _, access = await _visible_post(model, post_id, current_user)
+
+@router.post(
+    "/{community_id}/posts/{post_id}/replies/with-files",
+    response_model=CommentResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def reply_with_files(
+    community_id: UUID,
+    post_id: UUID,
+    reply: str = Form(..., description="What POST /replies takes, as JSON"),
+    files: List[UploadFile] = File(...),
+    conn=Depends(get_connection),
+    current_user: dict = Depends(member_middleware),
+):
+    """The same, with up to 3 files. It appears once a moderator approved it, as each post does."""
+    return await _reply(conn, post_id, _read_form(CreateCommentRequest, reply), current_user, files)
+
+
+async def _reply(conn, post_id: UUID, request: CreateCommentRequest, current_user: dict, uploads: Optional[List[UploadFile]] = None):
+    model = CommunityModel(conn)
+    post, access = await _visible_post(model, post_id, current_user)
     _must_write(access)
 
     try:
-        comment = await model.create_comment(
-            post_id=str(post_id),
-            user_id=current_user["id"],
-            content=request.content,
-            parent_comment_id=str(request.parent_comment_id)
-            if request.parent_comment_id
-            else None,
-        )
+        async with post_file_service.saved(conn, current_user["id"], f"posts/{post['community_id']}", uploads) as files:
+            comment = await model.create_comment(
+                post_id=str(post_id),
+                user_id=current_user["id"],
+                content=request.content,
+                parent_comment_id=str(request.parent_comment_id)
+                if request.parent_comment_id
+                else None,
+                by_moderator=access.can_moderate,
+                files=files,
+            )
 
         await mention_service.save(conn, access, current_user["id"], request.content, request.mentions, post_id, comment["comment_id"])
-        mentioned = await mention_service.tell(conn, post_id)
-
-        # TRIGGER NOTIFICATION: COMMUNITY_REPLY (not for a reply held for review, or to a writer who just heard they are in it)
-        try:
-            post = await model.get_post_details(str(post_id))
-            if comment["moderation_status"] == "approved" and post and post["user_id"] != current_user["id"] \
-                    and str(post["user_id"]) not in mentioned \
-                    and await _author_reads(conn, post["user_id"], post["community_id"]):
-                notif_service = NotificationService(conn)
-                await notif_service.notify_user(
-                    user_id=post["user_id"],
-                    notif_type=NotificationType.COMMUNITY_REPLY,
-                    data={
-                        "replier_name": await UserModel(conn).get_display_name(current_user["id"]),
-                        "post_title": post["title"],
-                        "link": f"/community/{community_id}/posts/{post_id}"
-                    }
-                )
-        except Exception as e:
-            # Notifications shouldn't break the original action
-            pass
-
+        # Who just heard that they are mentioned isn't told twice. A reply that is held tells people once it is approved
+        await post_follow_service.joined(conn, post_id, current_user["id"])
+        await post_follow_service.tell(conn, post_id, leave_out=await mention_service.tell(conn, post_id))
         return comment
     except ValueError as e:
         raise HTTPException(
@@ -574,6 +655,7 @@ async def delete_reply(
                     "error": {"code": "NOT_FOUND", "message": "Comment not found"},
                 },
             )
+        await post_file_service.clean_up(conn, await conn.fetchval("SELECT post_id FROM comments WHERE comment_id = $1", comment_id))
         await _log_team_change(conn, current_user, "comment", str(comment_id), "deleted", author_id)
         return {"success": True, "message": "Comment deleted"}
     except PermissionError as e:
@@ -609,50 +691,52 @@ async def get_post_replies(
 
 
 # ----------------------------------------------------------------------
-# 9a. LIKE POST
+# 9. REACT TO A POST OR A REPLY (a like, unless they choose another reaction)
 # ----------------------------------------------------------------------
+_REACTED = {
+    Reaction.like: "liked your {thing}",
+    Reaction.helpful: "found your {thing} helpful",
+    Reaction.support: "supports you after reading your {thing}",
+    Reaction.thanks: "thanked you for your {thing}",
+}
+
+
+async def _react(conn, target: str, item_id: UUID, reaction: Reaction, community_id, link: str, user: dict) -> dict:
+    try:
+        result = await CommunityModel(conn).react(target, str(item_id), user["id"], reaction.value)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail={"success": False, "error": {"code": "NOT_FOUND", "message": str(e)}})
+    author_id = await _author(conn, target, str(item_id))
+    # Not when they only choose another one
+    if result.pop("is_new") and author_id and str(author_id) != str(user["id"]) \
+            and await _author_reads(conn, author_id, community_id):
+        thing = "post" if target == "post" else "reply"
+        await NotificationService(conn).notify_user(str(author_id), NotificationType.COMMUNITY_LIKE, {
+            "message": f"{await UserModel(conn).get_display_name(user['id'])} {_REACTED[reaction].format(thing=thing)}.",
+            "link": link,
+        })
+    return {"success": True, "data": result}
+
+
+async def _take_back(conn, target: str, item_id: UUID, user: dict) -> dict:
+    try:
+        return {"success": True, "data": await CommunityModel(conn).take_back_reaction(target, str(item_id), user["id"])}
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail={"success": False, "error": {"code": "NOT_FOUND", "message": str(e)}})
+
+
 @router.post("/{community_id}/posts/{post_id}/like")
 async def like_post(
     community_id: UUID,
     post_id: UUID,
+    request: ReactionRequest = ReactionRequest(),
     conn=Depends(get_connection),
     current_user: dict = Depends(auth_middleware),
 ):
-    """Like a post. Auth required."""
-    model = CommunityModel(conn)
-    from app.services.notification_service import NotificationService
-    from app.schemas.notification import NotificationType
-
-    await _visible_post(model, post_id, current_user)
-
-    try:
-        result = await model.like_post(str(post_id), current_user["id"])
-
-        # TRIGGER NOTIFICATION: COMMUNITY_LIKE
-        try:
-            post = await model.get_post_details(str(post_id))
-            if post and post["user_id"] != current_user["id"] and await _author_reads(conn, post["user_id"], post["community_id"]):
-                 notif_service = NotificationService(conn)
-                 await notif_service.notify_user(
-                     user_id=post["user_id"],
-                     notif_type=NotificationType.COMMUNITY_LIKE,
-                     data={
-                         "user_name": await UserModel(conn).get_display_name(current_user["id"]),
-                         "link": f"/community/{community_id}/posts/{post_id}"
-                     }
-                 )
-        except:
-            pass
-
-        return {"success": True, "data": result}
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail={
-                "success": False,
-                "error": {"code": "NOT_FOUND", "message": str(e)},
-            },
-        )
+    """React to a post. Each person has one reaction: another one takes its place. Auth required."""
+    post, _ = await _visible_post(CommunityModel(conn), post_id, current_user)
+    link = f"/community/{post['community_id']}/posts/{post_id}"
+    return await _react(conn, "post", post_id, request.reaction, post["community_id"], link, current_user)
 
 
 @router.post("/{community_id}/posts/{post_id}/unlike")
@@ -662,70 +746,26 @@ async def unlike_post(
     conn=Depends(get_connection),
     current_user: dict = Depends(auth_middleware),
 ):
-    """Unlike a post. Auth required."""
-    model = CommunityModel(conn)
-    try:
-        result = await model.unlike_post(str(post_id), current_user["id"])
-        return {"success": True, "data": result}
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail={
-                "success": False,
-                "error": {"code": "NOT_FOUND", "message": str(e)},
-            },
-        )
+    """Take back a reaction to a post. Auth required."""
+    return await _take_back(conn, "post", post_id, current_user)
 
 
-# ----------------------------------------------------------------------
-# 9b. LIKE REPLY
-# ----------------------------------------------------------------------
 @router.post("/{community_id}/replies/{comment_id}/like")
 async def like_reply(
     community_id: UUID,
     comment_id: UUID,
+    request: ReactionRequest = ReactionRequest(),
     conn=Depends(get_connection),
     current_user: dict = Depends(auth_middleware),
 ):
-    """Like a reply/comment. Auth required."""
-    model = CommunityModel(conn)
-    from app.services.notification_service import NotificationService
-    from app.schemas.notification import NotificationType
-
+    """React to a reply. Auth required."""
     access = await _access_of(conn, "comment", comment_id, current_user)
-    if access and not access.can_read:
+    if not access or not access.can_read:
         raise HTTPException(status_code=404, detail=_POST_NOT_FOUND)
-
-    try:
-        result = await model.like_comment(str(comment_id), current_user["id"])
-
-        # TRIGGER NOTIFICATION: COMMUNITY_LIKE for reply
-        try:
-             # Need author of comment
-             comment_sql = "SELECT user_id, post_id FROM comments WHERE comment_id = $1"
-             row = await conn.fetchrow(comment_sql, str(comment_id))
-             if row and row["user_id"] != current_user["id"] and await _author_reads(conn, row["user_id"], access.community["community_id"]):
-                  notif_service = NotificationService(conn)
-                  await notif_service.notify_user(
-                      user_id=row["user_id"],
-                      notif_type=NotificationType.COMMUNITY_LIKE,
-                      data={
-                          "user_name": await UserModel(conn).get_display_name(current_user["id"]),
-                          "link": f"/community/{community_id}/posts/{row['post_id']}"
-                      }
-                  )
-        except:
-             pass
-
-        return {"success": True, "data": result}
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail={
-                "success": False,
-                "error": {"code": "NOT_FOUND", "message": str(e)},
-            },
-        )
+    post_id = await conn.fetchval("SELECT post_id FROM comments WHERE comment_id = $1", comment_id)
+    home = access.community["community_id"]
+    link = f"/community/{home}/posts/{post_id}#reply-{comment_id}"
+    return await _react(conn, "comment", comment_id, request.reaction, home, link, current_user)
 
 
 @router.post("/{community_id}/replies/{comment_id}/unlike")
@@ -735,18 +775,5 @@ async def unlike_reply(
     conn=Depends(get_connection),
     current_user: dict = Depends(auth_middleware),
 ):
-    """Unlike a reply/comment. Auth required."""
-    model = CommunityModel(conn)
-    try:
-        result = await model.unlike_comment(str(comment_id), current_user["id"])
-        return {"success": True, "data": result}
-    except ValueError as e:
-        raise HTTPException(
-            status_code=404,
-            detail={
-                "success": False,
-                "error": {"code": "NOT_FOUND", "message": str(e)},
-            },
-        )
-
-
+    """Take back a reaction to a reply. Auth required."""
+    return await _take_back(conn, "comment", comment_id, current_user)

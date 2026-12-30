@@ -1,15 +1,16 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Loader2, Paperclip, Send } from 'lucide-react';
+import { Loader2, Send } from 'lucide-react';
 import { toast } from 'sonner';
-import { ChosenFiles } from '../files/ChosenFiles';
+import { AttachFiles } from '../files/AttachFiles';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Textarea } from '../ui/textarea';
 import { requestService } from '../../services/requestService';
+import { useAttachments } from '../../hooks/useAttachments';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
-import { MAX_FILES, PDF_AND_PICTURES, withChosen } from '../../utils/attachments';
+import { PDF_AND_PICTURES } from '../../utils/attachments';
 
 const PITCH_MIN = 20;
 const PITCH_MAX = 5000;
@@ -18,14 +19,12 @@ const PITCH_MAX = 5000;
 export function AnswerForm({ requestId, offering }: { requestId: string; offering: boolean }) {
   const queryClient = useQueryClient();
   const { handleError } = useErrorHandler();
-  const fileInput = useRef<HTMLInputElement>(null);
   const [pitch, setPitch] = useState('');
   const [availability, setAvailability] = useState('');
-  const [files, setFiles] = useState<File[]>([]);
-  const [preparing, setPreparing] = useState(false);
+  const attachments = useAttachments(PDF_AND_PICTURES);
 
   const send = useMutation({
-    mutationFn: () => requestService.answer(requestId, { pitch_text: pitch.trim(), availability, files }),
+    mutationFn: () => requestService.answer(requestId, { pitch_text: pitch.trim(), availability, files: attachments.files }),
     onSuccess: () => {
       toast.success('Your answer was sent', { description: 'The author will see it and can choose you.' });
       queryClient.invalidateQueries({ queryKey: ['requests'] });
@@ -33,16 +32,8 @@ export function AnswerForm({ requestId, offering }: { requestId: string; offerin
     onError: (error) => handleError(error, 'Your answer could not be sent.'),
   });
 
-  const addFiles = async (input: HTMLInputElement) => {
-    const chosen = Array.from(input.files ?? []);
-    input.value = '';
-    setPreparing(true);
-    setFiles(await withChosen(files, chosen, PDF_AND_PICTURES));
-    setPreparing(false);
-  };
-
   const length = pitch.trim().length;
-  const valid = length >= PITCH_MIN && length <= PITCH_MAX && !preparing;
+  const valid = length >= PITCH_MIN && length <= PITCH_MAX && !attachments.preparing;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -83,27 +74,8 @@ export function AnswerForm({ requestId, offering }: { requestId: string; offerin
       </div>
 
       <div className="space-y-2">
-        <span className="text-sm font-medium">Files <span className="text-muted-foreground font-normal">(optional, up to 3: PDF or image, 5 MB each)</span></span>
-        <ChosenFiles files={files} onChange={setFiles} />
-        <input
-          ref={fileInput}
-          id="answer-files"
-          type="file"
-          multiple
-          accept={PDF_AND_PICTURES}
-          className="sr-only"
-          onChange={e => addFiles(e.target)}
-        />
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="cursor-pointer"
-          disabled={preparing || files.length >= MAX_FILES}
-          onClick={() => fileInput.current?.click()}
-        >
-          {preparing ? <Loader2 className="animate-spin" /> : <Paperclip />} Attach files
-        </Button>
+        <span id="answer-files" className="text-sm font-medium">Files <span className="text-muted-foreground font-normal">(optional, up to 3: PDF or image, 5 MB each)</span></span>
+        <AttachFiles attachments={attachments} disabled={send.isPending} describedBy="answer-files" />
       </div>
 
       <Button type="submit" className="w-full cursor-pointer" disabled={!valid || send.isPending}>

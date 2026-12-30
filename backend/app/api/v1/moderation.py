@@ -140,15 +140,15 @@ async def mark_escalation_sent(
 
 
 @router.get("/reports/{report_id}/files/{file_id}", response_model=PrivateFileLink)
-async def open_message_file(
+async def open_reported_file(
     report_id: UUID,
     file_id: UUID,
     conn=Depends(get_connection),
     current_user: dict = Depends(_require_team),
 ):
-    """A link to a file of a reported message, while the report is open. Who opened it is recorded."""
+    """A link to a file of a reported post, reply or message, while the report is open. For a message, who opened it is recorded."""
     try:
-        return await ModerationService(conn).message_file(str(report_id), str(file_id), current_user)
+        return await ModerationService(conn).reported_file(str(report_id), str(file_id), current_user)
     except ModerationError as e:
         raise _http_error(e)
 

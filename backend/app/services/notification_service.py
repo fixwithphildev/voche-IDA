@@ -238,13 +238,13 @@ class NotificationService:
 
             # Community
             NotificationType.COMMUNITY_REPLY: {
-                "title": "New Post Reply",
-                "message": f"{data.get('replier_name', 'Someone')} replied to your post: \"{data.get('post_title')}\"",
+                "title": "New reply",
+                "message": data.get("message", "There is a new reply in a discussion you follow."),
                 "link": data.get("link"),
             },
             NotificationType.COMMUNITY_LIKE: {
-                "title": "Post Liked ❤️",
-                "message": f"{data.get('user_name', 'Someone')} liked your post.",
+                "title": "New reaction",
+                "message": data.get("message", "Someone reacted to what you wrote."),
                 "link": data.get("link"),
             },
             # Joining and running a community (community_space_service writes the wording)

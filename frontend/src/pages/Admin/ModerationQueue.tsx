@@ -135,16 +135,16 @@ const DISMISS: DecisionConfig = {
   reason: 'optional',
 };
 
-// A new post that only waits for approval: nothing is wrong with it
+// A new post, or a reply with files, that only waits for approval: nothing is wrong with it
 const APPROVAL: Partial<Record<ModerationAction, DecisionConfig>> = {
   approve_content: {
-    title: 'Publish this post?',
+    title: 'Publish it?',
     description: 'Everyone can read it, and its author is told.',
     confirmLabel: 'Publish',
     reason: 'none',
   },
   delete_content: {
-    title: "Don't publish this post?",
+    title: "Don't publish it?",
     description: 'It is removed. The author is told why, so they can write a better one.',
     confirmLabel: "Don't publish",
     destructive: true,
@@ -270,7 +270,7 @@ export default function ModerationQueue({ source, escalations = false }: {
       : source === 'auto_filter'
         ? { title: 'Nothing flagged', text: 'Content the automatic checks flag or hold appears here, most urgent first.' }
         : source === 'approval'
-          ? { title: 'No posts waiting', text: 'New posts appear here until someone from the team approves them.' }
+          ? { title: 'Nothing is waiting', text: 'New posts, and replies with files, appear here until someone from the team approves them.' }
         : source === 'user'
           ? { title: 'No reports to review', text: 'What members report appears here, most urgent first.' }
           : { title: 'Nothing to review', text: 'Reported and flagged content will appear here, most urgent first.' };
@@ -316,7 +316,7 @@ export default function ModerationQueue({ source, escalations = false }: {
         </>}
         {queue.data && (
           <span className="text-sm text-muted-foreground ml-auto">
-            {queue.data.meta.total} {source === 'approval' ? 'post' : 'report'}{queue.data.meta.total === 1 ? '' : 's'}
+            {source === 'approval' ? `${queue.data.meta.total} waiting` : `${queue.data.meta.total} report${queue.data.meta.total === 1 ? '' : 's'}`}
           </span>
         )}
       </div>
@@ -383,7 +383,7 @@ function ReportCard({ item, isAdmin, tagging, onDecide, onTag, onPassOn }: {
   return (
     <Card className={`p-5 space-y-4 ${item.priority === 'critical' && isOpen ? 'border-red-400/60' : ''}`}>
       <div className="flex flex-wrap items-center gap-2">
-        {waits ? <span className="font-semibold">New post</span> : <>
+        {waits ? <span className="font-semibold">{item.target_type === 'comment' ? 'New reply with files' : 'New post'}</span> : <>
           <ToneBadge tone={PRIORITY_TONE[item.priority] ?? 'gray'}>
             {item.priority === 'critical' && <AlertTriangle size={12} />}
             {item.priority[0].toUpperCase() + item.priority.slice(1)}
@@ -426,7 +426,7 @@ function ReportCard({ item, isAdmin, tagging, onDecide, onTag, onPassOn }: {
             <div className="flex flex-wrap gap-2">
               {item.files.map(file => <PrivateFile key={file.id} file={file} load={() => moderationService.fileLink(item.report_id, file.id)} />)}
             </div>
-            <p className="text-xs text-muted-foreground">You can open these files until the report is decided. The audit log keeps who opened them.</p>
+            <p className="text-xs text-muted-foreground">You can open these files until {waits ? 'this' : 'the report'} is decided.{item.target_type === 'message' && ' The audit log keeps who opened them.'}</p>
           </div>
         )}
         {editedSinceReport && (

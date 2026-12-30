@@ -18,6 +18,7 @@ import type { Space, SpaceColour, SpaceSettings, WaitingPost } from '../../servi
 import { pictureUrl } from '../../utils/pictureUrl';
 import { ConfirmDialog } from './ConfirmDialog';
 import { VerifiedHcpBadge } from './ModerationBadges';
+import { PostFiles } from './PostFiles';
 import { PublishOrNot } from './PublishOrNot';
 import { ReceivedShares } from './ReceivedShares';
 import { SpaceAccessFields } from './SpaceAccessFields';
@@ -60,29 +61,31 @@ export function SpaceManage({ space }: { space: Space }) {
 function WaitingPosts({ space }: { space: Space }) {
   const { data = [], isLoading, error } = useWaitingPosts(space.slug);
   return (
-    <Section title="Posts to read" text="A post appears once one of you publishes it. What our automatic check flags goes to the VOCHE Team.">
+    <Section title="Posts and replies to read" text="A post, and a reply with files, appears once one of you publishes it. What our automatic check flags goes to the VOCHE Team.">
       {isLoading ? <Skeleton className="h-20 w-full" /> : error ? <p role="alert" className="text-sm">The posts could not be loaded. Please try again later.</p>
         : data.length === 0 ? <p className="text-sm text-muted-foreground">Nothing is waiting.</p>
-          : <ul className="space-y-4">{data.map(post => <WaitingPostItem key={post.post_id} slug={space.slug} post={post} />)}</ul>}
+          : <ul className="space-y-4">{data.map(post => <WaitingPostItem key={post.comment_id ?? post.post_id} slug={space.slug} post={post} />)}</ul>}
     </Section>
   );
 }
 
 function WaitingPostItem({ slug, post }: { slug: string; post: WaitingPost }) {
   const decide = useDecidePost(slug);
+  const id = post.comment_id ?? post.post_id;
   return (
     <li className="space-y-3 rounded-lg border border-border p-4">
       <div>
-        <h3 className="break-words font-semibold"><Link to={`/community/${post.community_id}/posts/${post.post_id}`} className="hover:underline">{post.title}</Link></h3>
+        <h3 className="break-words font-semibold"><Link to={`/community/${post.community_id}/posts/${post.post_id}`} className="hover:underline">{post.comment_id ? `Reply in "${post.title}"` : post.title}</Link></h3>
         <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          {post.author_name ?? 'Anonymous'} · {new Date(post.created_at).toLocaleDateString()} · {post.post_type}
+          {post.author_name ?? 'Anonymous'} · {new Date(post.created_at).toLocaleDateString()}{!post.comment_id && ` · ${post.post_type}`}
           {post.was_edited && <Badge variant="secondary">Changed after it was published</Badge>}
         </p>
       </div>
       <p className="max-h-60 overflow-y-auto whitespace-pre-wrap break-words text-sm" tabIndex={0}>{post.content}</p>
+      <PostFiles files={post.files} communityId={post.community_id} postId={post.post_id} />
       <PublishOrNot
-        id={post.post_id} title={post.title} pending={decide.isPending}
-        onDecide={(publish, reason) => decide.mutate({ postId: post.post_id, publish, reason: reason || undefined })}
+        id={id} title={post.comment_id ? `the reply in ${post.title}` : post.title} pending={decide.isPending}
+        onDecide={(publish, reason) => decide.mutate({ itemId: id, publish, reason: reason || undefined })}
       />
     </li>
   );

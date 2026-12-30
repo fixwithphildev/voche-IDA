@@ -5,9 +5,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
+import { useAttachments } from '../../hooks/useAttachments';
 import { useCreatePost } from '../../hooks/useCommunity';
 import { useMentions } from '../../hooks/useMentions';
 import type { PostType } from '../../types/db';
+import { WITH_OFFICE } from '../../utils/attachments';
+import { AttachFiles } from '../files/AttachFiles';
 import { MentionTextarea } from './MentionTextarea';
 
 const TYPES: { id: PostType; name: string }[] = [
@@ -36,17 +39,18 @@ export function NewPostDialog({ open, onOpenChange, communities, communityId, ca
   const [content, setContent] = useState('');
   const [type, setType] = useState<PostType | ''>('');
   const mentions = useMentions();
+  const attachments = useAttachments(WITH_OFFICE);
   const target = chosen || communityId;
   const createPost = useCreatePost(target);
-  const ready = !!(title.trim() && content.trim() && type && target);
+  const ready = !!(title.trim() && content.trim() && type && target && !attachments.preparing);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!ready || createPost.isPending) return;
-    createPost.mutate({ title, content, post_type: type, tags: [], mentions: mentions.idsIn(content) }, {
+    createPost.mutate({ title, content, post_type: type, tags: [], mentions: mentions.idsIn(content), files: attachments.files }, {
       onSuccess: () => {
         onOpenChange(false);
-        setChosen(''); setTitle(''); setContent(''); setType(''); mentions.clear();
+        setChosen(''); setTitle(''); setContent(''); setType(''); mentions.clear(); attachments.clear();
         onPosted?.();
       },
     });
@@ -94,6 +98,12 @@ export function NewPostDialog({ open, onOpenChange, communities, communityId, ca
               id="post-content" communityId={target} mentions={mentions} className="min-h-[120px]" value={content} onChange={setContent}
               placeholder="Share your thoughts or your question..."
             />
+          </div>
+          <div className="space-y-2">
+            <AttachFiles attachments={attachments} disabled={createPost.isPending} describedBy="post-files-hint" />
+            <p id="post-files-hint" className="text-sm text-muted-foreground">
+              Up to 3 files of 5 MB: PDF, pictures, Word, Excel or PowerPoint. Everyone who can read your post can open them, so never add medical records.
+            </p>
           </div>
           <DialogFooter className="gap-2">
             <Button type="button" variant="outline" className="cursor-pointer" onClick={() => onOpenChange(false)} disabled={createPost.isPending}>Cancel</Button>

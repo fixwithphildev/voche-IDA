@@ -7,7 +7,6 @@ import { Badge } from '../../components/ui/badge';
 import { Avatar, AvatarFallback } from '../../components/ui/avatar';
 import {
   ArrowLeft,
-  Heart,
   Reply,
   Flag,
   Clock,
@@ -17,7 +16,6 @@ import {
   ShieldAlert,
   Trash2,
 } from 'lucide-react';
-import { toast } from 'sonner';
 import {
   Dialog,
   DialogContent,
@@ -27,13 +25,18 @@ import {
   DialogTitle,
 } from '../../components/ui/dialog';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { AttachFiles } from '../../components/files/AttachFiles';
+import { FollowButton } from '../../components/community/FollowButton';
 import { MentionText } from '../../components/community/MentionText';
 import { MentionTextarea } from '../../components/community/MentionTextarea';
+import { PostFiles } from '../../components/community/PostFiles';
+import { ReactionButton } from '../../components/community/ReactionButton';
 import { ReportModal, type ReportTarget } from '../../components/community/ReportModal';
 import { ShareWithCommunities } from '../../components/community/ShareWithCommunities';
 import {
   ModerationStatusBadge,
   VerifiedHcpBadge,
+  isPublished,
   moderationHint,
 } from '../../components/community/ModerationBadges';
 import { useAuthContext } from '../../contexts/AuthContext';
@@ -42,16 +45,14 @@ import {
   usePostById,
   useReplies,
   useCreateReply,
-  useLikePost,
-  useUnlikePost,
-  useLikeReply,
-  useUnlikeReply,
   useDeletePost,
   useDeleteReply,
 } from '../../hooks/useCommunity';
+import { useAttachments } from '../../hooks/useAttachments';
 import { useMentions } from '../../hooks/useMentions';
 import { useBackTo } from '../../hooks/useBackTo';
 import { useSpace } from '../../hooks/useCommunitySpaces';
+import { WITH_OFFICE } from '../../utils/attachments';
 import { usePageTitle } from '../../utils/pageTitle';
 
 export default function PostDetail() {
@@ -71,17 +72,12 @@ export default function PostDetail() {
   const mustJoin = !!space && !space.can_write;
   const { data: replies = [], isLoading: isLoadingReplies } = useReplies(communityId, postId);
   const createReply = useCreateReply(communityId ?? '', postId ?? '');
-  const likePost = useLikePost(communityId ?? '');
-  const unlikePost = useUnlikePost(communityId ?? '');
-  const likeReply = useLikeReply(communityId ?? '', postId ?? '');
-  const unlikeReply = useUnlikeReply(communityId ?? '', postId ?? '');
   const deletePostMutation = useDeletePost(communityId ?? '');
   const deleteReplyMutation = useDeleteReply(communityId ?? '', postId ?? '');
 
-  const [isLiked, setIsLiked] = useState(false);
-  const [likedReplies, setLikedReplies] = useState<string[]>([]);
   const [replyText, setReplyText] = useState('');
   const mentions = useMentions();
+  const attachments = useAttachments(WITH_OFFICE);
 
   // A notification opens the page at the reply it is about: ...#reply-<id>
   const { hash, key: visit } = useLocation();
@@ -92,76 +88,25 @@ export default function PostDetail() {
 
   const [reportedItems, setReportedItems] = useState<string[]>([]);
 
-  useEffect(() => {
-    if (post) {
-      setIsLiked(post.is_liked_by_me || false);
-    }
-  }, [post?.post_id, post?.is_liked_by_me]);
-
-  useEffect(() => {
-    if (replies) {
-      const likedIds = replies
-        .filter((r: any) => r.is_liked_by_me)
-        .map((r: any) => r.comment_id);
-      
-      setLikedReplies(prev => {
-        if (prev.length === likedIds.length && prev.every((val, index) => val === likedIds[index])) {
-          return prev;
-        }
-        return likedIds;
-      });
-    }
-  }, [replies]);
-
   // Report modal state
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
 
   // Delete confirmation modal state
   const [deleteTarget, setDeleteTarget] = useState<{ type: 'post' | 'reply'; id: string } | null>(null);
 
-  const handleLike = () => {
-    if (!isAuthenticated) {
-      openAuthModal("Sign in to your Voche account to react to community posts.");
-      return;
-    }
-    if (!post) return;
-    if (isLiked) {
-      unlikePost.mutate(post.post_id);
-      setIsLiked(false);
-      toast.success('Post Unliked');
-    } else {
-      likePost.mutate(post.post_id);
-      setIsLiked(true);
-      toast.success('Post Liked');
-    }
-  };
-
-  const handleReplyLike = (replyId: string) => {
-    if (!isAuthenticated) {
-      openAuthModal("Sign in to your Voche account to react to replies.");
-      return;
-    }
-    const isReplyLiked = likedReplies.includes(replyId);
-    if (isReplyLiked) {
-      unlikeReply.mutate(replyId);
-      setLikedReplies(prev => prev.filter(id => id !== replyId));
-      toast.success('Reply Unliked');
-    } else {
-      likeReply.mutate(replyId);
-      setLikedReplies(prev => [...prev, replyId]);
-      toast.success('Reply Liked');
-    }
-  };
-
-  const handleSubmitReply = async () => {
+  const handleSubmitReply = () => {
     if (!isAuthenticated) {
       openAuthModal("Sign in to your Voche account to reply to discussions.");
       return;
     }
     if (!replyText.trim()) return;
-    await createReply.mutateAsync({ content: replyText, mentions: mentions.idsIn(replyText) });
-    setReplyText('');
-    mentions.clear();
+    createReply.mutate({ content: replyText, mentions: mentions.idsIn(replyText), files: attachments.files }, {
+      onSuccess: () => {
+        setReplyText('');
+        mentions.clear();
+        attachments.clear();
+      },
+    });
   };
 
   const openReportModal = (type: 'post' | 'comment', targetId: string) => {
@@ -272,14 +217,6 @@ export default function PostDetail() {
     );
   }
 
-  const initialLiked = post.is_liked_by_me || false;
-  let likeCount = post.likes_count;
-  if (isLiked && !initialLiked) {
-    likeCount += 1;
-  } else if (!isLiked && initialLiked) {
-    likeCount = Math.max(0, likeCount - 1);
-  }
-
   return (
     <div className="container mx-auto p-4 md:p-8 max-w-4xl space-y-6 animate-in fade-in duration-300">
       <Button variant="ghost" onClick={() => navigate(back.path)} className="h-auto gap-2 whitespace-normal pl-0 text-left hover:bg-transparent hover:text-primary">
@@ -369,23 +306,18 @@ export default function PostDetail() {
             <div className="prose dark:prose-invert max-w-none text-foreground/90 leading-relaxed">
               <p className="whitespace-pre-wrap break-words"><MentionText text={post.content} names={post.mentions} /></p>
             </div>
+            <PostFiles files={post.files} communityId={post.community_id} postId={post.post_id} />
 
             <div className="flex flex-wrap items-center justify-between gap-3 pt-6 border-t border-dashed">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <Button
-                  variant={isLiked ? 'secondary' : 'ghost'}
-                  size="sm"
-                  className={`gap-2 transition-all cursor-pointer ${isLiked ? 'text-destructive bg-red-500/10 hover:bg-red-500/20' : 'hover:bg-red-500/5 hover:text-red-500'}`}
-                  onClick={handleLike}
-                  aria-pressed={isLiked}
-                  disabled={likePost.isPending || unlikePost.isPending}
-                >
-                  <Heart size={18} className={isLiked ? 'fill-current' : ''} />
-                  <span className="text-sm font-medium">{likeCount} Likes</span>
-                </Button>
+                <ReactionButton item={post} communityId={post.community_id} postId={post.post_id} disabled={!isPublished(post.moderation_status)} />
+                {/* A visitor is asked to sign in. Nothing for who can't follow it */}
+                {(!isAuthenticated ? !post.replies_hidden : post.following != null) && (
+                  <FollowButton communityId={post.community_id} postId={post.post_id} following={!!post.following} />
+                )}
                 {!post.replies_hidden && <div className="flex items-center gap-2 text-sm text-muted-foreground px-3 py-1.5">
                   <Reply size={18} />
-                  <span>{replies.length} Replies</span>
+                  <span>{replies.length} {replies.length === 1 ? 'Reply' : 'Replies'}</span>
                 </div>}
               </div>
               {!mustJoin && !post.replies_hidden && <Button
@@ -431,15 +363,6 @@ export default function PostDetail() {
           </Card>
         ) : (
           replies.map((reply) => {
-            const isReplyLiked = likedReplies.includes(reply.comment_id);
-            const initialReplyLiked = reply.is_liked_by_me || false;
-            let replyLikesCount = reply.likes_count;
-            if (isReplyLiked && !initialReplyLiked) {
-              replyLikesCount += 1;
-            } else if (!isReplyLiked && initialReplyLiked) {
-              replyLikesCount = Math.max(0, replyLikesCount - 1);
-            }
-
             return (
               <Card
                 key={reply.comment_id} id={`reply-${reply.comment_id}`}
@@ -455,9 +378,9 @@ export default function PostDetail() {
                     </AvatarFallback>
                   </Avatar>
 
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-start justify-between mb-2">
-                      <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <div className="flex-1 min-w-0 space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
                         <span className="font-semibold">{reply.author_name ?? 'Community Member'}</span>
                         <VerifiedHcpBadge show={reply.author_is_verified_hcp} />
                         {reply.user_id === post.user_id && (
@@ -500,22 +423,12 @@ export default function PostDetail() {
                       </div>
                     </div>
 
-                    <p className="text-sm text-foreground/90 leading-relaxed mb-4 whitespace-pre-wrap break-words">
+                    <p className="text-sm text-foreground/90 leading-relaxed whitespace-pre-wrap break-words">
                       <MentionText text={reply.content} names={reply.mentions} />
                     </p>
 
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className={`h-8 px-2 gap-1.5 text-xs cursor-pointer ${isReplyLiked ? 'text-destructive bg-red-500/5' : 'text-muted-foreground hover:text-red-500'}`}
-                      onClick={() => handleReplyLike(reply.comment_id)}
-                      aria-pressed={isReplyLiked}
-                      aria-label={`Like this reply, ${replyLikesCount} so far`}
-                      disabled={likeReply.isPending || unlikeReply.isPending}
-                    >
-                      <Heart size={14} className={isReplyLiked ? 'fill-current' : ''} />
-                      {replyLikesCount}
-                    </Button>
+                    <PostFiles files={reply.files} communityId={post.community_id} postId={post.post_id} />
+                    <ReactionButton item={reply} communityId={post.community_id} replyId={reply.comment_id} disabled={!isPublished(reply.moderation_status)} />
                   </div>
                 </div>
               </Card>
@@ -548,10 +461,19 @@ export default function PostDetail() {
             rows={4}
             className="bg-background resize-none focus-visible:ring-primary"
           />
+          {isAuthenticated && (
+            <div className="space-y-2">
+              <AttachFiles attachments={attachments} disabled={createReply.isPending} describedBy="reply-files-hint" />
+              <p id="reply-files-hint" className="text-xs text-muted-foreground">
+                Up to 3 files of 5 MB: PDF, pictures, Word, Excel or PowerPoint. Everyone who can read this discussion can open them, so never
+                add medical records.{!canModerate && ' A moderator may read a reply with files before others can see it.'}
+              </p>
+            </div>
+          )}
           <div className="flex justify-end">
             <Button
               onClick={handleSubmitReply}
-              disabled={!replyText.trim() || createReply.isPending}
+              disabled={!replyText.trim() || attachments.preparing || createReply.isPending}
               className="gap-2 shadow-sm"
             >
               <Send size={16} />

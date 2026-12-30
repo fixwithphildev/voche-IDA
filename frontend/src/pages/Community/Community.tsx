@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Skeleton } from "../../components/ui/skeleton";
 import { Card } from "../../components/ui/card";
 import { Button } from "../../components/ui/button";
-import { MessageSquare, Reply, Plus, TrendingUp, Users, Search } from "lucide-react";
+import { BellRing, MessageSquare, Reply, Plus, TrendingUp, Users, Search } from "lucide-react";
 import { NewPostDialog } from "../../components/community/NewPostDialog";
 import { PostCard } from "../../components/community/PostCard";
 import { ReportModal, type ReportTarget } from "../../components/community/ReportModal";
@@ -44,6 +44,7 @@ export default function Community() {
 
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [sortBy, setSortBy] = useState("recent");
+  const [onlyFollowed, setOnlyFollowed] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 5;
 
@@ -66,6 +67,7 @@ export default function Community() {
     page: currentPage,
     limit: itemsPerPage,
     sort: sortBy,
+    following: onlyFollowed || undefined,
   }, { enabled: isFeed });
 
   // Fetch specific community posts when not in global feed
@@ -209,6 +211,7 @@ export default function Community() {
                   }`}
                 onClick={() => {
                   setSelectedCategory(category.id);
+                  setOnlyFollowed(false);
                   setCurrentPage(1);
                 }}
               >
@@ -246,7 +249,19 @@ export default function Community() {
             className="pl-10 bg-background"
           />
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          {isAuthenticated && (
+            <Button
+              type="button" variant={onlyFollowed ? "default" : "outline"} className="cursor-pointer" aria-pressed={onlyFollowed}
+              onClick={() => {
+                setOnlyFollowed(!onlyFollowed);
+                setSelectedCategory("all");
+                setCurrentPage(1);
+              }}
+            >
+              <BellRing /> Discussions I follow
+            </Button>
+          )}
           <Select
             value={sortBy}
             onValueChange={(v) => {
@@ -392,7 +407,9 @@ export default function Community() {
               />
               <h2 className="text-lg font-medium mb-2">No discussions found</h2>
               <p className="text-sm text-muted-foreground mb-6">
-                Try adjusting your search or be the first to start a new topic!
+                {onlyFollowed && !debouncedSearchQuery
+                  ? 'Open a discussion and choose "Follow" to find it here. You also follow the ones you write in.'
+                  : "Try adjusting your search or be the first to start a new topic!"}
               </p>
               <Button
                 className="gap-2 shadow-md cursor-pointer"

@@ -7,6 +7,7 @@
  * 3. Dates and Timestamps are represented as strings (ISO 8601) for JSON serialization.
  */
 import type { Audience, ReportReason, ReportTargetType } from './blocks';
+import type { MessageFile } from './messaging';
 
 // ============================================================================
 // 1. CORE ENUMS & CONSTANTS
@@ -264,7 +265,15 @@ export interface Community {
   updated_at: string;
 }
 
-export interface ForumPost {
+export type Reaction = 'like' | 'helpful' | 'support' | 'thanks';
+
+export interface Reactions {
+  likes_count: number; // all kinds together
+  reactions?: Partial<Record<Reaction, number>>;
+  my_reaction?: Reaction | null;
+}
+
+export interface ForumPost extends Reactions {
   post_id: string;
   user_id: string;
   community_id: string;
@@ -275,7 +284,7 @@ export interface ForumPost {
   moderation_status: ModerationStatus;
   views_count: number;
   replies_count: number;
-  likes_count: number;
+  files_count?: number; // only in lists
   is_pinned: boolean;
   is_locked: boolean;
   is_deleted: boolean;
@@ -283,31 +292,31 @@ export interface ForumPost {
   updated_at: string;
   author_name?: string; // UI convenience
   author_is_verified_hcp?: boolean;
-  is_liked_by_me?: boolean;
   community_name?: string;
   /** When it is from a community with its own page: /community/<slug> */
   community_slug?: string | null;
   // Only on the post's own page
   mentions?: string[]; // the names after an @ in the text
+  files?: MessageFile[];
+  following?: boolean | null; // nothing when this person can't follow it
   replies_hidden?: boolean; // it was shared from a community this person can't read
   can_share?: boolean; // with other communities, or stop that
 }
 
-export interface Comment {
+export interface Comment extends Reactions {
   comment_id: string;
   post_id: string;
   user_id: string;
   parent_comment_id?: string;
   content: string;
-  likes_count: number;
   moderation_status: ModerationStatus;
   is_deleted: boolean;
   created_at: string;
   updated_at: string;
   author_name?: string;
   author_is_verified_hcp?: boolean;
-  is_liked_by_me?: boolean;
   mentions?: string[]; // the names after an @ in the text
+  files?: MessageFile[];
 }
 
 export interface ContentReport {

@@ -21,6 +21,7 @@ from typing import Any, Dict, List, Optional
 from app.core.errors import ApprovalError
 from app.core.roles import is_admin, is_security
 from app.models.community_share_model import CommunityShareModel
+from app.models.content_file_model import FILES_SQL, listed
 from app.models.user_model import UserModel
 from app.schemas.notification import NotificationType
 from app.services import community_chat
@@ -564,14 +565,21 @@ async def set_picture(conn, slug: str, manager: Dict[str, Any], picture: str, ur
 # ======================================================================
 # Posts that only wait for approval. What the automatic checks or a member flagged is for the VOCHE Team
 _WAITING_POSTS = """
-    FROM forum_posts p
-    JOIN content_reports r ON r.target_type = 'post' AND r.target_id = p.post_id AND r.source = 'approval'
+    FROM (
+        SELECT 'post' AS kind, post_id AS id, NULL::uuid AS comment_id, post_id, user_id, content, moderation_status, is_deleted, edited_at, created_at
+        FROM forum_posts
+        UNION ALL
+        SELECT 'comment', comment_id, comment_id, post_id, user_id, content, moderation_status, is_deleted, edited_at, created_at
+        FROM comments
+    ) w
+    JOIN forum_posts p ON p.post_id = w.post_id
+    JOIN content_reports r ON r.target_type = w.kind AND r.target_id = w.id AND r.source = 'approval'
         AND r.status IN ('pending', 'under_review')
-    JOIN users u ON u.id = p.user_id
-    WHERE p.community_id = $1 AND p.moderation_status = 'pending' AND NOT p.is_deleted
+    JOIN users u ON u.id = w.user_id
+    WHERE p.community_id = $1 AND w.moderation_status = 'pending' AND NOT w.is_deleted AND NOT p.is_deleted
       AND NOT EXISTS (
           SELECT 1 FROM content_reports other
-          WHERE other.target_type = 'post' AND other.target_id = p.post_id AND other.source <> 'approval'
+          WHERE other.target_type = w.kind AND other.target_id = w.id AND other.source <> 'approval'
             AND other.status IN ('pending', 'under_review'))
 """
 
@@ -586,27 +594,29 @@ async def moderated(conn, slug: str, moderator: Dict[str, Any]) -> Access:
 
 
 async def list_waiting_posts(conn, slug: str, moderator: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """New posts, and replies with files."""
     access = await moderated(conn, slug, moderator)
     rows = await conn.fetch(
         f"""
-        SELECT p.post_id, p.community_id, p.title, p.content, p.post_type, p.created_at, p.edited_at IS NOT NULL AS was_edited,
-               u.display_name AS author_name
-        {_WAITING_POSTS} ORDER BY p.created_at
+        SELECT p.post_id, w.comment_id, p.community_id, p.title, w.content, p.post_type, w.created_at, w.edited_at IS NOT NULL AS was_edited,
+               u.display_name AS author_name, {FILES_SQL.format(which="f.post_id = p.post_id AND f.comment_id IS NOT DISTINCT FROM w.comment_id")}
+        {_WAITING_POSTS} ORDER BY w.created_at
         """,
         access.community["community_id"],
     )
-    return [dict(row) for row in rows]
+    return [{**dict(row), "files": listed(row["files"])} for row in rows]
 
 
-async def decide_post(conn, slug: str, moderator: Dict[str, Any], post_id: str, publish: bool, reason: Optional[str]) -> None:
+async def decide_post(conn, slug: str, moderator: Dict[str, Any], item_id: str, publish: bool, reason: Optional[str]) -> None:
+    """item_id: of the post, or of the reply."""
     from app.services.moderation_service import ModerationError, ModerationService  # it needs access_to from here
 
     access = await moderated(conn, slug, moderator)
     report_id = await conn.fetchval(
-        f"SELECT r.report_id {_WAITING_POSTS} AND p.post_id = $2", access.community["community_id"], post_id
+        f"SELECT r.report_id {_WAITING_POSTS} AND w.id = $2", access.community["community_id"], item_id
     )
     if not report_id:
-        raise ApprovalError(409, "ALREADY_DECIDED", "This post no longer waits for approval")
+        raise ApprovalError(409, "ALREADY_DECIDED", "This no longer waits for approval")
     try:
         await ModerationService(conn).decide(
             str(report_id), moderator, "approve_content" if publish else "delete_content", reason=reason
@@ -627,15 +637,19 @@ async def pin_post(conn, slug: str, moderator: Dict[str, Any], post_id: str, pin
         raise ApprovalError(404, "NOT_FOUND", "We couldn't find this post")
 
 
+def waiting_message(what: str, title: str) -> str:
+    return f"A reply with files in \"{title}\" is waiting for approval." if what == "reply" else f"\"{title}\" is waiting for approval."
+
+
 async def tell_moderators_waiting(conn, community_id: Any, what: str, title: str, author_id: Any) -> bool:
-    """what: post, event or resource. False when the community has nobody to approve it, so the VOCHE Team does it."""
+    """what: post, reply, event or resource. False when the community has nobody to approve it, so the VOCHE Team does it."""
     moderators = await in_charge(conn, community_id, MODERATORS, leave_out=author_id)
     if not moderators:
         return False
     community = await conn.fetchrow("SELECT name, slug FROM communities WHERE community_id = $1", community_id)
     await NotificationService(conn).notify_bulk(moderators, NotificationType.COMMUNITY_UPDATE, {
         "title": f"New {what} in {community['name']}",
-        "message": f"\"{title}\" is waiting for approval.",
+        "message": waiting_message(what, title),
         "link": f"/community/{community['slug']}?tab=manage",
     })
     return True

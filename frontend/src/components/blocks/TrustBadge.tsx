@@ -65,7 +65,7 @@ export function TrustBadge({ label, className }: TrustBadgeProps) {
         className,
       )}
     >
-      <Icon size={12} strokeWidth={1.75} aria-hidden="true" />
+      <Icon size={12} strokeWidth={1.75} className="shrink-0" aria-hidden="true" />
       {info.label}
     </span>
   );

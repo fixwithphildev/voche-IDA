@@ -25,9 +25,9 @@ const channels = [
 const notificationTypes = [
     { key: 'trial_match', label: 'Trial matches', desc: 'New trials that match your interests.' },
     { key: 'trial_alert', label: 'Trial alerts', desc: 'Updates from the trial alerts you created.' },
-    { key: 'community_reply', label: 'Community replies', desc: 'Someone replies to your posts or comments.' },
+    { key: 'community_reply', label: 'Community replies', desc: 'New replies in discussions you wrote or follow.' },
     { key: 'community_mention', label: 'Mentions', desc: 'Someone writes @ and your name in a discussion.' },
-    { key: 'community_like', label: 'Community likes', desc: 'Someone likes your posts or comments.' },
+    { key: 'community_like', label: 'Reactions', desc: 'Someone reacts to your posts or replies.' },
     { key: 'community_update', label: 'Your communities', desc: 'Answers when you ask to join, a new role, and what waits for you if you run one.' },
     { key: 'event_reminder', label: 'Event reminders', desc: 'The day before an event you registered for, and shortly before it starts.' },
     { key: 'event_update', label: 'Event updates', desc: 'Changes to events you registered for.' },

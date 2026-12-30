@@ -27,7 +27,7 @@ export interface AdminOverview {
     pending_licences: number;
     /** Licences, organisations and company accounts */
     pending_verifications: number;
-    /** New posts that only wait for approval */
+    /** New posts, and replies with files, that only wait for approval */
     pending_posts: number;
     pending_resources: number;
     pending_events: number;

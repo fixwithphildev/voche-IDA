@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, ConfigDict
 
+from app.schemas.messaging import MessageFile
+
 
 # ----------------------------------------------------------------------
 # Enums
@@ -53,6 +55,13 @@ class PostSortOption(str, Enum):
     replies = "replies"
 
 
+class Reaction(str, Enum):
+    like = "like"
+    helpful = "helpful"
+    support = "support"
+    thanks = "thanks"
+
+
 # ----------------------------------------------------------------------
 # Response Schemas
 # ----------------------------------------------------------------------
@@ -82,7 +91,13 @@ class PostAuthor(BaseModel):
     avatar: Optional[str] = None
 
 
-class PostSummaryResponse(BaseModel):
+class Reactions(BaseModel):
+    likes_count: int = 0                 # all kinds together
+    reactions: Dict[Reaction, int] = {}  # how many of each kind
+    my_reaction: Optional[Reaction] = None
+
+
+class PostSummaryResponse(Reactions):
     post_id: UUID
     community_id: UUID
     user_id: Optional[UUID] = None
@@ -99,9 +114,8 @@ class PostSummaryResponse(BaseModel):
     community_slug: Optional[str] = None  # when the community has a space of its own
     is_pinned: bool = False
     created_at: Optional[datetime] = None
-    likes_count: int = 0
     replies_count: int = 0
-    is_liked_by_me: bool = False
+    files_count: int = 0
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -111,7 +125,7 @@ class PostListResponse(BaseModel):
     meta: Dict[str, Any]
 
 
-class CommentResponse(BaseModel):
+class CommentResponse(Reactions):
     comment_id: UUID
     post_id: UUID
     user_id: Optional[UUID] = None
@@ -121,9 +135,8 @@ class CommentResponse(BaseModel):
     author_name: Optional[str] = None
     author_avatar: Optional[str] = None
     author_is_verified_hcp: bool = False
-    likes_count: int = 0
-    is_liked_by_me: bool = False
     mentions: List[str] = []  # the names after an @ in the text
+    files: List[MessageFile] = []
     moderation_status: str = "approved"
     is_deleted: bool = False
     created_at: Optional[datetime] = None
@@ -132,7 +145,7 @@ class CommentResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class PostDetailsResponse(BaseModel):
+class PostDetailsResponse(Reactions):
     post_id: UUID
     user_id: Optional[UUID] = None
     community_id: UUID
@@ -142,7 +155,6 @@ class PostDetailsResponse(BaseModel):
     moderation_status: str = "approved"
     views_count: int = 0
     replies_count: int = 0
-    likes_count: int = 0
     is_pinned: bool = False
     is_locked: bool = False
     is_deleted: bool = False
@@ -155,8 +167,8 @@ class PostDetailsResponse(BaseModel):
     author_is_verified_hcp: bool = False
     community_name: Optional[str] = None
     community_slug: Optional[str] = None
-    is_liked_by_me: bool = False
     mentions: List[str] = []  # the names after an @ in the text
+    files: List[MessageFile] = []
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -166,6 +178,7 @@ class PostDetailsWithReplies(BaseModel):
     replies: List[CommentResponse]
     replies_hidden: bool = False  # the post is shared from a community this person can't read
     can_share: bool = False  # this person may share it, or stop that
+    following: Optional[bool] = None  # None: this person can't follow it
 
 
 # ----------------------------------------------------------------------
@@ -200,6 +213,14 @@ class CreateCommentRequest(BaseModel):
     content: str = Field(..., min_length=1)
     parent_comment_id: Optional[UUID] = None
     mentions: Mentions
+
+
+class ReactionRequest(BaseModel):
+    reaction: Reaction = Reaction.like
+
+
+class FollowRequest(BaseModel):
+    following: bool
 
 
 class EditCommentRequest(BaseModel):

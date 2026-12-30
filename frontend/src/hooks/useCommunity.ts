@@ -4,6 +4,7 @@ import { useAuthContext } from '../contexts/AuthContext';
 import { communityService } from '../services/communityService';
 import { moderationService } from '../services/moderationService';
 import type { CreatePostPayload, CreateReplyPayload } from '../services/communityService';
+import type { Reaction } from '../types/db';
 import { useErrorHandler } from './useErrorHandler';
 
 
@@ -34,6 +35,7 @@ export function useCommunityFeed(params?: {
   limit?: number;
   category?: string;
   sort?: string;
+  following?: boolean;
 }, options?: { enabled?: boolean }) {
   return useQuery({
     queryKey: ['community', 'feed', params],
@@ -103,41 +105,34 @@ export function useCreatePost(communityId: string) {
   });
 }
 
-// Like a post 
-export function useLikePost(communityId: string) {
+/** React to a post or a reply. reaction: null takes theirs back. */
+export function useReact(communityId: string) {
   const queryClient = useQueryClient();
   const { handleError } = useErrorHandler();
 
   return useMutation({
-    mutationFn: (postId: string) =>
-      communityService.likePost(communityId, postId),
-
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['community'] });
-    },
-
-    onError: (err) => {
-      handleError(err, 'Could not like post. Please try again.');
-    },
+    mutationFn: ({ reaction, ...target }: { postId?: string; replyId?: string; reaction: Reaction | null }) =>
+      communityService.react(communityId, target, reaction),
+    onError: (err) => handleError(err, 'Could not save your reaction. Please try again.'),
+    // It counts as pending until the new numbers are here
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['community'] }),
   });
 }
 
-// Unlike a post
-export function useUnlikePost(communityId: string) {
+/** Hear about new replies in a discussion, or stop that. */
+export function useFollowPost(communityId: string, postId: string) {
   const queryClient = useQueryClient();
   const { handleError } = useErrorHandler();
 
   return useMutation({
-    mutationFn: (postId: string) =>
-      communityService.unlikePost(communityId, postId),
-
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['community'] });
+    mutationFn: (following: boolean) => communityService.follow(communityId, postId, following),
+    onSuccess: (_, following) => {
+      toast.success(following ? 'You follow this discussion' : 'You no longer follow this discussion', {
+        description: following ? 'We tell you when someone replies.' : undefined,
+      });
     },
-
-    onError: (err) => {
-      handleError(err, 'Could not unlike post. Please try again.');
-    },
+    onError: (err) => handleError(err, 'Could not change that. Please try again.'),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['community'] }),
   });
 }
 
@@ -195,92 +190,6 @@ export function useCreateReply(communityId: string, postId: string) {
 
     onError: (err) => {
       handleError(err, 'Failed to post reply. Please try again.');
-    },
-  });
-}
-
-// Like a reply 
-export function useLikeReply(communityId: string, postId: string) {
-  const queryClient = useQueryClient();
-  const { handleError } = useErrorHandler();
-
-  return useMutation({
-    mutationFn: (replyId: string) =>
-      communityService.likeReply(communityId, replyId),
-
-    onMutate: async (replyId) => {
-      const key = ['community', communityId, 'posts', postId, 'replies'];
-      await queryClient.cancelQueries({ queryKey: key });
-      const previous = queryClient.getQueryData(key);
-
-      queryClient.setQueryData<any[]>(key, (old = []) =>
-        old.map(reply =>
-          reply.comment_id === replyId
-            ? { ...reply, likes_count: reply.likes_count + 1 }
-            : reply
-        )
-      );
-
-      return { previous };
-    },
-
-    onError: (err, _replyId, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData(
-          ['community', communityId, 'posts', postId, 'replies'],
-          context.previous
-        );
-      }
-      handleError(err, 'Could not like reply. Please try again.');
-    },
-
-    onSettled: () => {
-      queryClient.invalidateQueries({
-        queryKey: ['community', communityId, 'posts', postId, 'replies'],
-      });
-    },
-  });
-}
-
-// Unlike a reply
-export function useUnlikeReply(communityId: string, postId: string) {
-  const queryClient = useQueryClient();
-  const { handleError } = useErrorHandler();
-
-  return useMutation({
-    mutationFn: (replyId: string) =>
-      communityService.unlikeReply(communityId, replyId),
-
-    onMutate: async (replyId) => {
-      const key = ['community', communityId, 'posts', postId, 'replies'];
-      await queryClient.cancelQueries({ queryKey: key });
-      const previous = queryClient.getQueryData(key);
-
-      queryClient.setQueryData<any[]>(key, (old = []) =>
-        old.map(reply =>
-          reply.comment_id === replyId
-            ? { ...reply, likes_count: Math.max(0, reply.likes_count - 1) }
-            : reply
-        )
-      );
-
-      return { previous };
-    },
-
-    onError: (err, _replyId, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData(
-          ['community', communityId, 'posts', postId, 'replies'],
-          context.previous
-        );
-      }
-      handleError(err, 'Could not unlike reply. Please try again.');
-    },
-
-    onSettled: () => {
-      queryClient.invalidateQueries({
-        queryKey: ['community', communityId, 'posts', postId, 'replies'],
-      });
     },
   });
 }

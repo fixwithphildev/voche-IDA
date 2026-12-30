@@ -215,12 +215,12 @@ async def list_waiting_posts(slug: str, conn=Depends(get_connection), user: dict
         return await spaces.list_waiting_posts(conn, slug, user)
 
 
-@router.post("/{slug}/waiting-posts/{post_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/{slug}/waiting-posts/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def decide_post(
-    slug: str, post_id: UUID, request: PostDecision, conn=Depends(get_connection), user: dict = Depends(member_middleware)
+    slug: str, item_id: UUID, request: PostDecision, conn=Depends(get_connection), user: dict = Depends(member_middleware)
 ):
     with _refusals():
-        await spaces.decide_post(conn, slug, user, str(post_id), request.publish, request.reason or None)
+        await spaces.decide_post(conn, slug, user, str(item_id), request.publish, request.reason or None)
 
 
 @router.put("/{slug}/posts/{post_id}/pin", status_code=status.HTTP_204_NO_CONTENT)

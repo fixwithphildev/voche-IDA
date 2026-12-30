@@ -360,12 +360,18 @@ class ModerationModel(DBModel):
             post_id,
         )
 
-    async def close_approval(self, post_id: str) -> None:
-        """The post was deleted, so nobody has to approve it any more."""
+    async def close_approvals(self, post_id: str) -> None:
+        """This post or a reply to it was deleted, so nobody has to approve that any more. Without its post a reply is gone too."""
         await self.conn.execute(
             """
-            UPDATE content_reports SET status = 'resolved', resolved_at = NOW(), resolution_notes = 'The post was deleted'
-            WHERE target_type = 'post' AND target_id = $1 AND source = 'approval' AND status = ANY($2::text[])
+            WITH gone AS (
+                SELECT p.post_id AS id, 'post' AS kind FROM forum_posts p WHERE p.post_id = $1 AND p.is_deleted
+                UNION ALL
+                SELECT r.comment_id, 'comment' FROM comments r JOIN forum_posts p USING (post_id)
+                WHERE p.post_id = $1 AND (r.is_deleted OR p.is_deleted OR p.moderation_status = 'removed')
+            )
+            UPDATE content_reports o SET status = 'resolved', resolved_at = NOW(), resolution_notes = 'It was deleted'
+            FROM gone WHERE o.target_type = gone.kind AND o.target_id = gone.id AND o.source = 'approval' AND o.status = ANY($2::text[])
             """,
             post_id, list(OPEN_REPORT_STATUSES),
         )
@@ -571,7 +577,7 @@ class ModerationModel(DBModel):
                 item["author_id"] = target["author_id"]
                 if target_type == "message":
                     item["content_deleted"] = not target["visible"]
-        await self._add_message_files(items)
+        await self._add_files(items)
 
         unknown = {i["author_id"] for i in items if i["author_id"] and not i["author_name"]}
         if not unknown:
@@ -590,20 +596,24 @@ class ModerationModel(DBModel):
                 item["author_status"] = author["status"]
                 item["author_suspended_until"] = author["suspended_until"]
 
-    async def _add_message_files(self, items: List[Dict[str, Any]]) -> None:
-        """What the VOCHE Team can open while a report about a message is open."""
-        waiting = [i for i in items if i["target_type"] == "message" and i["status"] in OPEN_REPORT_STATUSES]
+    async def _add_files(self, items: List[Dict[str, Any]]) -> None:
+        """What the VOCHE Team can open while a report about a post, reply or message is open."""
+        waiting = [i for i in items if i["target_type"] in ("post", "comment", "message") and i["status"] in OPEN_REPORT_STATUSES]
         if not waiting:
             return
         files = defaultdict(list)
         for row in await self.conn.fetch(
             """
-            SELECT id, message_id, file_name, content_type, file_size FROM message_files
-            WHERE message_id = ANY($1::uuid[]) ORDER BY created_at, id
+            SELECT id, message_id AS target_id, file_name, content_type, file_size, created_at FROM message_files
+            WHERE message_id = ANY($1::uuid[])
+            UNION ALL
+            SELECT id, COALESCE(comment_id, post_id), file_name, content_type, file_size, created_at FROM content_files
+            WHERE comment_id = ANY($1::uuid[]) OR (comment_id IS NULL AND post_id = ANY($1::uuid[]))
+            ORDER BY created_at, id
             """,
             [str(i["target_id"]) for i in waiting],
         ):
-            files[str(row["message_id"])].append(dict(row))
+            files[str(row["target_id"])].append(dict(row))
         for item in waiting:
             item["files"] = files[str(item["target_id"])]
 

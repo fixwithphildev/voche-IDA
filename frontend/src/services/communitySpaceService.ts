@@ -1,5 +1,6 @@
 import { apiClient } from '../lib/apiClient';
 import { COMMUNITY_SPACES } from '../lib/api';
+import type { MessageFile } from '../types/messaging';
 
 /** Each role can do what the ones before it can. */
 export type SpaceRole = 'guest' | 'member' | 'moderator' | 'admin' | 'owner';
@@ -108,8 +109,11 @@ export interface SpaceSettings {
   members_can_share: boolean;
 }
 
+/** A post that waits for a moderator, or a reply with files to one. */
 export interface WaitingPost {
   post_id: string;
+  /** Only for a reply */
+  comment_id?: string | null;
   community_id: string;
   title: string;
   content: string;
@@ -117,6 +121,7 @@ export interface WaitingPost {
   author_name?: string | null;
   created_at: string;
   was_edited: boolean;
+  files: MessageFile[];
 }
 
 export const communitySpaceService = {
@@ -189,8 +194,8 @@ export const communitySpaceService = {
 
   waitingPosts: async (slug: string): Promise<WaitingPost[]> => (await apiClient.get(COMMUNITY_SPACES.WAITING_POSTS(slug))).data,
 
-  decidePost: async (slug: string, postId: string, publish: boolean, reason?: string): Promise<void> => {
-    await apiClient.post(`${COMMUNITY_SPACES.WAITING_POSTS(slug)}/${postId}`, { publish, reason });
+  decidePost: async (slug: string, itemId: string, publish: boolean, reason?: string): Promise<void> => {
+    await apiClient.post(`${COMMUNITY_SPACES.WAITING_POSTS(slug)}/${itemId}`, { publish, reason });
   },
 
   pinPost: async (slug: string, postId: string, pinned: boolean): Promise<void> => {

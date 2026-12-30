@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints
 
+from app.schemas.messaging import MessageFile
+
 Role = Literal["guest", "member", "moderator", "admin", "owner"]
 Visibility = Literal["public", "listed", "hidden"]
 Joining = Literal["open", "request", "invite"]
@@ -150,6 +152,7 @@ class GroupResult(BaseModel):
 
 class WaitingPost(BaseModel):
     post_id: UUID
+    comment_id: Optional[UUID] = None  # a reply to that post
     community_id: UUID
     title: str
     content: str
@@ -157,6 +160,7 @@ class WaitingPost(BaseModel):
     author_name: Optional[str] = None
     created_at: datetime
     was_edited: bool
+    files: List[MessageFile] = []
 
 
 class PostDecision(BaseModel):

@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { Clock, Flag, Heart, MoreHorizontal, Pin, PinOff, Reply } from 'lucide-react';
+import { Clock, Flag, MoreHorizontal, Paperclip, Pin, PinOff, Reply } from 'lucide-react';
 import { Avatar, AvatarFallback } from '../ui/avatar';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
@@ -7,10 +7,10 @@ import { Card } from '../ui/card';
 import { CardLink } from '../ui/CardLink';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../ui/dropdownmenu';
 import { useAuthContext } from '../../contexts/AuthContext';
-import { useLikePost, useUnlikePost } from '../../hooks/useCommunity';
 import type { ForumPost } from '../../types/db';
 import type { Space } from '../../services/communitySpaceService';
-import { ModerationStatusBadge, VerifiedHcpBadge } from './ModerationBadges';
+import { ModerationStatusBadge, VerifiedHcpBadge, isPublished } from './ModerationBadges';
+import { ReactionButton } from './ReactionButton';
 import { SharedFrom } from './SharedFrom';
 
 /** A post in a list. */
@@ -26,23 +26,12 @@ export function PostCard({ post, space, showSpace, onReport, onPin }: {
   onPin?: () => void;
 }) {
   const navigate = useNavigate();
-  const { user, isAuthenticated, openAuthModal } = useAuthContext();
-  const like = useLikePost(post.community_id);
-  const unlike = useUnlikePost(post.community_id);
+  const { user } = useAuthContext();
   const isAuthor = post.user_id === user?.id;
   const address = `/community/${post.community_id}/posts/${post.post_id}`;
   const isShared = !!space && post.community_slug !== space.slug;
   const back = isShared ? { path: `/community/${space.slug}`, name: space.name } : undefined;
 
-  // The new number shows at once, and the server's own number after it
-  const changing = like.isPending || unlike.isPending;
-  const isLiked = changing ? like.isPending : !!post.is_liked_by_me;
-  const likes = post.likes_count + (like.isPending ? 1 : unlike.isPending ? -1 : 0);
-
-  const handleLike = () => {
-    if (!isAuthenticated) openAuthModal('Sign in to your Voche account to react to community posts.');
-    else if (!changing) (post.is_liked_by_me ? unlike : like).mutate(post.post_id);
-  };
   const canReport = !isAuthor && !!onReport;
 
   return (
@@ -119,18 +108,12 @@ export function PostCard({ post, space, showSpace, onReport, onPin }: {
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-dashed border-border pt-3">
-            <div className="flex items-center gap-4 text-sm font-medium">
-              <button
-                type="button"
-                className={`flex cursor-pointer items-center gap-1.5 transition-colors hover:text-destructive ${isLiked ? 'text-destructive' : 'text-muted-foreground'}`}
-                onClick={e => { e.stopPropagation(); handleLike(); }}
-                aria-pressed={isLiked}
-                aria-label={`Like, ${likes} so far`}
-              >
-                <Heart size={16} className={isLiked ? 'fill-current' : ''} />
-                {likes}
-              </button>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm font-medium">
+              <ReactionButton item={post} communityId={post.community_id} postId={post.post_id} disabled={!isPublished(post.moderation_status)} />
               <div className="flex items-center gap-1.5 text-muted-foreground"><Reply size={16} aria-hidden="true" />{post.replies_count} {post.replies_count === 1 ? 'Reply' : 'Replies'}</div>
+              {!!post.files_count && (
+                <div className="flex items-center gap-1.5 text-muted-foreground"><Paperclip size={16} aria-hidden="true" />{post.files_count} {post.files_count === 1 ? 'File' : 'Files'}</div>
+              )}
             </div>
             <span aria-hidden="true" className="text-sm font-medium text-primary-color">View discussion</span>
           </div>

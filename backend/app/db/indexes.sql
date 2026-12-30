@@ -505,6 +505,10 @@ CREATE INDEX IF NOT EXISTS idx_message_files_message ON message_files (message_i
 CREATE UNIQUE INDEX IF NOT EXISTS idx_content_mentions_once ON content_mentions(post_id, COALESCE(comment_id, post_id), user_id);
 CREATE INDEX IF NOT EXISTS idx_content_mentions_comment ON content_mentions(comment_id) WHERE comment_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_content_mentions_user ON content_mentions(user_id);
+CREATE INDEX IF NOT EXISTS idx_post_follows_user ON post_follows(user_id);
+CREATE INDEX IF NOT EXISTS idx_post_follows_notification ON post_follows(notification_id) WHERE notification_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_content_files_post ON content_files(post_id);
+CREATE INDEX IF NOT EXISTS idx_content_files_comment ON content_files(comment_id) WHERE comment_id IS NOT NULL;
 
 -- Performance Statistics
 -- Run ANALYZE after index creation to update query planner statistics

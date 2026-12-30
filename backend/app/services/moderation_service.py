@@ -17,13 +17,14 @@ from typing import Any, Dict, List, Optional
 from app.core import moderation_rules as rules
 from app.core.roles import is_admin, is_security
 from app.models.chat_model import ChatModel
+from app.models.content_file_model import ContentFileModel
 from app.models.moderation_model import ModerationModel, OPEN_REPORT_STATUSES, REPORTABLE
 from app.schemas.notification import NotificationType
 from app.services import attachment_service as attachments
 from app.services import chat_service as chats
-from app.services import mention_service
+from app.services import mention_service, post_follow_service
 from app.services.audit_service import AuditService
-from app.services.community_space_service import tell_moderators_waiting
+from app.services.community_space_service import tell_moderators_waiting, waiting_message
 from app.services.item_access import access_to_item
 from app.services.notification_service import NotificationService
 
@@ -164,27 +165,27 @@ async def flag_for_review(conn, target_type: str, target_id: str, content: Optio
         await alert_team_if_escalated(conn, report)
 
 
-async def send_for_approval(conn, post_id: str, content: str) -> None:
-    """A new post where each one is approved first. Nothing is wrong with it."""
+async def send_for_approval(conn, target_type: str, target_id: str, content: str) -> None:
+    """A new post, or a reply with files, where each one is approved first. Nothing is wrong with it."""
     await ModerationModel(conn).save_auto_report(
-        target_type="post", target_id=post_id, content=content, reason="other",
+        target_type=target_type, target_id=target_id, content=content, reason="other",
         description="Waiting for approval", priority="normal", source="approval",
     )
 
 
-async def tell_team_post_waiting(conn, post: Dict[str, Any]) -> None:
-    """The moderators of its community are told. For the open forums, and a community without any, the whole VOCHE Team.
-    A failure never undoes the post."""
+async def tell_team_waiting(conn, what: str, community_id: Any, title: str, author_id: Any) -> None:
+    """what: post or reply. The moderators of its community are told. For the open forums, and a community without any, the
+    whole VOCHE Team. A failure never undoes what was written."""
     try:
-        if await tell_moderators_waiting(conn, post["community_id"], "post", post["title"], post["user_id"]):
+        if await tell_moderators_waiting(conn, community_id, what, title, author_id):
             return
         await NotificationService(conn).notify_admins(NotificationType.MODERATION_ACTION, {
-            "title": "New post to review",
-            "message": f"\"{post['title']}\" is waiting for approval.",
+            "title": f"New {what} to review",
+            "message": waiting_message(what, title),
             "link": "/admin?tab=moderation&view=posts",
         }, include_security=True)
     except Exception as e:  # noqa: BLE001
-        logger.warning(f"Could not tell the team about a new post: {e}")
+        logger.warning(f"Could not tell the team about a new {what}: {e}")
 
 
 async def flag_text(conn, target_type: str, target_id: str, *texts: Optional[str]) -> FilterResult:
@@ -285,9 +286,16 @@ class ModerationService:
         await alert_team_if_escalated(self.conn, report)
         return report
 
-    async def message_file(self, report_id: str, file_id: str, member: Dict[str, Any]) -> Dict[str, Any]:
-        """A link to a file of a reported message, for the VOCHE Team and only while the report is open. It is recorded."""
+    async def reported_file(self, report_id: str, file_id: str, member: Dict[str, Any]) -> Dict[str, Any]:
+        """A link to a file of a reported post, reply or message, for the VOCHE Team and only while the report is open.
+        It is recorded for a message: nobody outside the chat could read that before."""
         report = await self.conn.fetchrow("SELECT target_type, target_id, status FROM content_reports WHERE report_id = $1", report_id)
+        if report and report["target_type"] in ("post", "comment"):
+            file = await ContentFileModel(self.conn).find(file_id)
+            if not file or report["target_id"] != (file["comment_id"] or file["post_id"]) or report["status"] not in OPEN_REPORT_STATUSES \
+                    or (report["target_type"] == "post") != (file["comment_id"] is None):
+                raise ModerationError(404, "NOT_FOUND", "File not found")
+            return await attachments.link(file)
         file = await ChatModel(self.conn).file(file_id)
         if not report or not file or report["target_type"] != "message" or report["target_id"] != file["message_id"] \
                 or report["status"] not in OPEN_REPORT_STATUSES:
@@ -445,8 +453,11 @@ class ModerationService:
                 report, report_status, moderator_id, action, reason,
                 whole_target=target is not None or report["target_type"] == "user",
             )
-            # The files of a deleted message were only kept for this
-            files = await ChatModel(self.conn).drop_files(message_id=str(report["target_id"])) if message else []
+            if content_target and new_status == "removed":
+                await self.model.close_approvals(str(target["post_id"]))
+            # The files of something that was deleted were only kept for this
+            files = await ChatModel(self.conn).drop_files(message_id=str(report["target_id"])) if message else \
+                await ContentFileModel(self.conn).drop(post_id=str(target["post_id"])) if content_target else []
 
             # 4. The record
             await self.model.record_action(
@@ -490,7 +501,8 @@ class ModerationService:
             await chats.tell_deleted(self.conn, str(message["channel_id"]), str(report["target_id"]))
 
         if content_target and new_status == VISIBLE and new_status != old_status:
-            await mention_service.tell(self.conn, str(target["post_id"]))
+            mentioned = await mention_service.tell(self.conn, str(target["post_id"]))
+            await post_follow_service.tell(self.conn, str(target["post_id"]), leave_out=mentioned)
 
         # 5. Tell the author (after the decision is saved; a failed notification doesn't undo it)
         if author_id and author and author.get("status") != "deleted":
@@ -530,7 +542,7 @@ class ModerationService:
         suspended_until: Optional[datetime],
     ) -> Optional[Dict[str, str]]:
         """What the author is told. Nothing when a report about visible content is dismissed."""
-        thing = target_type if target_type in ("comment", "message") else "post"
+        thing = {"comment": "reply", "message": "message"}.get(target_type, "post")
         because = f" Reason: {reason}" if reason else ""
 
         if action == "approve_content":
