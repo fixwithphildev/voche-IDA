@@ -1,4 +1,6 @@
 """Experience reviews: consent records, averages, flags, the topic hub and moderator decisions (milestone 1.2)."""
+import asyncio
+import logging
 from datetime import date, timedelta
 
 import pytest
@@ -292,3 +294,46 @@ async def test_dismissing_a_report_does_not_publish_a_guide(client, hidden_as):
 ])
 def test_an_ordinary_visit_is_not_a_side_effect(text):
     assert score_content(text).matches == []
+
+
+@pytest.mark.parametrize("text", [
+    "You will not be asked to stop your treatment",
+    "The form says you do not have to stop your treatment",
+    "They never ask you to stop your medication",
+    "I had no headaches after the first visit",
+    "I had my blood taken for the fever study after the first visit",
+])
+def test_ordinary_trial_wording_is_not_flagged(text):
+    assert score_content(text).matches == []
+
+
+@pytest.mark.parametrize("text,category", [
+    ("this drug cured my HIV, stop your pills", "medical_advice"),
+    ("Stop your medication. It is not needed.", "medical_advice"),
+    ("Please stop your pills", "medical_advice"),
+    ("I had a seizure after the second visit", "side_effect"),
+    ("I had a really bad headache after the first visit", "side_effect"),
+])
+def test_advice_and_side_effects_are_still_flagged(text, category):
+    assert score_content(text).category == category
+
+
+async def test_review_is_kept_when_flagging_fails(client, monkeypatch, caplog):
+    async def broken(*args, **kwargs):
+        raise RuntimeError("queue unavailable")
+
+    monkeypatch.setattr("app.api.v1.clinical.flag_text", broken)
+    trial_id = await trial("A study")
+    with caplog.at_level(logging.ERROR):
+        body = await post(client, trial_id, review_text="I had a seizure after the second visit")
+    assert await run("SELECT COUNT(*) FROM experience_reviews") == 1
+    assert body["id"] in caplog.text
+
+
+async def test_concurrent_submits_save_one_review(client):
+    trial_id = await trial("A study")
+    headers, _ = await member(client)
+    answers = await asyncio.gather(*(client.post(url(trial_id), headers=headers, json=review()) for _ in range(4)))
+    assert sorted(res.status_code for res in answers) == [201, 409, 409, 409]
+    assert await run("SELECT COUNT(*) FROM experience_reviews") == 1
+    assert await run("SELECT COUNT(*) FROM user_consents") == 1

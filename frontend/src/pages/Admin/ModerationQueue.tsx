@@ -138,9 +138,21 @@ const canBeRemoved = (item: QueueItem) => item.target_type === 'post' || item.ta
 const canBeHidden = (item: QueueItem) =>
   canBeRemoved(item) || item.target_type === 'experience_review' || item.target_type === 'guide';
 
+// Deleting a guide only archives it
+const decisionLabel = (item: QueueItem, action: string) =>
+  item.target_type === 'guide' && action === 'delete_content' ? 'Archived' : DECISION_LABELS[action];
+
 function decisionConfig(item: QueueItem, action: ModerationAction): DecisionConfig {
   if (canBeRemoved(item)) return DECISIONS[action];
-  return action === 'approve_content' ? DISMISS : { ...DECISIONS[action], offerRemoveContent: false };
+  if (action === 'approve_content') return DISMISS;
+  const config = { ...DECISIONS[action], offerRemoveContent: false };
+  if (item.target_type === 'guide' && action === 'delete_content') {
+    config.title = 'Archive this guide?';
+    config.description = 'It is archived: hidden from everyone, and an admin can restore it. The author is told why.';
+  }
+  // Nobody to tell
+  if (!item.author_id) config.description = config.description.replace(' The author is told why.', '');
+  return config;
 }
 
 const CONTENT_FILTERS: { value: ReportTargetType; label: string }[] = [
@@ -221,9 +233,11 @@ export default function ModerationQueue({ source, escalations = false }: {
       ...(removeContent && { remove_content: true }),
     }),
     onSuccess: (_, { item, action }) => {
-      const authorTold = canBeRemoved(item)
-        || ['hide_content', 'delete_content', 'warn_user', 'suspend_user', 'ban_user'].includes(action);
-      toast.success(authorTold ? `${DECISION_LABELS[action]}. The author has been notified.` : 'Report closed.');
+      const takenDown = ['hide_content', 'delete_content'].includes(action);
+      const authorTold = !!item.author_id
+        && (canBeRemoved(item) || takenDown || ['warn_user', 'suspend_user', 'ban_user'].includes(action));
+      const label = decisionLabel(item, action);
+      toast.success(authorTold ? `${label}. The author has been notified.` : takenDown ? `${label}.` : 'Report closed.');
       setPendingDecision(null);
       queryClient.invalidateQueries({ queryKey: ['admin'] });
     },
@@ -470,7 +484,7 @@ function ReportCard({ item, isAdmin, tagging, onDecide, onTag, onPassOn }: {
         </div>
       ) : (
         <p className="text-sm text-muted-foreground border-t border-[hsl(var(--border))] pt-3">
-          <span className="font-medium text-foreground">{item.action_taken === 'approve_content' && !canBeRemoved(item) ? 'Dismissed' : DECISION_LABELS[item.action_taken ?? ''] ?? item.status}</span>
+          <span className="font-medium text-foreground">{item.action_taken === 'approve_content' && !canBeRemoved(item) ? 'Dismissed' : decisionLabel(item, item.action_taken ?? '') ?? item.status}</span>
           {item.moderator_name && <> by {item.moderator_name}</>}
           {item.resolved_at && <> on {formatDate(item.resolved_at)}</>}
           {item.resolution_notes && <>: {item.resolution_notes}</>}

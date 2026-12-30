@@ -273,10 +273,13 @@ async def review_trial(
             "code": "ALREADY_REVIEWED", "message": "You have already reviewed this trial",
         }})
     # Side effects and medical advice go to the VOCHE Team's queue; the review stays visible
-    check = await flag_text(conn, "experience_review", review_id, review.review_text)
-    # The escalation, not the category: a side effect counts even when advice outweighs it
-    if check.escalation == "pharmacovigilance":
-        await reviews.mark_side_effect(review_id)
+    try:
+        check = await flag_text(conn, "experience_review", review_id, review.review_text)
+        # The escalation, not the category: a side effect counts even when advice outweighs it
+        if check.escalation == "pharmacovigilance":
+            await reviews.mark_side_effect(review_id)
+    except Exception:  # noqa: BLE001 - the review is saved: the member must not be told it failed
+        logger.exception("Could not flag experience review %s: check it by hand", review_id)
     return await reviews.get(review_id)
 
 
