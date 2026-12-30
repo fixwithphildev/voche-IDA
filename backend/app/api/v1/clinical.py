@@ -238,9 +238,11 @@ async def related_to_trial(
     viewer = await viewer_of(conn, current_user, place, language, audience)
     topics = TopicModel(conn)
     topic_ids = [topic["id"] for topic in await topics.of_block("trial", trial_id)]
+    events = await topics.linked_blocks(topic_ids, "event", viewer)
+    resources = await topics.linked_blocks(topic_ids, "resource", viewer)
     return {
-        "events": (await topics.linked_blocks(topic_ids, "event", viewer)).items,
-        "resources": (await topics.linked_blocks(topic_ids, "resource", viewer)).items,
+        "events": events.items, "events_total": events.total,
+        "resources": resources.items, "resources_total": resources.total,
     }
 
 

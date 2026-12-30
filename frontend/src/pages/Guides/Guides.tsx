@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { BookOpen, Search, X } from 'lucide-react';
 import { BlockCard } from '../../components/blocks/BlockCard';
 import { Button } from '../../components/ui/button';
@@ -77,8 +77,12 @@ export default function Guides() {
           </h2>
           {!guides.data ? (
             <Button onClick={() => guides.refetch()}>Retry</Button>
-          ) : search && !slug && (
+          ) : search || slug ? (
             <Button variant="outline" className="border-[hsl(var(--border))]" onClick={clear}>Show all guides</Button>
+          ) : (
+            <Link to="/topics" className="inline-block text-sm font-semibold text-primary-color hover:underline">
+              Browse topics
+            </Link>
           )}
         </Card>
       ) : (

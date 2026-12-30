@@ -121,9 +121,11 @@ class TrialLayersUpdate(BlockTags):
 
 
 class RelatedBlocks(BaseModel):
-    """What shares a topic with a trial."""
+    """What shares a topic with a trial: a few of each, and how many there are in all."""
     events: List[BlockHit]
     resources: List[BlockHit]
+    events_total: int
+    resources_total: int
 
 
 class SavedTrialItem(BaseModel):

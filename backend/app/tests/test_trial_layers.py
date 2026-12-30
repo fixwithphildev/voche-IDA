@@ -229,7 +229,8 @@ async def test_trial_with_nothing_added_has_empty_layers(client):
     body = (await client.get(f"/api/v1/trials/{trial_id}")).json()
     assert body["topics"] == [] and body["plain_summary"] is None and body["sponsor_completion_record"] is None
     res = await client.get(f"/api/v1/trials/{trial_id}/related")
-    assert res.status_code == 200 and res.json() == {"events": [], "resources": []}
+    assert res.status_code == 200 and res.json() == {
+        "events": [], "resources": [], "events_total": 0, "resources_total": 0}
 
 
 async def test_manager_edits_layers_and_label_becomes_expert_reviewed(client):
@@ -380,6 +381,8 @@ async def test_related_events_and_resources_share_a_topic(client):
     body = res.json()
     assert [e["title"] for e in body["events"]] == ["Both topics"]
     assert len(body["resources"]) == 3 and body["resources"][0]["title"] == "Leaflet 0"
+    # The totals say whether there is more than the three shown
+    assert (body["events_total"], body["resources_total"]) == (1, 4)
     assert body["events"][0]["block_type"] == "event" and body["events"][0]["trust_label"] is None
 
 

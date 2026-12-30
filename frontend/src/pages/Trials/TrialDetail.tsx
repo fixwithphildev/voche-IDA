@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { useParams, useNavigate, useLocation } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
 import { Card } from "../../components/ui/card";
 import { Skeleton } from "../../components/ui/skeleton";
 import { Button } from "../../components/ui/button";
@@ -7,6 +7,7 @@ import { ArrowLeft, Heart, CheckCircle2, ShieldCheck, Activity } from "lucide-re
 import { trialService } from "../../services/trialService";
 import { useTrialById } from "../../hooks/useTrialById";
 import { useTrials } from "../../hooks/useTrials";
+import { useTrialGuides } from "../../hooks/useGuides";
 import { EligibilityScreenerModal } from "../../components/trials/EligibilityScreenerModal";
 import { ReferPatientModal } from "../../components/trials/ReferPatientModal";
 import { DigitalConsentModal } from "../../components/trials/DigitalConsentModal";
@@ -31,11 +32,11 @@ const ON_BANNER = "border border-white/40 bg-transparent text-white hover:bg-whi
 export default function TrialDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { isAuthenticated, openAuthModal, user } = useAuthContext();
+  const { isAuthenticated, openAuthModal, user, isLoading: authLoading } = useAuthContext();
   const isVerifiedHcp = user?.user_type === "healthcare_professional" && user.is_verified;
 
   const { data: trial, isLoading, error } = useTrialById(id);
-  const { data: allTrials = [] } = useTrials();
+  const { data: allTrials = [], isLoading: trialsLoading } = useTrials();
 
   const { toggleSave, isSaved: getIsSaved } = useSaveTrial();
   const isSaved = getIsSaved(id ?? "");
@@ -84,11 +85,17 @@ export default function TrialDetail() {
   };
 
   // /trials/{id}#reviews (from search and reports) lands on that layer once the page is there
+  // It waits for the guides above that layer (which differ for a signed-in member), or they would push it down.
+  // Once per link: a later reload of the data must not move the reader.
   const { hash } = useLocation();
-  const loaded = !!trial;
+  const { isLoading: guidesLoading } = useTrialGuides(id ?? "");
+  const settled = !!trial && !authLoading && !guidesLoading;
+  const scrolledTo = useRef("");
   useEffect(() => {
-    if (loaded && hash) document.getElementById(hash.slice(1))?.scrollIntoView();
-  }, [loaded, hash]);
+    if (!settled || !hash || scrolledTo.current === `${id}${hash}`) return;
+    scrolledTo.current = `${id}${hash}`;
+    document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [settled, id, hash]);
 
   const rules = trial?.eligibility_rules ?? {};
   const hasRules = Object.values(rules).some((v) => (Array.isArray(v) ? v.length > 0 : v != null && v !== "all"));
@@ -225,10 +232,19 @@ export default function TrialDetail() {
         <div className="space-y-6">
           <div className="lg:sticky lg:top-24 space-y-6">
             <PatientDisclaimer className="hidden lg:flex rounded-xl p-5 text-sm" />
-            {relatedTrials.length > 0 && (
-              <section className="space-y-3" aria-labelledby="related-trials">
-                <h2 id="related-trials" className="font-bold text-lg">Related trials</h2>
-                {relatedTrials.map((related) => (
+            <section className="space-y-3" aria-labelledby="related-trials">
+              <h2 id="related-trials" className="font-bold text-lg">Related trials</h2>
+              {trialsLoading ? (
+                <Skeleton className="h-32 w-full" />
+              ) : relatedTrials.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No related trials yet.{" "}
+                  <Link to="/trials" className="font-semibold text-primary-color hover:underline">
+                    Browse all trials
+                  </Link>
+                </p>
+              ) : (
+                relatedTrials.map((related) => (
                   <BlockCard
                     key={related.trial_id}
                     kind="trial"
@@ -237,9 +253,9 @@ export default function TrialDetail() {
                     trustLabel={related.trust_label}
                     tags={[related.status, related.phase]}
                   />
-                ))}
-              </section>
-            )}
+                ))
+              )}
+            </section>
           </div>
         </div>
       </div>

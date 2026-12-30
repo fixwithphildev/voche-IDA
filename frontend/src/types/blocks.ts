@@ -129,6 +129,8 @@ export interface GuideDetail extends GuideCard {
 export interface TrialRelated {
   events: BlockHit[];
   resources: BlockHit[];
+  events_total: number;
+  resources_total: number;
 }
 
 export type RatingKey = 'communication' | 'burden' | 'travel' | 'support' | 'overall';
