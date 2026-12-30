@@ -1,14 +1,15 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CalendarClock, CircleCheck, Languages, MessageSquare, Plus, SearchX, Users } from 'lucide-react';
+import { ArrowLeft, CalendarClock, CircleCheck, Handshake, Languages, MessageSquare, Plus, SearchX, Users } from 'lucide-react';
 import { ConfirmDialog } from '../../components/community/ConfirmDialog';
 import { JoinPanel } from '../../components/community/JoinPanel';
 import { NewPostDialog } from '../../components/community/NewPostDialog';
 import { PostCard } from '../../components/community/PostCard';
 import { ReportModal, type ReportTarget } from '../../components/community/ReportModal';
-import { count, kindOf, namesAbove, progressOf, ROLES, VISIBILITIES, whoSees } from '../../components/community/spaceInfo';
+import { aboveOf, count, kindOf, progressOf, ROLES, VISIBILITIES, whoSees } from '../../components/community/spaceInfo';
 import { SpaceCommittees } from '../../components/community/SpaceCommittees';
 import { SpaceEvents } from '../../components/community/SpaceEvents';
+import { SpaceJoint } from '../../components/community/SpaceJoint';
 import { SpaceBanner } from '../../components/community/SpaceBanner';
 import { SpaceLogo } from '../../components/community/SpaceLogo';
 import { SpaceManage } from '../../components/community/SpaceManage';
@@ -28,9 +29,12 @@ import { usePageTitle } from '../../utils/pageTitle';
 import { languageName } from '../../utils/places';
 import ViewSwitch, { type View } from '../Staff/ViewSwitch';
 
-type Tab = 'chat' | 'discussions' | 'events' | 'resources' | 'committees' | 'groups' | 'members' | 'about' | 'manage';
+type Tab = 'chat' | 'discussions' | 'events' | 'resources' | 'committees' | 'groups' | 'joint' | 'members' | 'about' | 'manage';
 
-/** The home of one community (/community/ida), or of a committee or working group inside one. */
+/** They stand on their own: someone may join one of those without joining this community */
+const OTHERS: Tab[] = ['committees', 'groups', 'joint'];
+
+/** The home of one community (/community/ida), of a committee or working group inside one, or of a joint space. */
 export default function CommunitySpace() {
   const { slug = '' } = useParams<{ slug: string }>();
   const [params, setParams] = useSearchParams();
@@ -81,15 +85,16 @@ export default function CommunitySpace() {
       { id: 'discussions' as const, label: 'Discussions' }, { id: 'events' as const, label: 'Events' }, { id: 'resources' as const, label: 'Resources' },
     ].filter(({ id }) => isOn(id)) : []),
     ...(space.chat_id ? [{ id: 'chat' as const, label: 'Chat', waiting: chats.data?.find(chat => chat.id === space.chat_id)?.unread }] : []),
-    ...(space.committee_count > 0 || (canHold && !space.parent_slug) ? [{ id: 'committees' as const, label: 'Committees' }] : []),
+    ...(space.committee_count > 0 || (canHold && !space.parent_slug && !space.is_joint) ? [{ id: 'committees' as const, label: 'Committees' }] : []),
     ...(space.group_count > 0 || (canHold && !space.is_group) ? [{ id: 'groups' as const, label: 'Working groups' }] : []),
-    // Some people look after it without being in it: the VOCHE Team, and in a committee the admins of its community
+    ...(space.joint_count > 0 || (canHold && !space.parent_slug && !space.is_joint) ? [{ id: 'joint' as const, label: 'Joint spaces', waiting: space.waiting_joint }] : []),
+    // Some people look after it without being in it: the VOCHE Team, and the admins of what it is in or who runs it
     ...((isIn && isOn('members')) || space.can_moderate ? [{ id: 'members' as const, label: 'Members' }] : []),
     { id: 'about', label: 'About' },
     ...(space.can_moderate ? [{ id: 'manage' as const, label: 'Manage', waiting }] : []),
   ];
-  // Not the committees or working groups: who isn't in it yet sees first what it is, and how to join
-  const first = views.find(({ id }) => id !== 'committees' && id !== 'groups')!.id;
+  // Who isn't in it yet sees first what it is, and how to join
+  const first = views.find(({ id }) => !OTHERS.includes(id))!.id;
   const tab = views.find(view => view.id === params.get('tab'))?.id ?? first;
   const { label, icon: Icon } = VISIBILITIES[space.visibility];
   const progress = progressOf(space);
@@ -111,6 +116,19 @@ export default function CommunitySpace() {
               {progress && <span className="flex items-center gap-1.5"><ProgressIcon size={16} aria-hidden="true" />{progress}</span>}
               {isIn && space.my_role && <span>Your role: <strong className="text-foreground">{ROLES[space.my_role].label}</strong></span>}
             </div>
+            {space.is_joint && (
+              <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
+                <Handshake size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 break-words">
+                  Run by {space.partners.map(({ slug: address, name }, index) => (
+                    <Fragment key={address}>
+                      {index > 0 && (index === space.partners.length - 1 ? ' and ' : ', ')}
+                      <Link to={`/community/${address}`} className="font-medium text-primary-color hover:underline">{name}</Link>
+                    </Fragment>
+                  ))}
+                </span>
+              </p>
+            )}
           </div>
           {isIn && <Button variant="outline" size="sm" className="cursor-pointer" onClick={() => setLeaving(true)}>Leave</Button>}
         </div>
@@ -124,8 +142,7 @@ export default function CommunitySpace() {
         </Card>
       )}
 
-      {/* Not above the committees and working groups: someone may join one of those without joining what it is in */}
-      {!isIn && tab !== 'committees' && tab !== 'groups' && <JoinPanel key={space.my_status ?? 'none'} space={space} invite={invite} />}
+      {!isIn && !OTHERS.includes(tab) && <JoinPanel key={space.my_status ?? 'none'} space={space} invite={invite} />}
 
       <ViewSwitch
         views={views} view={tab} label={`Parts of this ${kindOf(space)}`}
@@ -142,6 +159,7 @@ export default function CommunitySpace() {
       )}
       {tab === 'committees' && <SpaceCommittees space={space} />}
       {tab === 'groups' && <SpaceCommittees space={space} groups />}
+      {tab === 'joint' && <SpaceJoint space={space} />}
       {tab === 'members' && <SpaceMembers space={space} />}
       {tab === 'about' && <About space={space} />}
       {tab === 'manage' && <SpaceManage space={space} />}
@@ -174,7 +192,7 @@ function About({ space }: { space: Space }) {
         </div>
       )}
       <p className="text-sm text-muted-foreground">
-        {whoSees(space.visibility, namesAbove(space.parent_name, space.top_name))} The <Link to="/code-of-conduct" className="text-primary-color underline">Code of Conduct</Link> of VOCHE applies here too.
+        {whoSees(space.visibility, aboveOf(space))} The <Link to="/code-of-conduct" className="text-primary-color underline">Code of Conduct</Link> of VOCHE applies here too.
         {space.visibility !== 'public' && ' The VOCHE Team can also read it, to keep it safe.'}
         {space.visibility !== 'hidden' && ' A post, event or resource can be shared with other communities. Only the person who wrote a post can share it.'}
         {space.is_group && ' Only the people in the working group can read its chat.'}

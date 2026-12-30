@@ -13,6 +13,9 @@ admins and owners of what it is in, up to the community itself, can do there wha
 they don't even see that it exists. Making, closing and finishing them: community_committee_service. How a new community
 starts: community_hosting_service.
 
+A joint space (is_joint) is run by two or more communities together. It isn't inside any of them, but the admins and
+owners of each one can do there what an owner can: community_joint_service.
+
 The admins of a space can switch off the sections it doesn't use (sections_off). Nothing new comes into one that is off,
 and its page doesn't show it. What is already there stays, and can still be opened by its own address.
 """
@@ -42,13 +45,19 @@ INVITE_DAYS = 14
 SECTIONS = ("discussions", "events", "resources", "members")
 SECTION_OF = {"post": "discussions", "event": "events", "resource": "resources"}
 
+# The communities that run c together, or the joint space that working group c is in
+_RUN_BY = """SELECT r.community_id FROM community_partners r
+    JOIN communities partner ON partner.community_id = r.community_id AND partner.is_active
+    WHERE r.space_id IN (c.community_id, c.parent_id) AND r.status = 'active'"""
+
 # Which communities (c) the person in parameter {me} can read. NULL: a visitor.
-READABLE_SQL = """(c.visibility = 'public' OR EXISTS (
+READABLE_SQL = f"""(c.visibility = 'public' OR EXISTS (
     SELECT 1 FROM community_members readers
-    WHERE readers.user_id = {me}::uuid AND readers.status = 'active' AND (
+    WHERE readers.user_id = {{me}}::uuid AND readers.status = 'active' AND (
         readers.community_id = c.community_id
-        OR (readers.role IN ('admin', 'owner') AND c.visibility <> 'hidden' AND readers.community_id IN (
-            c.parent_id, (SELECT above.parent_id FROM communities above WHERE above.community_id = c.parent_id))))))"""
+        OR (readers.role IN ('admin', 'owner') AND c.visibility <> 'hidden' AND (
+            readers.community_id IN (c.parent_id, (SELECT above.parent_id FROM communities above WHERE above.community_id = c.parent_id))
+            OR readers.community_id IN ({_RUN_BY}))))))"""
 
 _MEMBER_COUNT = """(SELECT COUNT(*) FROM community_members n JOIN users nu ON nu.id = n.user_id
     WHERE n.community_id = c.community_id AND n.status = 'active' AND nu.status <> 'deleted')"""
@@ -65,7 +74,7 @@ class Access:
     can_moderate: bool     # approve posts, events and resources, write announcements, delete what others wrote
     can_manage: bool       # members and settings
     can_name_admins: bool
-    is_above: bool = False     # looks after it from above: a VOCHE admin, or an admin of the community it is part of
+    is_above: bool = False     # looks after it from above: a VOCHE admin, or an admin of a community it is part of or run by
     was_removed: bool = False  # an admin put them out, here or of the community it is part of
     is_shared: bool = False    # they don't see the community, only one thing that was shared from it (item_access)
 
@@ -99,7 +108,10 @@ async def access_to(
         SELECT c.*, parent.slug AS parent_slug, parent.name AS parent_name, top.name AS top_name,
                m.role AS my_role, m.status AS my_status,
                COALESCE(m.was_removed, FALSE) AS was_removed, COALESCE(above.was_removed, FALSE) AS was_removed_above,
-               COALESCE(above.runs_it, FALSE) AND c.visibility <> 'hidden' AS runs_parent
+               c.visibility <> 'hidden' AND (COALESCE(above.runs_it, FALSE) OR EXISTS (
+                   SELECT 1 FROM community_members p
+                   WHERE p.user_id = $2::uuid AND p.status = 'active' AND p.role = ANY($3::text[]) AND p.community_id IN ({_RUN_BY})
+               )) AS runs_parent
         FROM communities c
         LEFT JOIN community_members m ON m.community_id = c.community_id AND m.user_id = $2::uuid
         LEFT JOIN communities parent ON parent.community_id = c.parent_id
@@ -163,11 +175,12 @@ def _invited(community: Dict[str, Any], token: Optional[str]) -> bool:
 # Reading
 # ======================================================================
 async def list_spaces(conn, user: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Every space this person may know about, their own first. Committees and working groups name what they are in."""
+    """Every space this person may know about, their own first. Committees and working groups name what they are in, and
+    joint spaces who runs them."""
     rows = await conn.fetch(
         f"""
-        SELECT c.slug, c.name, c.short_name, c.description, c.colour, c.icon AS logo, c.visibility, c.joining,
-               c.post_count, c.is_group, c.due_on, c.finished_at, c.language, c.sections_off,
+        SELECT c.community_id, c.slug, c.name, c.short_name, c.description, c.colour, c.icon AS logo, c.visibility, c.joining,
+               c.post_count, c.is_joint, c.is_group, c.due_on, c.finished_at, c.language, c.sections_off,
                {_MEMBER_COUNT} AS member_count, m.status AS my_status,
                CASE WHEN m.status = 'active' THEN m.role END AS my_role,
                parent.slug AS parent_slug, parent.name AS parent_name
@@ -179,7 +192,29 @@ async def list_spaces(conn, user: Optional[Dict[str, Any]]) -> List[Dict[str, An
         """,
         user["id"] if user else None, is_security(user),
     )
-    return [dict(row) for row in rows]
+    partners = await partners_of(conn, [row["community_id"] for row in rows if row["is_joint"]])
+    return [{**dict(row), "partners": [one for one in partners.get(row["community_id"], []) if one["status"] == "active"]} for row in rows]
+
+
+async def partners_of(conn, space_ids: List[Any], user: Optional[Dict[str, Any]] = None) -> Dict[Any, List[Dict[str, Any]]]:
+    """The communities that run each of these joint spaces, and those that were asked to. you_run_it: this person decides
+    for that community."""
+    partners: Dict[Any, List[Dict[str, Any]]] = {}
+    if not space_ids:
+        return partners
+    for row in await conn.fetch(
+        """
+        SELECT r.space_id, r.status, r.since, p.community_id, p.slug, p.name, p.short_name, ($3 OR m.role IS NOT NULL) AS you_run_it
+        FROM community_partners r
+        JOIN communities p ON p.community_id = r.community_id AND p.is_active
+        LEFT JOIN community_members m ON m.community_id = p.community_id AND m.user_id = $2::uuid AND m.status = 'active'
+            AND m.role = ANY($4::text[])
+        WHERE r.space_id = ANY($1::uuid[]) ORDER BY LOWER(p.name)
+        """,
+        space_ids, user["id"] if user else None, is_admin(user), list(MANAGERS),
+    ):
+        partners.setdefault(row["space_id"], []).append(dict(row))
+    return partners
 
 
 async def show_space(conn, slug: str, user: Optional[Dict[str, Any]], invite: Optional[str] = None) -> Dict[str, Any]:
@@ -190,21 +225,25 @@ async def show_space(conn, slug: str, user: Optional[Dict[str, Any]], invite: Op
     if access.community["visibility"] == "hidden" and not access.can_read and not invited:
         raise _not_found()
     community = access.community
-    waiting_requests = 0
+    waiting_requests = waiting_joint = 0
+    partners = (await partners_of(conn, [community["community_id"]], user)).get(community["community_id"], []) if community["is_joint"] else []
     waiting = {"waiting_posts": 0, "waiting_items": 0, "waiting_shares": 0}
     if access.can_manage:
         waiting_requests = await conn.fetchval(
             "SELECT COUNT(*) FROM community_members WHERE community_id = $1 AND status = 'requested'",
             community["community_id"],
         )
+        waiting_joint = await conn.fetchval(f"SELECT COUNT(*) {JOINT_INVITES}", community["community_id"])
     if access.can_moderate:
         waiting = await count_waiting(conn, community["community_id"])
     return {
         **{key: community[key] for key in (
             "community_id", "slug", "name", "short_name", "description", "rules", "colour", "visibility", "joining",
             "post_count", "parent_slug", "parent_name", "top_name", "is_group", "due_on", "finished_at", "outcome",
-            "members_can_share", "language", "sections_off",
+            "members_can_share", "language", "sections_off", "is_joint",
         )},
+        "partners": [one for one in partners if one["status"] == "active"],
+        "invited_partners": [one for one in partners if one["status"] == "invited"] if access.can_manage else [],
         "logo": community["icon"],
         "banner": community["banner"],
         "member_count": await conn.fetchval(
@@ -219,7 +258,15 @@ async def show_space(conn, slug: str, user: Optional[Dict[str, Any]], invite: Op
         "can_manage": access.can_manage,
         "can_name_admins": access.can_name_admins,
         "waiting_requests": waiting_requests,
+        "waiting_joint": waiting_joint,
         **waiting,
+        "joint_count": await conn.fetchval(
+            """
+            SELECT COUNT(*) FROM community_partners r JOIN communities c ON c.community_id = r.space_id AND c.is_active
+            WHERE r.community_id = $1 AND r.status = 'active'
+            """,
+            community["community_id"],
+        ),
         **dict(await conn.fetchrow(  # the ones this person may know about
             """
             SELECT COUNT(*) FILTER (WHERE NOT c.is_group) AS committee_count, COUNT(*) FILTER (WHERE c.is_group) AS group_count
@@ -234,6 +281,11 @@ async def show_space(conn, slug: str, user: Optional[Dict[str, Any]], invite: Op
             community["community_id"], user["id"],
         ) if user else None,
     }
+
+
+# Which joint spaces (c) community $1 was asked to run too
+JOINT_INVITES = """FROM community_partners r JOIN communities c ON c.community_id = r.space_id AND c.is_active
+    WHERE r.community_id = $1 AND r.status = 'invited'"""
 
 
 async def count_waiting(conn, community_id: Any) -> Dict[str, int]:
@@ -446,7 +498,8 @@ async def remove_member(conn, slug: str, manager: Dict[str, Any], user_id: str) 
             """,
             access.community["community_id"], user_id,
         )
-        # They also leave everything in it, except what is hidden: the admins here have no say in that
+        # They also leave everything in it, except what is hidden: the admins here have no say in that. And they stay in
+        # its joint spaces, which others run too
         inside = await conn.fetch(
             """
             UPDATE community_members m SET status = 'removed', role = 'member', was_removed = TRUE, updated_at = NOW()
@@ -490,16 +543,20 @@ async def stop_invite(conn, slug: str, manager: Dict[str, Any]) -> None:
 
 async def change_settings(conn, slug: str, manager: Dict[str, Any], values: Dict[str, Any]) -> None:
     """description, rules, colour, visibility, joining, members_can_share, sections_off and language. name: of a
-    community itself only a VOCHE admin can change it. due_on: only for a working group."""
+    community itself only a VOCHE admin can change it, but its admins choose the one of a joint space. due_on: only for a
+    working group."""
     async with conn.transaction():
         community = (await managed(conn, slug, manager, lock=True)).community
         values = {field: value for field, value in values.items()
                   if (field not in ("name", "members_can_share", "sections_off", "language") or value is not None)
                   and (field != "due_on" or community["is_group"])}
         if values.get("name", community["name"]) != community["name"]:
-            if community["parent_id"] is None and not is_admin(manager):
+            if community["is_joint"]:
+                await joint_name_is_free(conn, values["name"], leave_out=community["community_id"])
+            elif community["parent_id"] is None and not is_admin(manager):
                 raise ApprovalError(400, "NAME_IS_FIXED", "The VOCHE Team chooses the name of a community")
-            await name_is_free(conn, community["parent_id"], values["name"], leave_out=community["community_id"])
+            else:
+                await name_is_free(conn, community["parent_id"], values["name"], leave_out=community["community_id"])
         if values["visibility"] == "hidden":
             values = {**values, "joining": "invite"}
         changed = [field for field, value in values.items() if value != community[field]]
@@ -537,6 +594,11 @@ async def _can_hide(conn, community: Dict[str, Any]) -> None:
     """Whoever sees a committee also sees the community it is in. And a hidden committee is only open to its own people."""
     if await conn.fetchval("SELECT EXISTS (SELECT 1 FROM communities WHERE parent_id = $1)", community["community_id"]):
         raise ApprovalError(409, "HAS_COMMITTEES", "Something with committees or working groups in it can't be hidden")
+    if community["is_joint"]:  # one of them could shut the others out
+        raise ApprovalError(409, "IS_JOINT", "A joint space can't be hidden, because several communities run it")
+    if await conn.fetchval("SELECT EXISTS (SELECT 1 FROM community_partners WHERE community_id = $1)", community["community_id"]):
+        raise ApprovalError(409, "RUNS_JOINT_SPACE", "It runs a joint space, open or closed, or was asked to, and the page of that space shows its name. "
+                                                     "Leave the space or say no first")
     if community["parent_id"] and not await conn.fetchval(
         "SELECT EXISTS (SELECT 1 FROM community_members WHERE community_id = $1 AND role = 'owner' AND status = 'active')",
         community["community_id"],
@@ -565,6 +627,18 @@ async def name_is_free(conn, parent_id: Any, name: str, leave_out: Any = None) -
         parent_id, name, leave_out,
     ):
         raise ApprovalError(409, "NAME_TAKEN", "There is already a committee or working group with this name")
+
+
+async def joint_name_is_free(conn, name: str, leave_out: Any = None) -> None:
+    """Not the name of a community or of another joint space. One that is hidden stays a secret."""
+    if await conn.fetchval(
+        """
+        SELECT EXISTS (SELECT 1 FROM communities WHERE parent_id IS NULL AND LOWER(name) = LOWER($1) AND is_active
+                       AND visibility <> 'hidden' AND community_id IS DISTINCT FROM $2::uuid)
+        """,
+        name, leave_out,
+    ):
+        raise ApprovalError(409, "NAME_TAKEN", "There is already a community or a joint space with this name")
 
 
 def check_due_on(due_on: Optional[date]) -> None:
@@ -685,15 +759,17 @@ async def tell_moderators_waiting(conn, community_id: Any, what: str, title: str
 
 async def in_charge(conn, community_id: Any, roles: Any, leave_out: Any = None) -> List[str]:
     """Who hears that something waits: its people with one of these roles. Where nobody has one: the admins of what it is
-    in, and then of the community above that, unless it is hidden. Empty: nobody but the VOCHE Team."""
+    in, and then of the community above that or those that run it together, unless it is hidden. Empty: nobody but the
+    VOCHE Team."""
     for where, roles in (
         ("m.community_id = c.community_id", roles),
         ("m.community_id = c.parent_id AND c.visibility <> 'hidden'", MANAGERS),
         ("m.community_id = (SELECT parent_id FROM communities WHERE community_id = c.parent_id) AND c.visibility <> 'hidden'", MANAGERS),
+        (f"m.community_id IN ({_RUN_BY}) AND c.visibility <> 'hidden'", MANAGERS),
     ):
         rows = await conn.fetch(
             f"""
-            SELECT m.user_id FROM communities c
+            SELECT DISTINCT m.user_id FROM communities c
             JOIN community_members m ON {where} AND m.status = 'active' AND m.role = ANY($2::text[])
             JOIN users u ON u.id = m.user_id AND u.status = 'active'
             WHERE c.community_id = $1 AND m.user_id IS DISTINCT FROM $3::uuid

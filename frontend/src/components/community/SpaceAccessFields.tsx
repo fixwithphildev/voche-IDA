@@ -4,12 +4,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { JOINING, VISIBILITIES, whoSees } from './spaceInfo';
 
 /** Who can see a community, committee or working group, and how people join it. A hidden one is always by invitation. */
-export function SpaceAccessFields({ id, visibility, joining, above, onChange }: {
+export function SpaceAccessFields({ id, visibility, joining, above, canHide = true, onChange }: {
   id: string;
   visibility: SpaceVisibility;
   joining: SpaceJoining;
-  /** What it is in, if it is in something */
+  /** What it is in, or who runs it together */
   above?: string;
+  /** A joint space is never hidden: one community could shut the others out */
+  canHide?: boolean;
   onChange: (values: { visibility: SpaceVisibility; joining: SpaceJoining }) => void;
 }) {
   const hidden = visibility === 'hidden';
@@ -19,7 +21,7 @@ export function SpaceAccessFields({ id, visibility, joining, above, onChange }: 
         <Label htmlFor={`${id}-visibility`}>Who can see it</Label>
         <Select value={visibility} onValueChange={value => onChange({ visibility: value as SpaceVisibility, joining: value === 'hidden' ? 'invite' : joining })}>
           <SelectTrigger id={`${id}-visibility`} aria-describedby={`${id}-visibility-hint`}><SelectValue /></SelectTrigger>
-          <SelectContent>{(Object.keys(VISIBILITIES) as SpaceVisibility[]).map(key => <SelectItem key={key} value={key}>{VISIBILITIES[key].label}</SelectItem>)}</SelectContent>
+          <SelectContent>{(Object.keys(VISIBILITIES) as SpaceVisibility[]).filter(key => canHide || key !== 'hidden').map(key => <SelectItem key={key} value={key}>{VISIBILITIES[key].label}</SelectItem>)}</SelectContent>
         </Select>
         <p id={`${id}-visibility-hint`} className="text-xs text-muted-foreground">{whoSees(visibility, above)}</p>
       </div>

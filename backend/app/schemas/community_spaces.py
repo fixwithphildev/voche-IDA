@@ -26,6 +26,14 @@ def _known_language(value: str) -> str:
 Language = Annotated[str, AfterValidator(_known_language)]  # ISO code, as es
 
 
+class Partner(BaseModel):
+    """A community that runs a joint space."""
+    slug: str
+    name: str
+    short_name: Optional[str] = None
+    you_run_it: bool = False  # this person decides for that community
+
+
 class SpaceSummary(BaseModel):
     slug: str
     name: str
@@ -48,6 +56,9 @@ class SpaceSummary(BaseModel):
     finished_at: Optional[datetime] = None  # nobody can write in it any more
     language: str = "en"
     sections_off: List[Section] = []  # what it doesn't use
+    # Only for a joint space
+    is_joint: bool = False
+    partners: List[Partner] = []  # who runs it
 
 
 class SpaceDetails(SpaceSummary):
@@ -67,6 +78,9 @@ class SpaceDetails(SpaceSummary):
     members_can_share: bool  # outside this community. Its admins always can
     committee_count: int  # the ones this person may know about
     group_count: int  # working groups, in the same way
+    joint_count: int  # joint spaces that this community runs with others
+    waiting_joint: int  # joint spaces it was asked to run too: for its admins
+    invited_partners: List[Partner] = []  # for the admins of a joint space: who still has to answer
     top_name: Optional[str] = None  # for a working group in a committee: the community the committee is in
     outcome: Optional[str] = None  # what came out of a finished working group
     chat_id: Optional[UUID] = None  # the chat of a working group, for the people in it
@@ -158,10 +172,33 @@ class NewGroup(NewCommittee):
     due_on: Optional[date] = None
 
 
+class NewJointSpace(BaseModel):
+    name: Name
+    description: Description
+    visibility: Literal["public", "listed"] = "listed"
+    joining: Joining = "request"
+    partners: Annotated[List[Annotated[str, StringConstraints(max_length=60)]], Field(min_length=1, max_length=9)]  # the communities to ask
+
+
 class CommitteeAddress(BaseModel):
     slug: str
     name: str
     is_group: bool = False
+    is_joint: bool = False
+
+
+class JointInvitation(BaseModel):
+    """To run a joint space too."""
+    slug: str
+    name: str
+    description: Optional[str] = None
+    visibility: Visibility
+    run_by: List[str]
+    asked_at: datetime
+
+
+class PartnerInvitation(BaseModel):
+    slug: Annotated[str, StringConstraints(max_length=60)]
 
 
 class GroupResult(BaseModel):

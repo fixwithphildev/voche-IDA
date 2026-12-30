@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Plus, Users } from 'lucide-react';
 import { useClosedCommittees, useReopenCommittee, useSpaces } from '../../hooks/useCommunitySpaces';
-import type { Space } from '../../services/communitySpaceService';
+import type { CommitteeAddress, Space } from '../../services/communitySpaceService';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import { Skeleton } from '../ui/skeleton';
@@ -40,21 +40,22 @@ export function SpaceCommittees({ space, groups = false }: { space: Space; group
           {sorted.map(other => <li key={other.slug} className="grid min-w-0"><SpaceCard space={other} /></li>)}
         </ul>
       )}
-      {space.can_manage && <Closed slug={space.slug} groups={groups} />}
+      {space.can_manage && <ClosedSpaces slug={space.slug} kinds={`${kind}s`} which={one => one.is_group === groups && !one.is_joint} />}
       {making && <NewCommitteeDialog space={space} isGroup={groups} open onClose={() => setMaking(false)} />}
     </div>
   );
 }
 
-function Closed({ slug, groups }: { slug: string; groups: boolean }) {
+/** kinds: "committees" */
+export function ClosedSpaces({ slug, kinds, which }: { slug: string; kinds: string; which: (one: CommitteeAddress) => boolean }) {
   const { data = [] } = useClosedCommittees(slug);
   const reopen = useReopenCommittee(slug);
-  const closed = data.filter(one => one.is_group === groups);
+  const closed = data.filter(which);
   if (closed.length === 0) return null;
   return (
     <Card className="space-y-4 p-6">
       <div>
-        <h2 className="text-lg font-semibold">Closed {groups ? 'working groups' : 'committees'}</h2>
+        <h2 className="text-lg font-semibold">Closed {kinds}</h2>
         <p className="text-sm text-muted-foreground">Only the admins see this list. Nothing in them was deleted, and their members are the same.</p>
       </div>
       <ul className="space-y-3">

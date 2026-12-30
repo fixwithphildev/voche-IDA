@@ -89,7 +89,7 @@ async def count_applications(conn) -> int:
 
 
 async def overview(conn) -> Dict[str, Any]:
-    """Who asks, the oldest first, and every community that isn't inside another one."""
+    """Who asks, the oldest first, and every community that isn't inside another one, or run by several together."""
     waiting = await conn.fetch(
         f"""
         SELECT a.*, COALESCE(NULLIF(TRIM(u.display_name), ''), 'A member') AS display_name, u.email,
@@ -105,7 +105,7 @@ async def overview(conn) -> Dict[str, Any]:
         FROM communities c
         LEFT JOIN community_members m ON m.community_id = c.community_id AND m.status = 'active'
         LEFT JOIN users u ON u.id = m.user_id AND u.status <> 'deleted'
-        WHERE c.slug IS NOT NULL AND c.parent_id IS NULL
+        WHERE c.slug IS NOT NULL AND c.parent_id IS NULL AND NOT c.is_joint
         GROUP BY c.community_id ORDER BY c.is_active DESC, LOWER(c.name)
         """
     )
@@ -187,7 +187,7 @@ async def decide(
 async def set_hosting(conn, admin: Dict[str, Any], slug: str, hosting: str) -> None:
     async with conn.transaction():
         community = await conn.fetchrow(
-            "SELECT community_id, name, hosting FROM communities WHERE slug = $1 AND parent_id IS NULL FOR UPDATE", slug
+            "SELECT community_id, name, hosting FROM communities WHERE slug = $1 AND parent_id IS NULL AND NOT is_joint FOR UPDATE", slug
         )
         if not community:
             raise ApprovalError(404, "NOT_FOUND", "We couldn't find this community")

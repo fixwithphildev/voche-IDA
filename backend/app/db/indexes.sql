@@ -186,8 +186,9 @@ COMMENT ON INDEX idx_trial_alerts_alert_frequency IS 'Schedule notifications by 
 CREATE INDEX idx_communities_type ON communities(type);
 CREATE INDEX idx_communities_is_active ON communities(is_active) WHERE is_active = TRUE;
 CREATE UNIQUE INDEX uq_communities_slug ON communities(slug);
-CREATE UNIQUE INDEX uq_communities_name ON communities(name) WHERE parent_id IS NULL;
+CREATE UNIQUE INDEX uq_communities_name ON communities(name) WHERE parent_id IS NULL AND NOT is_joint;
 CREATE INDEX idx_communities_parent ON communities(parent_id) WHERE parent_id IS NOT NULL;
+CREATE INDEX idx_community_partners_community ON community_partners(community_id, status);
 CREATE INDEX idx_community_applications_user ON community_applications(user_id, submitted_at DESC);
 CREATE UNIQUE INDEX uq_community_applications_pending ON community_applications(user_id) WHERE status = 'pending';
 CREATE INDEX idx_community_members_user ON community_members(user_id);

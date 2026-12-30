@@ -34,7 +34,9 @@ export default function Community() {
   const { data: communities = [], isLoading: isLoadingCommunities } =
     useCommunities();
   const { data: allSpaces = [] } = useSpaces();
-  const spaces = allSpaces.filter((space) => !space.parent_slug);
+  const spaces = allSpaces.filter((space) => !space.parent_slug && !space.is_joint);
+  // One that no other community said yes to yet is only for the people in it
+  const joint = allSpaces.filter((space) => space.is_joint && (space.partners.length > 1 || space.my_status === 'active'));
   // The others are on the page of their community
   const mine = allSpaces.filter((space) => space.parent_slug && ['active', 'requested'].includes(space.my_status ?? ''));
   const myOwn = [
@@ -172,6 +174,18 @@ export default function Community() {
           </div>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {spaces.map((space) => <SpaceCard key={space.slug} space={space} />)}
+          </div>
+        </section>
+      )}
+
+      {joint.length > 0 && (
+        <section aria-labelledby="joint-title" className="space-y-4">
+          <div>
+            <h2 id="joint-title" className="text-xl font-semibold">Joint spaces</h2>
+            <p className="text-sm text-muted-foreground">Two or more communities run each of these together. You can join one without being a member of those communities.</p>
+          </div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {joint.map((space) => <SpaceCard key={space.slug} space={space} />)}
           </div>
         </section>
       )}

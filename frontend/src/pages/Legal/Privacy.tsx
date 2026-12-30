@@ -61,7 +61,8 @@ const SECTIONS: LegalSection[] = [
           without an account. In other communities, only the members and the VOCHE Team can read them, and see the
           events and resources that belong to that community. A community can have committees and working groups,
           which work in the same way. What is in them can also be read by the admins of the community and the committee
-          they are in, unless they are hidden. A working group also has a chat, which only its members can read. Please
+          they are in, unless they are hidden. Two or more communities can also run a joint space together: the admins of
+          each of them can read what is in it. A working group also has a chat, which only its members can read. Please
           don't put anything there that you want to keep private.
         </p>
         <p>
@@ -119,7 +120,7 @@ const SECTIONS: LegalSection[] = [
     body: (
       <ul>
         <li><strong>Everyone:</strong> your posts and comments in the open forum and in public communities, and a post that you share with everyone, with your display name, your picture and the files you attached. We show how many people reacted to a post, but not who. If you are a member of an organisation or working group on VOCHE, its member list shows your display name, your role and when you joined, but not your email address. You can leave these lists under "Privacy & Security" on your dashboard.</li>
-        <li><strong>The members of a community, committee or working group you join:</strong> your display name, picture and role there, when you joined, whether you are a verified health worker, and what you write in it, with the files you attached. Its moderators also see your name on the events and resources you send in. Its admins also see what you write to them when you ask to join. In a committee or working group that isn't hidden, the admins of the community and the committee it is in can see all this too. So can the VOCHE Team, everywhere.</li>
+        <li><strong>The members of a community, committee, working group or joint space you join:</strong> your display name, picture and role there, when you joined, whether you are a verified health worker, and what you write in it, with the files you attached. Its moderators also see your name on the events and resources you send in. Its admins also see what you write to them when you ask to join. In a committee or working group that isn't hidden, the admins of the community and the committee it is in can see all this too, and in a joint space the admins of each community that runs it. So can the VOCHE Team, everywhere.</li>
         <li><strong>The VOCHE admins:</strong> your request for a community, with your name and email address. If they say yes, what you wrote about its purpose is shown on its page.</li>
         <li><strong>Signed-in members:</strong> the Requests you publish. Answers to a Request are seen by the person who posted it and the VOCHE Team.</li>
         <li><strong>The people directory:</strong> you are only in it if you ask for it, and you can leave at any time. Signed-in members then see your display name, picture, the kind of member you are (for example patient), whether you are verified, the organisations you show and what you wrote for it. They never see your email address, health condition or licence number there. The VOCHE Team reads your profile first. Companies can't find patients or caregivers there, and people you blocked can't find you.</li>

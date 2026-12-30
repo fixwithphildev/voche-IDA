@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAuthContext } from '../contexts/AuthContext';
-import { communitySpaceService as service, type CommitteeAddress, type NewCommittee, type NewGroup, type SpaceRole, type SpaceSettings } from '../services/communitySpaceService';
+import { communitySpaceService as service, type CommitteeAddress, type NewCommittee, type NewGroup, type NewJointSpace, type SpaceRole, type SpaceSettings } from '../services/communitySpaceService';
 import { useErrorHandler } from './useErrorHandler';
 import { MESSAGING_KEY } from './useMessaging';
 import { cutToStrip } from '../utils/imageUtils';
@@ -36,6 +36,11 @@ export function useSpaceRequests(slug: string) {
 /** Only for the admins of the community. */
 export function useClosedCommittees(slug: string) {
   return useQuery({ queryKey: [...KEY, slug, 'closed-committees'], queryFn: () => service.closedCommittees(slug) });
+}
+
+/** Only for the admins of the community: which joint spaces it was asked to run too. */
+export function useJointInvitations(slug: string) {
+  return useQuery({ queryKey: [...KEY, slug, 'joint-invitations'], queryFn: () => service.jointInvitations(slug) });
 }
 
 export function useWaitingPosts(slug: string) {
@@ -111,6 +116,27 @@ export const useCreateCommittee = (slug: string) => useSpaceChange(
 
 export const useCreateGroup = (slug: string) => useSpaceChange(
   (group: NewGroup) => service.createGroup(slug, group), 'The working group is ready. You are its owner.', 'Could not make the working group. Please try again.',
+);
+
+export const useCreateJoint = (slug: string) => useSpaceChange(
+  (space: NewJointSpace) => service.createJoint(slug, space),
+  (_, { partners }) => `The space is ready. We asked ${partners.length === 1 ? 'the other community' : 'the other communities'}.`,
+  'Could not make the space. Please try again.',
+);
+
+export const useAnswerJoint = (slug: string) => useSpaceChange(
+  ({ space, accept }: { space: string; accept: boolean }) => service.answerJoint(slug, space, accept),
+  (_, { accept }) => (accept ? 'Your community helps to run it now' : 'You said no'),
+  'Could not save your answer. Please try again.',
+);
+
+export const useAskPartner = (space: string) => useSpaceChange(
+  (community: string) => service.askPartner(space, community), 'We asked its admins', 'Could not ask this community. Please try again.',
+);
+
+export const useRemovePartner = (space: string) => useSpaceChange(
+  ({ slug }: { slug: string; leaves: boolean }) => service.removePartner(space, slug),
+  (_, { leaves }) => (leaves ? 'Your community no longer runs it' : 'The invitation is taken back'), 'That did not work. Please try again.',
 );
 
 /** goAway: leaves its page, which no longer exists. */

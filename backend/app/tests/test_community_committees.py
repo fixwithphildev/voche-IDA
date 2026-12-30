@@ -46,7 +46,7 @@ async def chair(client, setup_test_db):
 # ----------------------------------------------------------------------
 async def test_an_admin_makes_a_committee(client, people, ida):  # noqa: F811
     res = await call(client, "POST", "/ida/committees", people["admin"], json=NEW)
-    assert res.status_code == 201 and res.json() == {"slug": "ida-vaccines-committee", "name": "Vaccines Committee", "is_group": False}
+    assert res.status_code == 201 and res.json() == {"slug": "ida-vaccines-committee", "name": "Vaccines Committee", "is_group": False, "is_joint": False}
 
     space = await show(client, people["admin"], "ida-vaccines-committee")
     assert (space["my_role"], space["parent_slug"], space["parent_name"]) == ("owner", "ida", "Space ida")
@@ -255,7 +255,7 @@ async def test_closing_and_opening_again(client, people, ida, chair):  # noqa: F
     assert (await call(client, "GET", "/ida/closed-committees", people["moderator"])).status_code == 403
     assert (await call(client, "POST", "/ida/closed-committees/vaccines", people["moderator"])).status_code == 403
     closed = (await call(client, "GET", "/ida/closed-committees", people["owner"])).json()
-    assert closed == [{"slug": "vaccines", "name": "Space vaccines", "is_group": False}]
+    assert closed == [{"slug": "vaccines", "name": "Space vaccines", "is_group": False, "is_joint": False}]
     assert (await call(client, "POST", "/ida/closed-committees/vaccines", people["owner"])).status_code == 204
     assert (await call(client, "POST", "/ida/closed-committees/vaccines", people["owner"])).status_code == 404
     assert (await show(client, people["member"], "vaccines"))["my_role"] == "member"

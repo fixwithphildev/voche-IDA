@@ -5,7 +5,7 @@ import { languageName } from '../../utils/places';
 import { Badge } from '../ui/badge';
 import { Card } from '../ui/card';
 import { CardLink } from '../ui/CardLink';
-import { count, JOINING, progressOf, ROLES, VISIBILITIES } from './spaceInfo';
+import { count, JOINING, namesAbove, progressOf, ROLES, VISIBILITIES } from './spaceInfo';
 import { SpaceLogo } from './SpaceLogo';
 
 /** One community in the list: who it is, who can read it, and whether you are in it or how you can join. */
@@ -25,6 +25,7 @@ export function SpaceCard({ space, showParent = false }: { space: SpaceSummary; 
             <CardLink to={`/community/${space.slug}`}>{space.name}</CardLink>
           </h3>
           {showParent && space.parent_name && <p className="text-xs text-muted-foreground">{space.parent_name}</p>}
+          {space.is_joint && <p className="break-words text-xs text-muted-foreground">Run by {namesAbove(...space.partners.map(partner => partner.short_name || partner.name))}</p>}
         </div>
       </div>
       {space.description && <p className="line-clamp-3 text-sm text-muted-foreground">{space.description}</p>}

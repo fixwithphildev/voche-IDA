@@ -1,5 +1,5 @@
 import { EyeOff, Globe, Lock, type LucideIcon } from 'lucide-react';
-import type { SpaceColour, SpaceJoining, SpaceRole, SpaceVisibility } from '../../services/communitySpaceService';
+import type { Partner, SpaceColour, SpaceJoining, SpaceRole, SpaceVisibility } from '../../services/communitySpaceService';
 
 /** The colour an admin can choose for their community. White text can be read on each of them. */
 export const COLOURS: Record<SpaceColour, { label: string; background: string }> = {
@@ -25,14 +25,20 @@ export const VISIBILITIES: Record<SpaceVisibility, { label: string; hint: string
   hidden: { label: 'Hidden', hint: 'Only its members and the VOCHE Team know that it exists.', icon: EyeOff },
 };
 
-/** What a visibility means. above: what a committee or working group is in, whose admins count too. */
+/** What a visibility means. above: what it is in or who runs it, whose admins count too. */
 export const whoSees = (visibility: SpaceVisibility, above?: string) =>
   !above || visibility === 'public' ? VISIBILITIES[visibility].hint
     : visibility === 'listed' ? `Everyone sees that it exists. Only its members and the admins of ${above} see the discussions, events and resources.`
       : `Only its members and the VOCHE Team know that it exists. The admins of ${above} can't see it.`;
 
+const list = new Intl.ListFormat('en-GB', { type: 'conjunction' });
+
 /** "One Health Committee and Infectious Disease Alliance" */
-export const namesAbove = (...names: (string | null | undefined)[]) => names.filter(Boolean).join(' and ');
+export const namesAbove = (...names: (string | null | undefined)[]) => list.format(names.filter((name): name is string => !!name));
+
+/** Whose admins can also do there what an owner can: of what it is in, or of the communities that run it together */
+export const aboveOf = (space: { parent_name?: string | null; top_name?: string | null; partners: Partner[] }) =>
+  namesAbove(space.parent_name, space.top_name, ...space.partners.map(partner => partner.name));
 
 /** card: on the card of a community, for people who are not in it */
 export const JOINING: Record<SpaceJoining, { label: string; hint: string; card: string }> = {
@@ -42,8 +48,8 @@ export const JOINING: Record<SpaceJoining, { label: string; hint: string; card: 
 };
 
 /** What to call it in a sentence */
-export const kindOf = (space: { parent_slug?: string | null; is_group?: boolean }) =>
-  space.is_group ? 'working group' : space.parent_slug ? 'committee' : 'community';
+export const kindOf = (space: { parent_slug?: string | null; is_group?: boolean; is_joint?: boolean }) =>
+  space.is_joint ? 'joint space' : space.is_group ? 'working group' : space.parent_slug ? 'committee' : 'community';
 
 const dayText = (moment: string) => new Date(moment).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 

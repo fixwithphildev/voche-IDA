@@ -113,7 +113,7 @@ function Welcome() {
 
 function Communities() {
   const { data = [], isLoading, error } = useSpaces();
-  const spaces = data.filter(space => !space.parent_slug); // committees are on the page of their community
+  const spaces = data.filter(space => !space.parent_slug && !space.is_joint); // the others are on the page of their community
   return (
     <Section title="The communities" text="Each one decides who can read it and how people join." all={{ to: '/community', label: 'All communities' }}>
       {isLoading ? <Loading className="h-44" />

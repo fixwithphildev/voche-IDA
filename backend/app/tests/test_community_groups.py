@@ -61,7 +61,7 @@ async def in_chat(client, user, chat_id) -> set:
 # ----------------------------------------------------------------------
 async def test_an_admin_makes_a_group(client, people, ida):  # noqa: F811
     res = await call(client, "POST", "/ida/groups", people["admin"], json=NEW)
-    assert res.status_code == 201 and res.json() == {"slug": GROUP, "name": "Position paper", "is_group": True}
+    assert res.status_code == 201 and res.json() == {"slug": GROUP, "name": "Position paper", "is_group": True, "is_joint": False}
     space = await show(client, people["admin"], GROUP)
     assert (space["is_group"], space["due_on"], space["finished_at"], space["my_role"]) == (True, SOON, None, "owner")
     assert (space["parent_slug"], space["visibility"], space["joining"]) == ("ida", "listed", "request")
@@ -222,7 +222,7 @@ async def test_closing_a_committee_takes_its_groups_along(client, people, ida, c
 
     # And brings them back, but not the one that was closed before
     closed = (await call(client, "GET", "/ida/closed-committees", people["admin"])).json()
-    assert closed == [{"slug": "vaccines", "name": "Space vaccines", "is_group": False}]
+    assert closed == [{"slug": "vaccines", "name": "Space vaccines", "is_group": False, "is_joint": False}]
     assert (await call(client, "POST", "/ida/closed-committees/vaccines", people["admin"])).status_code == 204
     messages = (await chat(client, people["member"], chat_id, path="/messages")).json()["data"]
     assert [m["body"] for m in messages] == ["Who writes the first part?"]
@@ -230,7 +230,7 @@ async def test_closing_a_committee_takes_its_groups_along(client, people, ida, c
     assert "Closed before is open again" not in await told(chair)
     assert (await call(client, "GET", f"/{earlier}", chair)).status_code == 404
     assert (await call(client, "GET", "/vaccines/closed-committees", chair)).json() == [
-        {"slug": earlier, "name": "Closed before", "is_group": True}]
+        {"slug": earlier, "name": "Closed before", "is_group": True, "is_joint": False}]
     logged = await fetch("SELECT action FROM audit_logs WHERE action LIKE 'community.%closed' ORDER BY created_at")
     assert [r["action"] for r in logged] == ["community.group_closed", "community.committee_closed"]
 

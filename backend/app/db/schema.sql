@@ -556,6 +556,7 @@ CREATE TABLE communities (
     invite_token VARCHAR(64),
     invite_expires_at TIMESTAMPTZ,
     parent_id UUID REFERENCES communities(community_id), -- a committee, board or team inside that community (migration 043)
+    is_joint BOOLEAN NOT NULL DEFAULT FALSE,      -- the communities in community_partners run it together (migration 052)
 
     -- A working group: a small space in a community or a committee to get one thing done (migration 044)
     is_group BOOLEAN NOT NULL DEFAULT FALSE,
@@ -595,6 +596,9 @@ CREATE TABLE communities (
     CONSTRAINT check_community_group CHECK (
         CASE WHEN is_group THEN parent_id IS NOT NULL ELSE due_on IS NULL AND finished_at IS NULL AND outcome IS NULL END
     ),
+    CONSTRAINT check_community_joint CHECK (
+        NOT is_joint OR (slug IS NOT NULL AND parent_id IS NULL AND visibility <> 'hidden')
+    ),
     CONSTRAINT check_community_sections CHECK (sections_off <@ ARRAY['discussions', 'events', 'resources', 'members']),
     CONSTRAINT check_community_hosting CHECK (hosting IN ('own', 'member', 'fee'))
 );
@@ -623,6 +627,24 @@ CREATE TABLE community_members (
     PRIMARY KEY (community_id, user_id),
     CONSTRAINT check_community_member_role CHECK (role IN ('guest', 'member', 'moderator', 'admin', 'owner')),
     CONSTRAINT check_community_member_status CHECK (status IN ('active', 'requested', 'removed'))
+);
+
+
+-- -----------------------------------------------------------------------------
+-- community_partners: Which communities run a joint space together (migration 052)
+-- -----------------------------------------------------------------------------
+-- Status: invited waits until an admin of that community says yes. active runs the space, with the same say as the others.
+-- A no, or leaving, deletes the row.
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE community_partners (
+    space_id UUID NOT NULL REFERENCES communities(community_id) ON DELETE CASCADE,
+    community_id UUID NOT NULL REFERENCES communities(community_id) ON DELETE CASCADE,
+    status VARCHAR(20) NOT NULL DEFAULT 'invited',
+    since TIMESTAMPTZ NOT NULL DEFAULT NOW(),     -- the invitation, or the yes
+    PRIMARY KEY (space_id, community_id),
+    CONSTRAINT check_community_partner_status CHECK (status IN ('invited', 'active')),
+    CONSTRAINT check_community_partner_other CHECK (space_id <> community_id)
 );
 
 

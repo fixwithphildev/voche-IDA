@@ -19,6 +19,7 @@ import type { Space, SpaceColour, SpaceSection, SpaceSettings, WaitingPost } fro
 import { pictureUrl } from '../../utils/pictureUrl';
 import { isAdmin } from '../../utils/userTypes';
 import { ConfirmDialog } from './ConfirmDialog';
+import { JointPartners } from './JointPartners';
 import { LanguageSelect } from './LanguageSelect';
 import { VerifiedHcpBadge } from './ModerationBadges';
 import { PostFiles } from './PostFiles';
@@ -26,7 +27,7 @@ import { PublishOrNot } from './PublishOrNot';
 import { ReceivedShares } from './ReceivedShares';
 import { SpaceAccessFields } from './SpaceAccessFields';
 import { SpaceBanner } from './SpaceBanner';
-import { COLOURS, kindOf, namesAbove, today } from './spaceInfo';
+import { aboveOf, COLOURS, kindOf, today } from './spaceInfo';
 import { SpaceLogo } from './SpaceLogo';
 import { initials } from './SpaceMembers';
 import { WaitingItems } from './WaitingItems';
@@ -55,9 +56,13 @@ export function SpaceManage({ space }: { space: Space }) {
           <ReceivedShares community={space.slug} back={{ path: `/community/${space.slug}?tab=manage`, name: space.name }} />
         </Section>
       )}
+      {space.can_manage && space.is_joint && (
+        <Section title="Who runs it" text="The admins of each of these communities can do here what an owner can."><JointPartners space={space} /></Section>
+      )}
       {space.can_manage && <><Requests space={space} /><Settings space={space} /></>}
       {space.can_manage && space.is_group && <Finish space={space} />}
-      {(space.parent_slug ? space.can_name_admins : isAdmin(user)) && <Close space={space} />}
+      {/* While several communities run a joint space, none closes it for the others */}
+      {(isAdmin(user) || (space.can_name_admins && (space.is_joint ? space.partners.length < 2 : !!space.parent_slug))) && <Close space={space} />}
     </div>
   );
 }
@@ -188,7 +193,7 @@ const SECTIONS: Record<SpaceSection, { label: string; hint?: string }> = {
 
 function Settings({ space }: { space: Space }) {
   const { user } = useAuthContext();
-  const canRename = !!space.parent_slug || isAdmin(user);
+  const canRename = !!space.parent_slug || space.is_joint || isAdmin(user);
   // The chat of a working group shows who is in it
   const sections = (Object.keys(SECTIONS) as SpaceSection[]).filter(section => !space.is_group || section !== 'members');
   const [form, setForm] = useState<SpaceSettings>({
@@ -241,7 +246,7 @@ function Settings({ space }: { space: Space }) {
           <Textarea id="space-rules" value={form.rules} onChange={e => set('rules', e.target.value)} maxLength={5000} className="min-h-[90px]" />
         </div>
         <SpaceAccessFields
-          id="space" visibility={form.visibility} joining={form.joining} above={namesAbove(space.parent_name, space.top_name)}
+          id="space" visibility={form.visibility} joining={form.joining} canHide={!space.is_joint} above={aboveOf(space)}
           onChange={access => setForm(old => ({ ...old, ...access }))}
         />
         {form.visibility === 'hidden' ? space.visibility !== 'hidden' && (
@@ -334,16 +339,18 @@ function Finish({ space }: { space: Space }) {
   );
 }
 
-/** A committee or a working group: what it is in stays. A whole community: only a VOCHE admin closes it. */
+/** A committee or a working group: what it is in stays. A whole community: only a VOCHE admin closes it. A joint space: the
+ * last community that runs it. */
 function Close({ space }: { space: Space }) {
   const [asking, setAsking] = useState(false);
   const navigate = useNavigate();
   const close = useCloseSpace(space.slug, () => navigate(space.parent_slug ? `/community/${space.parent_slug}?tab=${space.is_group ? 'groups' : 'committees'}` : '/community'));
+  const above = space.is_joint ? 'one of the communities that run it' : space.parent_name;
   const inside = [space.committee_count > 0 && 'committees', space.group_count > 0 && 'working groups'].filter(Boolean).join(' and ');
   return (
     <Section
       title={`Close this ${kindOf(space)}`}
-      text={`Nobody can open it any more, and its members get a notification. Nothing is deleted: ${space.visibility === 'hidden' || !space.parent_slug ? 'a VOCHE admin' : `an admin of ${space.parent_name}`} can open it again.`}
+      text={`Nobody can open it any more, and its members get a notification. Nothing is deleted: ${space.visibility === 'hidden' || !above ? 'a VOCHE admin' : `an admin of ${above}`} can open it again.`}
     >
       <Button variant="outline" className="cursor-pointer" onClick={() => setAsking(true)}>Close it</Button>
       <ConfirmDialog

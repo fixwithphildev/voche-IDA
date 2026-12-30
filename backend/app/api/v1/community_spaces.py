@@ -1,5 +1,5 @@
-"""Communities with a space of their own, and the committees and working groups in them: who may do what is decided in
-community_space_service and community_committee_service."""
+"""Communities with a space of their own, the committees and working groups in them, and joint spaces: who may do what is
+decided in community_space_service, community_committee_service and community_joint_service."""
 from contextlib import contextmanager
 from typing import List, Optional
 from uuid import UUID
@@ -9,10 +9,11 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, 
 from app.api.dependencies.connections import get_connection
 from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_optional, member_middleware
 from app.schemas.community_spaces import (
-    CommitteeAddress, GroupResult, Invite, JoinRequest, JoinResponse, NewCommittee, NewGroup, PinRequest, PostDecision, RequestDecision,
-    RequestsResponse, RoleChange, SpaceDetails, SpaceMemberList, SpaceSettings, SpaceSummary, WaitingPost,
+    CommitteeAddress, GroupResult, Invite, JoinRequest, JoinResponse, JointInvitation, NewCommittee, NewGroup, NewJointSpace,
+    PartnerInvitation, PinRequest, PostDecision, RequestDecision, RequestsResponse, RoleChange, SpaceDetails, SpaceMemberList, SpaceSettings, SpaceSummary, WaitingPost,
 )
 from app.services import community_committee_service as committees
+from app.services import community_joint_service as joint
 from app.services import community_space_service as spaces
 from app.services.approval_service import ApprovalError
 from app.services.avatar_service import delete_avatar, save_avatar
@@ -190,7 +191,7 @@ async def resume_group(slug: str, conn=Depends(get_connection), user: dict = Dep
 
 @router.get("/{slug}/closed-committees", response_model=List[CommitteeAddress])
 async def list_closed_committees(slug: str, conn=Depends(get_connection), user: dict = Depends(auth_middleware)):
-    """The closed committees and working groups in it."""
+    """The closed committees and working groups in it, and the joint spaces it runs."""
     with _refusals():
         return await committees.list_closed(conn, slug, user)
 
@@ -206,6 +207,43 @@ async def close_committee(slug: str, conn=Depends(get_connection), user: dict = 
     """Nobody can open it any more. Nothing is deleted, so it can be opened again."""
     with _refusals():
         await committees.close(conn, slug, user)
+
+
+# ── Joint spaces, run by several communities ────────────────────────────────
+@router.post("/{slug}/joint", response_model=CommitteeAddress, status_code=status.HTTP_201_CREATED)
+async def create_joint_space(slug: str, request: NewJointSpace, conn=Depends(get_connection), user: dict = Depends(member_middleware)):
+    """A space that this community runs with others, once they say yes. Whoever makes it is its first owner."""
+    with _refusals():
+        return await joint.create(conn, slug, user, request.model_dump(exclude={"partners"}), request.partners)
+
+
+@router.get("/{slug}/joint-invitations", response_model=List[JointInvitation])
+async def list_joint_invitations(slug: str, conn=Depends(get_connection), user: dict = Depends(auth_middleware)):
+    """The spaces that other communities want to run together with this one."""
+    with _refusals():
+        return await joint.invitations(conn, slug, user)
+
+
+@router.post("/{slug}/joint-invitations/{space}", status_code=status.HTTP_204_NO_CONTENT)
+async def answer_joint_invitation(
+    slug: str, space: str, request: RequestDecision, conn=Depends(get_connection), user: dict = Depends(member_middleware)
+):
+    with _refusals():
+        await joint.answer(conn, slug, user, space, request.accept)
+
+
+@router.post("/{slug}/partners", status_code=status.HTTP_204_NO_CONTENT)
+async def ask_partner(slug: str, request: PartnerInvitation, conn=Depends(get_connection), user: dict = Depends(member_middleware)):
+    """Ask another community to run this joint space too."""
+    with _refusals():
+        await joint.ask_another(conn, slug, user, request.slug)
+
+
+@router.delete("/{slug}/partners/{community}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_partner(slug: str, community: str, conn=Depends(get_connection), user: dict = Depends(member_middleware)):
+    """Take an invitation back, or stop running this joint space with your own community."""
+    with _refusals():
+        await joint.take_out(conn, slug, user, community)
 
 
 # ── Posts, for its moderators ───────────────────────────────────────────────
