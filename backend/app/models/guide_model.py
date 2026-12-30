@@ -2,7 +2,7 @@
 from typing import Any, Dict, List, Optional, Sequence
 
 from app.core.roles import HEALTH_WORKER
-from app.models.topic_model import TopicModel
+from app.models.topic_model import TopicModel, guide_label
 from app.services.ordering import Viewer, fit_order_sql
 
 # The columns an admin writes
@@ -14,9 +14,9 @@ FIELDS = (
 WORDS_PER_MINUTE = 200
 
 # What a card shows. A card carries at most 10 topics (BlockTags).
-_CARD = """
+_CARD = f"""
     g.id, g.slug, g.title, g.reading_time_mins, g.last_reviewed_at, g.is_universal_trial_guide,
-    g.place_codes, g.language, g.audience, g.trust_label,
+    g.place_codes, g.language, g.audience, {guide_label('g')},
     ARRAY(SELECT bt.topic_id FROM block_topics bt
           WHERE bt.block_type = 'guide' AND bt.block_id = g.id ORDER BY bt.topic_id LIMIT 10) AS topic_ids
 """
@@ -87,7 +87,8 @@ class GuideModel:
         rows = await self.conn.fetch(
             """
             SELECT u.id, u.display_name AS name,
-                   COALESCE(NULLIF(btrim(up.specialization), ''), 'Health worker') AS role_title
+                   COALESCE(CASE WHEN COALESCE(up.profile_visibility, 'public') = 'public'
+                                 THEN NULLIF(btrim(up.specialization), '') END, 'Health worker') AS role_title
             FROM guide_reviewers gr
             JOIN users u ON u.id = gr.user_id
             LEFT JOIN user_profiles up ON up.user_id = u.id
@@ -112,6 +113,24 @@ class GuideModel:
             guide_id, list(set(user_ids)),
         )
 
+    async def pin_to_trial(self, trial_id: Any, guide_ids: Sequence[Any]) -> bool:
+        """Replace the trial's pinned guides, shown in the order given.
+        False, changing nothing, unless every id is a published guide."""
+        ids = list(dict.fromkeys(guide_ids))
+        async with self.conn.transaction():
+            found = await self.conn.fetchval(
+                "SELECT COUNT(*) FROM guides WHERE id = ANY($1::uuid[]) AND status = 'published'", ids,
+            )
+            if found != len(ids):
+                return False
+            await self.conn.execute("DELETE FROM trial_guides WHERE trial_id = $1", trial_id)
+            await self.conn.execute(
+                "INSERT INTO trial_guides (trial_id, guide_id, display_order) "
+                "SELECT $1, guide_id, position FROM unnest($2::uuid[]) WITH ORDINALITY AS u(guide_id, position)",
+                trial_id, ids,
+            )
+        return True
+
     async def create(self, fields: Dict[str, Any], author_id: Any) -> Any:
         """The new guide's id."""
         values = {**fields, "reading_time_mins": fields["reading_time_mins"] or reading_time(fields["body_markdown"])}
@@ -130,6 +149,8 @@ class GuideModel:
             values.setdefault("reading_time_mins", reading_time(values["body_markdown"]))
         names = [name for name in FIELDS if name in values]
         assignments = "".join(f"{name} = ${i}, " for i, name in enumerate(names, start=2))
+        if values.get("mark_reviewed"):
+            assignments += "last_reviewed_at = NOW(), "
         found = await self.conn.fetchval(
             f"UPDATE guides SET {assignments}updated_at = NOW() WHERE id = $1 RETURNING id",
             guide_id, *[values[name] for name in names],

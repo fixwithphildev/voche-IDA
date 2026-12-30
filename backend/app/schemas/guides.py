@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, StringConstraints
 
-from app.schemas.blocks import Audience, BlockLabels, BlockTags
+from app.schemas.blocks import Audience, BlockLabels, BlockTags, TrustLabel
 from app.schemas.topics import TopicCard
 
 GuideStatus = Literal["draft", "published", "archived"]
@@ -17,6 +17,7 @@ _Body = Annotated[str, StringConstraints(min_length=1, max_length=100_000)]
 
 
 class GuideCard(BlockLabels):
+    trust_label: Optional[TrustLabel] = None  # only where a reviewer is named
     id: UUID
     slug: str
     title: str
@@ -60,3 +61,9 @@ class GuideUpdate(BlockTags):
     patient_coauthored: bool = None
     status: GuideStatus = None
     reviewer_ids: List[UUID] = Field(None, max_length=20)
+    mark_reviewed: bool = False  # true records that the guide was reviewed again now
+
+
+class TrialGuides(BaseModel):
+    """The guides pinned to a trial, first one first."""
+    guide_ids: List[UUID] = Field(max_length=50)

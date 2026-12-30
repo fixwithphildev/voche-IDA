@@ -39,7 +39,7 @@ from app.schemas.clinical import (
     RelatedBlocks,
 )
 from app.schemas.blocks import Audience, Language
-from app.schemas.guides import GuideCard
+from app.schemas.guides import GuideCard, TrialGuides
 from app.schemas.notification import NotificationType
 from app.db.postgres import PostgresDB
 from app.services import eligibility_service, trial_sync_service
@@ -196,6 +196,19 @@ async def guides_of_trial(
     await _require_visible_trial(conn, trial_id, current_user)
     viewer = await viewer_of(conn, current_user, place, language, audience)
     return await GuideModel(conn).for_trial(trial_id, viewer)
+
+
+@router.put("/trials/{trial_id}/guides", status_code=status.HTTP_204_NO_CONTENT)
+async def set_guides_of_trial(
+    trial_id: UUID,
+    body: TrialGuides,
+    admin: dict = Depends(admin_required),
+    conn=Depends(get_connection),
+):
+    """Set which guides are pinned to the trial, and their order."""
+    await _require_visible_trial(conn, trial_id, admin)
+    if not await GuideModel(conn).pin_to_trial(trial_id, body.guide_ids):
+        raise HTTPException(status_code=400, detail="Only published guides can be pinned to a trial")
 
 
 @router.get("/trials/{trial_id}/related", response_model=RelatedBlocks)

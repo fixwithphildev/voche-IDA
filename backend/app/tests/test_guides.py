@@ -1,6 +1,8 @@
 """Guide pages: reviewers, reading time, drafts, the topic hub and the guides of a trial (milestone 1.2)."""
 import pytest
 
+from app.db.migrate import MIGRATIONS_DIR
+from app.db.postgres import PostgresDB
 from app.tests.test_clinical_phase2 import trial, user
 from app.tests.test_topics import hub, link, run, titles, topic
 
@@ -106,7 +108,7 @@ async def test_a_new_guide_has_tags_topics_and_the_platform_label(client, admin)
     topic_id = await topic()
     created = await create(client, admin, topic_ids=[topic_id], place_codes=["ke"], language="fr",
                            trust_label="sponsored")
-    assert created["trust_label"] == "expert_reviewed"
+    assert created["trust_label"] is None  # sent by the user, and no reviewer to back a label
     assert (created["place_codes"], created["language"], created["audience"]) == (["KE"], "fr", "patient")
     assert created["patient_coauthored"] is False and created["last_reviewed_at"]
     assert created["topic_ids"] == [topic_id] and [t["slug"] for t in created["topics"]] == ["hiv"]
@@ -251,7 +253,7 @@ async def test_hub_has_guides_section(client, admin):
     body = await hub(client)
     assert titles(body, "guides") == ["About-Hiv"] and body["sections"]["guides"]["total"] == 1
     item = body["sections"]["guides"]["items"][0]
-    assert item["url"] == "/guides/about-hiv" and item["trust_label"] == "expert_reviewed"
+    assert item["url"] == "/guides/about-hiv" and item["trust_label"] is None
     assert item["summary"] == "What HIV is." and item["meta"] == {"reading_time_mins": 1}
 
 
@@ -260,3 +262,98 @@ async def test_guide_linked_by_helper_appears_on_its_page(client, admin):
     created = await create(client, admin)
     await link(topic_id, "guide", created["id"])
     assert [t["slug"] for t in (await client.get(f"{API}/consent")).json()["topics"]] == ["hiv"]
+
+
+# ---------------------------------------------------------------- trust label
+
+async def test_trust_label_only_with_a_reviewer(client, admin):
+    topic_id = await topic()
+    trial_id = await trial("A trial")
+    _, reviewer = await doctor(client)
+    values = {"topic_ids": [topic_id], "is_universal_trial_guide": True}
+    reviewed = await create(client, admin, "reviewed", reviewer_ids=[reviewer], **values)
+    plain = await create(client, admin, "plain", **values)
+    assert (reviewed["trust_label"], plain["trust_label"]) == ("expert_reviewed", None)
+
+    expected = {"reviewed": "expert_reviewed", "plain": None}
+    for url in (API, f"/api/v1/trials/{trial_id}/guides"):
+        assert {g["slug"]: g["trust_label"] for g in (await client.get(url)).json()} == expected
+    for slug, label in expected.items():
+        assert (await client.get(f"{API}/{slug}")).json()["trust_label"] == label
+    items = (await hub(client))["sections"]["guides"]["items"]
+    assert {i["url"].rsplit("/", 1)[1]: i["trust_label"] for i in items} == expected
+
+
+async def test_migrated_universal_guides_claim_no_patient_coauthor(client, admin):
+    sql = (MIGRATIONS_DIR / "010_trial_layers_guides_reviews.sql").read_text(encoding="utf-8")
+    async with PostgresDB.get_pool().acquire() as conn:
+        await conn.execute(sql)
+        rows = await conn.fetch("SELECT patient_coauthored FROM guides")
+    assert [r["patient_coauthored"] for r in rows] == [False] * 4
+
+
+# ---------------------------------------------------------------- pinning
+
+async def put_guides(client, headers, trial_id, *guides):
+    ids = [g if isinstance(g, str) else g["id"] for g in guides]
+    return await client.put(f"/api/v1/trials/{trial_id}/guides", headers=headers, json={"guide_ids": ids})
+
+
+async def test_admin_pins_guides_in_order(client, admin):
+    trial_id, other = await trial("A trial"), await trial("Draft trial", status="Draft")
+    a, b, c = [await create(client, admin, slug) for slug in ("aaa", "bbb", "ccc")]
+    assert (await put_guides(client, admin, other, a)).status_code == 204
+
+    assert (await put_guides(client, admin, trial_id, c, a, b, c)).status_code == 204
+    assert await trial_guides(client, trial_id) == ["ccc", "aaa", "bbb"]
+    assert (await put_guides(client, admin, trial_id, b, a)).status_code == 204
+    assert await trial_guides(client, trial_id) == ["bbb", "aaa"]
+    assert (await put_guides(client, admin, trial_id)).status_code == 204
+    assert await trial_guides(client, trial_id) == []
+    assert await trial_guides(client, other, admin) == ["aaa"]
+
+
+async def test_pinning_refuses_unknown_and_unpublished_guides(client, admin):
+    trial_id = await trial("A trial")
+    kept = await create(client, admin, "kept")
+    new = await create(client, admin, "new")
+    draft = await create(client, admin, "draft-one", status="draft")
+    archived = await create(client, admin, "old-one", status="archived")
+    assert (await put_guides(client, admin, trial_id, kept)).status_code == 204
+
+    missing = "00000000-0000-0000-0000-000000000000"
+    for bad in (draft, archived, missing):
+        assert (await put_guides(client, admin, trial_id, new, bad)).status_code == 400
+    assert await trial_guides(client, trial_id) == ["kept"]
+    assert (await put_guides(client, admin, missing, kept)).status_code == 404
+
+    patient, _ = await user(client, "patient@example.com")
+    assert (await put_guides(client, patient, trial_id)).status_code == 403
+    assert (await put_guides(client, {}, trial_id)).status_code in (401, 403)
+
+
+# ---------------------------------------------------------------- re-review and reviewer privacy
+
+async def test_mark_reviewed_records_a_new_review_date(client, admin):
+    created = await create(client, admin)
+    url = f"{API}/{created['id']}"
+    await run("UPDATE guides SET last_reviewed_at = '2020-01-01'")
+
+    for body in ({"title": "Changed"}, {"mark_reviewed": False}):
+        res = await client.patch(url, headers=admin, json=body)
+        assert res.json()["last_reviewed_at"].startswith("2020-01-01"), res.text
+    res = await client.patch(url, headers=admin, json={"mark_reviewed": True})
+    assert res.status_code == 200, res.text
+    assert res.json()["last_reviewed_at"] > created["last_reviewed_at"]
+    assert (await client.patch(url, headers=admin, json={"mark_reviewed": None})).status_code == 422
+
+
+@pytest.mark.parametrize("visibility, role", [
+    ("public", "Cardiology"), ("community_only", "Health worker"), ("private", "Health worker"),
+])
+async def test_reviewer_role_respects_profile_visibility(client, admin, visibility, role):
+    _, reviewer = await doctor(client)
+    await run("UPDATE user_profiles SET specialization = 'Cardiology', profile_visibility = $2 WHERE user_id = $1",
+              reviewer, visibility)
+    created = await create(client, admin, reviewer_ids=[reviewer])
+    assert created["reviewers"][0]["role_title"] == role

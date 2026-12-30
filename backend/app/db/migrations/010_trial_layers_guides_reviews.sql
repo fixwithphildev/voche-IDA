@@ -119,7 +119,7 @@ CREATE INDEX IF NOT EXISTS idx_experience_reviews_trial ON experience_reviews(tr
 
 -- 3. The universal guides -----------------------------------------------------------
 -- Added here because existing databases never run seed.py. Reviewers are named per database.
-INSERT INTO guides (title, slug, body_markdown, reading_time_mins, is_universal_trial_guide, last_reviewed_at)
+INSERT INTO guides (title, slug, body_markdown, reading_time_mins, is_universal_trial_guide, patient_coauthored, last_reviewed_at)
 VALUES
 ('What informed consent means', 'informed-consent', $guide$Informed consent means that you agree to join a study only after you understand what it involves. It is more than a signature on a form. It is a conversation that starts before you join and carries on for as long as you take part.
 
@@ -152,7 +152,7 @@ Consent is not permanent. You can stop taking part at any time, without giving a
 If something new is learned during the study that could affect your choice, the team should tell you and ask whether you still want to continue.
 
 Talk to your health worker before making decisions about your care or a trial.
-$guide$, 3, TRUE, NOW()),
+$guide$, 3, TRUE, FALSE, NOW()),
 ('What a placebo is', 'placebo', $guide$A placebo is something that looks like the treatment being studied but does not contain the active medicine. It might be a tablet, an injection or a liquid that looks, and often tastes, the same.
 
 ## Why some studies use one
@@ -181,7 +181,7 @@ A placebo does not always mean no care. In many studies everyone continues to re
 It is fine to decide that a study with a placebo is not for you. Saying no should not change the care you normally receive.
 
 Talk to your health worker before making decisions about your care or a trial.
-$guide$, 3, TRUE, NOW()),
+$guide$, 3, TRUE, FALSE, NOW()),
 ('Your rights as a trial participant', 'participant-rights', $guide$Joining a study does not mean giving up your rights. Clinical research is expected to follow ethical rules that protect the people who take part.
 
 ## Your choice is voluntary
@@ -213,7 +213,7 @@ You should be given a contact for the study team and, separately, for the ethics
 You can ask how and when you will hear about the results, and what care will be available once your part ends.
 
 Talk to your health worker before making decisions about your care or a trial.
-$guide$, 3, TRUE, NOW()),
+$guide$, 3, TRUE, FALSE, NOW()),
 ('Questions to ask before you join a trial', 'questions-to-ask', $guide$It is normal to have questions before joining a study. Write them down, take them with you, and bring someone you trust if that helps. Ask again if an answer is not clear.
 
 ## About the study
@@ -262,5 +262,5 @@ $guide$, 3, TRUE, NOW()),
 Take the consent form home if you can. You do not have to decide on the same day. If something worries you, say so. A good study team welcomes questions, and saying no is always an acceptable answer.
 
 Talk to your health worker before making decisions about your care or a trial.
-$guide$, 3, TRUE, NOW())
+$guide$, 3, TRUE, FALSE, NOW())
 ON CONFLICT (slug) DO NOTHING;

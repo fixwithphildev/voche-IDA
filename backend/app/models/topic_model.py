@@ -28,6 +28,12 @@ class Block(NamedTuple):
     query: str = ""  # empty for Requests, which are only read through RequestModel
 
 
+def guide_label(alias: str) -> str:
+    """A guide's trust label counts only once a reviewer is named for it."""
+    return (f"CASE WHEN EXISTS (SELECT 1 FROM guide_reviewers gr WHERE gr.guide_id = {alias}.id) "
+            f"THEN {alias}.trust_label END AS trust_label")
+
+
 def _linked(block_type: str, id_column: str) -> str:
     """True for a block linked to any of the topics in $1."""
     return (f"EXISTS (SELECT 1 FROM block_topics bt WHERE bt.block_type = '{block_type}' "
@@ -51,7 +57,7 @@ BLOCKS: Dict[str, Block] = {
         # The summary is the first line of plain text, skipping headings and lists
         f"""
         SELECT g.id, g.title, left(substring(g.body_markdown from '(?n)^[^#>|*`[:space:]-].*$'), 200) AS summary,
-               g.place_codes, g.language, g.audience, g.trust_label, g.created_at, g.slug,
+               g.place_codes, g.language, g.audience, {guide_label('g')}, g.created_at, g.slug,
                jsonb_build_object('reading_time_mins', g.reading_time_mins) AS meta
         FROM guides g
         WHERE {_linked('guide', 'g.id')}
