@@ -35,6 +35,8 @@ const SECTIONS: SectionConfig[] = [
   {
     key: 'guides', kind: 'guide', title: 'Guides', icon: BookOpen,
     empty: 'No guides for this topic yet. Your health worker can answer questions in the meantime.',
+    next: { label: 'Browse all guides', to: '/guides' },
+    seeAll: topic => `/guides?topic=${topic.slug}`,
   },
   {
     key: 'reviews', kind: 'review', title: 'Experience reviews', icon: MessageSquareQuote,

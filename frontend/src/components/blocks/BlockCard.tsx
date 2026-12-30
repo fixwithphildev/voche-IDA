@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight, BookOpen, Calendar, FileText, FlaskConical, Handshake, MessageSquareQuote, Shapes,
@@ -26,10 +27,12 @@ export interface BlockCardProps {
   /** Only the first 2 are shown. */
   tags?: string[];
   actionLabel?: string;
+  /** A control beside the trust label, such as Save. */
+  corner?: ReactNode;
 }
 
 /** One card for every kind of block: in topic hubs, directories, search results and related lists. */
-export function BlockCard({ kind, title, summary, href, trustLabel, tags = [], actionLabel }: BlockCardProps) {
+export function BlockCard({ kind, title, summary, href, trustLabel, tags = [], actionLabel, corner }: BlockCardProps) {
   const { name, action, icon: Icon } = KINDS[kind];
   return (
     <Card className="group relative flex h-full flex-col gap-3 p-5 border border-[hsl(var(--border))] bg-[hsl(var(--card))] transition-shadow duration-300 hover:shadow-xl focus-within:ring-2 focus-within:ring-[hsl(var(--ring))]">
@@ -38,7 +41,12 @@ export function BlockCard({ kind, title, summary, href, trustLabel, tags = [], a
           <Icon size={14} aria-hidden="true" /> {name}
         </span>
         {/* Above the card-wide link, so the badge's hint can be read */}
-        {trustLabel && <span className="relative z-10"><TrustBadge label={trustLabel} /></span>}
+        {(trustLabel || corner) && (
+          <span className="relative z-10 inline-flex items-center gap-1">
+            <TrustBadge label={trustLabel} />
+            {corner}
+          </span>
+        )}
       </div>
       <h3 className="font-bold text-lg leading-snug line-clamp-2">{title}</h3>
       {summary && <p className="text-sm text-muted-foreground line-clamp-3">{summary}</p>}

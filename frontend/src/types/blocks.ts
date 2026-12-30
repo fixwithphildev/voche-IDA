@@ -107,3 +107,72 @@ export interface TopicHub {
   /** Keyed by section name: trials, requests, events, resources... */
   sections: Partial<Record<string, BlockSection>>;
 }
+
+export interface GuideCard extends BlockTags {
+  id: string;
+  slug: string;
+  title: string;
+  reading_time_mins: number | null;
+  last_reviewed_at: string | null;
+  is_universal_trial_guide: boolean;
+  /** Only where a reviewer is named. */
+  trust_label: TrustLabel | null;
+}
+
+export interface GuideDetail extends GuideCard {
+  body_markdown: string;
+  reviewers: { id: string; name: string; role_title: string }[];
+  patient_coauthored: boolean;
+  topics: TopicCard[];
+}
+
+export interface TrialRelated {
+  events: BlockHit[];
+  resources: BlockHit[];
+}
+
+export type RatingKey = 'communication' | 'burden' | 'travel' | 'support' | 'overall';
+
+/** What each rating is called, in the order shown. */
+export const RATING_LABELS: Record<RatingKey, string> = {
+  overall: 'Overall',
+  communication: 'Communication',
+  burden: 'Time and effort',
+  travel: 'Travel',
+  support: 'Support',
+};
+
+export interface ExperienceReview {
+  id: string;
+  author_name: string;
+  communication_rating: number | null;
+  burden_rating: number | null;
+  travel_rating: number | null;
+  support_rating: number | null;
+  overall_rating: number;
+  review_text: string | null;
+  participation_date: string | null;
+  enrolled_via_voche: boolean;
+  trust_label: TrustLabel;
+  created_at: string;
+  is_mine: boolean;
+}
+
+export interface ReviewList {
+  reviews: ExperienceReview[];
+  count: number;
+  averages: Record<RatingKey, number | null>;
+}
+
+export interface ReviewInput {
+  communication_rating?: number;
+  burden_rating?: number;
+  travel_rating?: number;
+  support_rating?: number;
+  overall_rating: number;
+  review_text?: string;
+  participation_date: string;
+  is_anonymous_public: boolean;
+  consent: true;
+  about_trial_conduct: true;
+}

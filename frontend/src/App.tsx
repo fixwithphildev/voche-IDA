@@ -32,6 +32,8 @@ import Onboarding from "./pages/Auth/Onboarding";
 import ProfileRedirect from "./pages/ProfileRedirect";
 import Topics from './pages/Topics/Topics';
 import TopicPage from './pages/Topics/TopicPage';
+import Guides from './pages/Guides/Guides';
+import GuidePage from './pages/Guides/GuidePage';
 import NotFound from "./pages/Error/NotFound";
 import Forbidden from "./pages/Error/Forbidden";
 
@@ -55,6 +57,8 @@ export default function App() {
         <Route path="/trials/:id" element={<TrialDetail />} />
         <Route path="/topics" element={<Topics />} />
         <Route path="/topics/:slug" element={<TopicPage />} />
+        <Route path="/guides" element={<Guides />} />
+        <Route path="/guides/:slug" element={<GuidePage />} />
         <Route path="/requests" element={<Requests />} />
         <Route path="/requests/new" element={<RequestForm />} />
         <Route path="/requests/:id" element={<RequestDetail />} />

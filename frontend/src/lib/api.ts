@@ -105,6 +105,9 @@ export const MODERATION = {
 export const CLINICAL = {
   TRIALS: `${API_BASE}/trials`,
   TRIAL_BY_ID: (id: string) => `${API_BASE}/trials/${id}`,
+  TRIAL_GUIDES: (id: string) => `${API_BASE}/trials/${id}/guides`,
+  TRIAL_RELATED: (id: string) => `${API_BASE}/trials/${id}/related`,
+  TRIAL_REVIEWS: (id: string) => `${API_BASE}/trials/${id}/reviews`,
   SAVE_TRIAL: (id: string) => `${API_BASE}/trials/${id}/save`,
   INTEREST: (id: string) => `${API_BASE}/trials/${id}/interest`,
   SCREEN: (id: string) => `${API_BASE}/trials/${id}/screen`,
@@ -202,6 +205,11 @@ export const TOPICS = {
   LIST: `${API_BASE}/topics`,
   BY_SLUG: (slug: string) => `${API_BASE}/topics/${slug}`,
   FOLLOW: (id: string) => `${API_BASE}/topics/${id}/follow`,
+};
+
+export const GUIDES = {
+  LIST: `${API_BASE}/guides`,
+  BY_SLUG: (slug: string) => `${API_BASE}/guides/${encodeURIComponent(slug)}`,
 };
 
 export const SYSTEM = {

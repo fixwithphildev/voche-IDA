@@ -415,6 +415,7 @@ async def test_trials_list_carries_what_a_card_shows(client):
     await run("UPDATE clinical_trials SET summary = 'Registry text.' WHERE trial_id = $1", trial_id)
     item = (await client.get("/api/v1/trials")).json()["items"][0]
     assert item["summary"] == "Registry text." and item["trust_label"]
+    assert item["disease_area"] == "Malaria"
     await run("UPDATE clinical_trials SET plain_summary = 'Plain words.' WHERE trial_id = $1", trial_id)
     assert (await client.get("/api/v1/trials")).json()["items"][0]["summary"] == "Plain words."
 

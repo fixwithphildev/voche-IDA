@@ -44,6 +44,7 @@ class TrialSummary(BaseModel):
     title: str
     summary: Optional[str] = None       # the plain-language one when there is one
     trust_label: Optional[TrustLabel] = None
+    disease_area: Optional[str] = None  # the trial page matches related trials on it
     phase: Optional[str]
     status: Optional[str]
     location: Optional[str]             

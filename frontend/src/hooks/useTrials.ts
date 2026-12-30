@@ -12,6 +12,7 @@ interface TrialFilters {
   limit?: number;
   sort_by?: string;
   eligibleForMe?: boolean;
+  topic?: string;
 }
 
 export function useTrials(filters: TrialFilters = {}, enabled = true) {

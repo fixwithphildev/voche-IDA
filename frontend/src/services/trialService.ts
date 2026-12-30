@@ -13,7 +13,9 @@ import type {
   ScreeningAnswers,
   ScreeningResult,
   TrialPhase,
+  TrialPage,
 } from '../types/db';
+import type { ExperienceReview, ReviewInput, ReviewList, TrialRelated } from '../types/blocks';
 
 export const trialService = {
 
@@ -28,6 +30,7 @@ export const trialService = {
     limit?: number;
     sort_by?: string;
     eligibleForMe?: boolean;
+    topic?: string;
   } = {}): Promise<ClinicalTrial[]> {
     const urlParams = new URLSearchParams();
     
@@ -42,6 +45,7 @@ export const trialService = {
     if (filters.limit) urlParams.append('limit', String(filters.limit));
     if (filters.sort_by) urlParams.append('sort_by', filters.sort_by);
     if (filters.eligibleForMe) urlParams.append('eligible_for_me', 'true');
+    if (filters.topic) urlParams.append('topic', filters.topic);
 
     const response = await apiClient.get<PaginatedResponse<ClinicalTrial>>(
       CLINICAL.TRIALS,
@@ -50,9 +54,21 @@ export const trialService = {
     return response.data?.items ?? [];
   },
 
-  async getById(id: string): Promise<ClinicalTrial> {
-    const response = await apiClient.get<ClinicalTrial>(CLINICAL.TRIAL_BY_ID(id));
+  async getById(id: string): Promise<TrialPage> {
+    const response = await apiClient.get<TrialPage>(CLINICAL.TRIAL_BY_ID(id));
     return response.data;
+  },
+
+  async getRelated(trialId: string): Promise<TrialRelated> {
+    return (await apiClient.get<TrialRelated>(CLINICAL.TRIAL_RELATED(trialId))).data;
+  },
+
+  async getReviews(trialId: string, limit: number, offset: number): Promise<ReviewList> {
+    return (await apiClient.get<ReviewList>(CLINICAL.TRIAL_REVIEWS(trialId), { params: { limit, offset } })).data;
+  },
+
+  async createReview(trialId: string, review: ReviewInput): Promise<ExperienceReview> {
+    return (await apiClient.post<ExperienceReview>(CLINICAL.TRIAL_REVIEWS(trialId), review)).data;
   },
 
   async screenEligibility(trialId: string, answers: ScreeningAnswers): Promise<ScreeningResult> {
