@@ -2,6 +2,7 @@ import logging
 from typing import List, Optional, Any, Dict
 from uuid import UUID
 
+import asyncpg
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from app.core.roles import is_admin, is_health_worker
 
@@ -11,6 +12,7 @@ from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_
 from app.api.middleware.hcp_middleware import verified_hcp_required
 from app.models.clinical_model import ClinicalModel
 from app.models.guide_model import GuideModel
+from app.models.review_model import ReviewModel
 from app.models.topic_model import TopicModel
 from app.schemas.clinical import (
     TrialSearchParams,
@@ -40,11 +42,13 @@ from app.schemas.clinical import (
 )
 from app.schemas.blocks import Audience, Language
 from app.schemas.guides import GuideCard, TrialGuides
+from app.schemas.reviews import ReviewCreate, ReviewList, ReviewOut
 from app.schemas.notification import NotificationType
 from app.db.postgres import PostgresDB
 from app.services import eligibility_service, trial_sync_service
 from app.services.audit_service import AuditService
 from app.services.email import EmailService
+from app.services.moderation_service import flag_text
 from app.services.notification_service import NotificationService
 from app.services.ordering import viewer_of
 
@@ -236,6 +240,44 @@ async def related_to_trial(
         "events": (await topics.linked_blocks(topic_ids, "event", viewer)).items,
         "resources": (await topics.linked_blocks(topic_ids, "resource", viewer)).items,
     }
+
+
+@router.get("/trials/{trial_id}/reviews", response_model=ReviewList)
+async def reviews_of_trial(
+    trial_id: UUID,
+    limit: int = Query(10, ge=1, le=50),
+    offset: int = Query(0, ge=0),
+    conn=Depends(get_connection),
+    current_user: Optional[dict] = Depends(auth_middleware_optional),
+):
+    """Published experience reviews, newest first, with the average ratings of all of them."""
+    await _require_visible_trial(conn, trial_id, current_user)
+    return await ReviewModel(conn).published(trial_id, limit, offset)
+
+
+@router.post("/trials/{trial_id}/reviews", status_code=status.HTTP_201_CREATED, response_model=ReviewOut)
+async def review_trial(
+    trial_id: UUID,
+    review: ReviewCreate,
+    conn=Depends(get_connection),
+    current_user: dict = Depends(auth_middleware),
+):
+    """Share how a trial was run: one review per member per trial, saved with their consent."""
+    # No user: a draft can't be reviewed, not even by an admin
+    await _require_visible_trial(conn, trial_id, None)
+    reviews = ReviewModel(conn)
+    try:
+        review_id = await reviews.create(trial_id, current_user, review)
+    except asyncpg.UniqueViolationError:
+        raise HTTPException(status_code=409, detail={"success": False, "error": {
+            "code": "ALREADY_REVIEWED", "message": "You have already reviewed this trial",
+        }})
+    # Side effects and medical advice go to the VOCHE Team's queue; the review stays visible
+    check = await flag_text(conn, "experience_review", review_id, review.review_text)
+    # The escalation, not the category: a side effect counts even when advice outweighs it
+    if check.escalation == "pharmacovigilance":
+        await reviews.mark_side_effect(review_id)
+    return await reviews.get(review_id)
 
 
 @router.post("/trials/{trial_id}/save", status_code=status.HTTP_201_CREATED, response_model=TrialSaveResponse)

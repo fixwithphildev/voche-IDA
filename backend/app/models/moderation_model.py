@@ -16,6 +16,11 @@ _TABLES = {
     "post": ("forum_posts", "post_id"),
     "comment": ("comments", "comment_id"),
 }
+# Other content a moderator can take down: table and status column (the key is id)
+_STATUS_COLUMNS = {
+    "experience_review": ("experience_reviews", "moderation_status"),
+    "guide": ("guides", "status"),
+}
 
 
 @dataclass(frozen=True)
@@ -29,7 +34,7 @@ class Reportable:
     link: Optional[str] = None
 
 
-# Posts and comments are handled separately: moderators can hide and delete them.
+# Posts and comments are handled separately (moderators also take down reviews and guides).
 # To make a new type reportable, add it here (its name is already in ReportTargetType).
 REPORTABLE: Dict[str, Reportable] = {
     "user": Reportable(
@@ -82,7 +87,7 @@ REPORTABLE: Dict[str, Reportable] = {
     "guide": Reportable(
         """
         SELECT id AS target_id, created_by AS author_id, title, body_markdown AS content,
-               status = 'published' AS visible, slug
+               status = 'published' AS visible, slug, status
         FROM guides WHERE id = ANY($1::uuid[])
         """,
         link="/guides/{slug}",
@@ -90,7 +95,8 @@ REPORTABLE: Dict[str, Reportable] = {
     "experience_review": Reportable(
         """
         SELECT r.id AS target_id, r.author_id, 'Review of ' || c.title AS title, r.review_text AS content,
-               r.moderation_status = 'published' AS visible, r.trial_id
+               r.moderation_status = 'published' AS visible, r.trial_id,
+               r.moderation_status AS status
         FROM experience_reviews r JOIN clinical_trials c ON c.trial_id = r.trial_id
         WHERE r.id = ANY($1::uuid[])
         """,
@@ -329,6 +335,12 @@ class ModerationModel(DBModel):
     async def set_content_status(
         self, target_type: str, target_id: str, status: str, clear_flag: bool = False
     ) -> None:
+        if target_type in _STATUS_COLUMNS:
+            table, column = _STATUS_COLUMNS[target_type]
+            await self.conn.execute(
+                f"UPDATE {table} SET {column} = $2, updated_at = NOW() WHERE id = $1", target_id, status,
+            )
+            return
         table, key = _TABLES[target_type]
         await self.conn.execute(
             f"""

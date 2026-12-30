@@ -66,6 +66,18 @@ BLOCKS: Dict[str, Block] = {
           AND g.status = 'published'
         """,
     ),
+    # A review belongs to the topics of its trial, so it is never linked by itself (no table)
+    "experience_review": Block(
+        "reviews", "/trials", query=f"""
+        SELECT r.id, 'Review of ' || c.title AS title, left(r.review_text, 200) AS summary,
+               r.place_codes, r.language, r.audience, r.trust_label, r.created_at,
+               r.trial_id || '#reviews' AS slug,
+               jsonb_build_object('overall_rating', r.overall_rating) AS meta
+        FROM experience_reviews r JOIN clinical_trials c ON c.trial_id = r.trial_id
+        WHERE {_linked('trial', 'r.trial_id')}
+          AND r.moderation_status = 'published' AND c.status <> 'Draft'
+        """,
+    ),
     "request": Block("requests", "/requests"),
     "event": Block(
         "events", "/events", "events", "event_id",

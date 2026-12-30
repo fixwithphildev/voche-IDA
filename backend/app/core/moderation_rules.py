@@ -58,6 +58,10 @@ SIDE_EFFECT = [
          "describes their own side effects"),
     Rule(r"\badverse\s+(event|reaction|effect)s?\b", 0.3, "adverse reaction"),
     Rule(r"\ballergic\s+reaction\b", 0.3, "allergic reaction"),
+    Rule(r"\bi\s+((fainted|vomited)|(had|have\s+had|got|developed|suffered)\b[^.!?\n]{0,30}?"
+         r"\b(rash|dizziness|nausea|vomiting|headaches?|swelling|seizures?|bleeding|palpitations|hives|fever|"
+         r"blurred\s+vision))\b[^.!?\n]{0,60}\b(after|since)\s+(the|my)\s+(first|second|third|last|next)\s+"
+         r"(visit|dose|injection|infusion)\b", 0.3, "symptoms after a trial visit"),
     Rule(r"\b(after|since)\s+(taking|starting|using|my\s+(first|second|third|last)\s+(dose|injection|shot|jab))\b"
          r"[^.!?\n]{0,80}\b(rash|dizz(y|iness)|nause(a|ous)|vomit(ing|ed)?|headaches?|swelling|swollen|fainted|"
          r"seizures?|bleeding|palpitations|hives|fever|blurred\s+vision)\b", 0.3, "symptoms after a medicine"),
@@ -70,6 +74,9 @@ MEDICAL_ADVICE = [
     Rule(r"\byou\s+(should|must|need\s+to|have\s+to)\s+(take|start|stop|increase|double|reduce|skip|halve)\s+"
          r"(your\s+|the\s+)?(dose|dosage|medication|medicine|meds|pills?|tablets?|insulin|treatment|"
          r"antibiotics?|arvs?|antiretrovirals?)\b", 0.3, "telling someone to change their medication"),
+    # "stop your pills", but not "never stop your pills" or "don't stop your pills"
+    Rule(r"(?<!not )(?<!n't )(?<!never )\bstop\s+your\s+(pills?|tablets?|meds|medication|medicine|arvs?|"
+         r"antiretrovirals?|insulin|treatment|chemo)\b", 0.3, "telling someone to stop treatment"),
     Rule(r"\b(double|increase|halve|reduce|lower)\s+(your|the)\s+(dose|dosage)\b", 0.3,
          "telling someone to change a dose"),
     Rule(r"\b(take|try)\s+\d+(\.\d+)?\s*(mg|milligrams?|mcg|ml|tablets?|pills?)\b", 0.3, "suggesting a dose"),
