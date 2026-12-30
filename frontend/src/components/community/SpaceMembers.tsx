@@ -7,24 +7,29 @@ import { Input } from '../ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Skeleton } from '../ui/skeleton';
 import { useAuthContext } from '../../contexts/AuthContext';
-import { useChangeRole, useRemoveMember, useSpaceMembers } from '../../hooks/useCommunitySpaces';
+import { useChangeRole, useEndMute, useRemoveMember, useSpaceMembers } from '../../hooks/useCommunitySpaces';
 import type { Space, SpaceMember, SpaceRole } from '../../services/communitySpaceService';
 import { pictureUrl } from '../../utils/pictureUrl';
 import { ConfirmDialog } from './ConfirmDialog';
+import { GuestLastDay } from './GuestLastDay';
 import { VerifiedHcpBadge } from './ModerationBadges';
-import { count, ROLES } from './spaceInfo';
+import { count, dayText, ROLES } from './spaceInfo';
+import { WarnOrMute } from './WarnOrMute';
 
 export const initials = (name: string) => name.split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase();
 
-/** Who is in the community. Its admins change roles and take people out here. */
+/** Who is in the community. Its admins change roles and take people out here, and its moderators warn and mute. */
 export function SpaceMembers({ space }: { space: Space }) {
   const { user } = useAuthContext();
   const [typed, setTyped] = useState('');
   const [query, setQuery] = useState({ search: '', page: 1 });
   const [removing, setRemoving] = useState<SpaceMember | null>(null);
+  const [warning, setWarning] = useState<SpaceMember | null>(null);
+  const [guest, setGuest] = useState<SpaceMember | null>(null);
   const { data, isLoading, error } = useSpaceMembers(space.slug, { search: query.search || undefined, page: query.page });
   const changeRole = useChangeRole(space.slug);
   const remove = useRemoveMember(space.slug);
+  const endMute = useEndMute(space.slug);
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(old => (old.search === typed.trim() ? old : { search: typed.trim(), page: 1 })), 400);
@@ -34,6 +39,9 @@ export function SpaceMembers({ space }: { space: Space }) {
   // An admin looks after guests, members and moderators. Only an owner looks after admins and owners.
   // In a committee, the admins of the community it is in can do that too (can_name_admins)
   const canChange = (member: SpaceMember) => space.can_manage && (space.can_name_admins || !['admin', 'owner'].includes(member.role));
+  // The same rules as on the server. A guest doesn't write, so there is nothing to mute
+  const canWarn = (member: SpaceMember) => space.can_moderate && member.user_id !== user?.id && member.role !== 'guest'
+    && (member.role === 'member' || (member.role === 'moderator' ? space.can_manage : space.can_name_admins));
   const roles = (Object.keys(ROLES) as SpaceRole[]).filter(role => space.can_name_admins || !['admin', 'owner'].includes(role));
 
   return (
@@ -67,15 +75,25 @@ export function SpaceMembers({ space }: { space: Space }) {
                     </p>
                     <p className="text-xs text-muted-foreground">
                       {!canChange(member) && `${ROLES[member.role].label} · `}Joined {new Date(member.joined_at).toLocaleDateString()}
+                      {member.guest_until && ` · Last day ${dayText(`${member.guest_until}T00:00`)}`}
+                      {member.warnings > 0 && ` · Warned ${count(member.warnings, 'time')}`}
                     </p>
+                    {member.muted_until && <p className="text-xs font-medium">Muted until {dayText(member.muted_until)}</p>}
                   </div>
-                  {canChange(member) && (
+                  {(canChange(member) || canWarn(member)) && (
                     <div className="flex flex-wrap items-center gap-2">
-                      <Select value={member.role} onValueChange={role => changeRole.mutate({ userId: member.user_id, role: role as SpaceRole })} disabled={changeRole.isPending}>
+                      {canWarn(member) && <Button variant="outline" size="sm" className="cursor-pointer" aria-label={`Warn or mute ${member.display_name}`} onClick={() => setWarning(member)}>Warn or mute</Button>}
+                      {canWarn(member) && member.muted_until && (
+                        <Button variant="outline" size="sm" className="cursor-pointer" aria-label={`End the mute of ${member.display_name}`} disabled={endMute.isPending} onClick={() => endMute.mutate(member.user_id)}>End mute</Button>
+                      )}
+                      {canChange(member) && member.role === 'guest' && (
+                        <Button variant="outline" size="sm" className="cursor-pointer" aria-label={`${member.guest_until ? 'Change' : 'Set'} the last day of ${member.display_name}`} onClick={() => setGuest(member)}>{member.guest_until ? 'Change last day' : 'Set last day'}</Button>
+                      )}
+                      {canChange(member) && <Select value={member.role} onValueChange={role => changeRole.mutate({ userId: member.user_id, role: role as SpaceRole })} disabled={changeRole.isPending}>
                         <SelectTrigger aria-label={`Role of ${member.display_name}`} className="w-[130px]"><SelectValue /></SelectTrigger>
                         <SelectContent>{roles.map(role => <SelectItem key={role} value={role}>{ROLES[role].label}</SelectItem>)}</SelectContent>
-                      </Select>
-                      {member.user_id !== user?.id && (
+                      </Select>}
+                      {canChange(member) && member.user_id !== user?.id && (
                         <Button variant="outline" size="sm" className="cursor-pointer" aria-label={`Remove ${member.display_name}`} onClick={() => setRemoving(member)}>Remove</Button>
                       )}
                     </div>
@@ -93,6 +111,8 @@ export function SpaceMembers({ space }: { space: Space }) {
           )}
         </>
       )}
+      <WarnOrMute slug={space.slug} member={warning} onClose={() => setWarning(null)} />
+      <GuestLastDay slug={space.slug} guest={guest} onClose={() => setGuest(null)} />
       <ConfirmDialog
         open={!!removing}
         title={`Remove ${removing?.display_name ?? ''}?`}

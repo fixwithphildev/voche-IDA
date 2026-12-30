@@ -290,6 +290,7 @@ export interface ForumPost extends Reactions {
   is_deleted: boolean;
   created_at: string;
   updated_at: string;
+  edited_at?: string | null; // when its author last changed it
   author_name?: string; // UI convenience
   author_is_verified_hcp?: boolean;
   community_name?: string;
@@ -313,6 +314,7 @@ export interface Comment extends Reactions {
   is_deleted: boolean;
   created_at: string;
   updated_at: string;
+  edited_at?: string | null;
   author_name?: string;
   author_is_verified_hcp?: boolean;
   mentions?: string[]; // the names after an @ in the text

@@ -11,8 +11,9 @@ This is the CENTRAL notification dispatch service used across the entire platfor
 
 Routes call this service; this service calls NotificationModel.
 """
+import json
 import logging
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any, List, Set
 from datetime import datetime
 
 from app.models.notification_model import NotificationModel
@@ -20,6 +21,8 @@ from app.schemas.notification import NotificationType, NotificationPreferences
 from app.services.connection_manager import manager as live_notifications
 
 logger = logging.getLogger(__name__)
+
+ALWAYS_TOLD = (NotificationType.MODERATION_ACTION, NotificationType.VERIFICATION_UPDATE)  # nobody can switch these off
 
 
 class NotificationService:
@@ -165,17 +168,18 @@ class NotificationService:
             if not content:
                 return 0
 
-            notifications = []
-            for uid in user_ids:
-                if await self._should_notify(uid, notif_type):
-                    notifications.append({
-                        "user_id": uid,
-                        "type": notif_type.value,
-                        "title": content["title"],
-                        "message": content["message"],
-                        "link": content.get("link"),
-                        "expires_at": None,
-                    })
+            wants = await self._who_wants(user_ids, notif_type)
+            notifications = [
+                {
+                    "user_id": uid,
+                    "type": notif_type.value,
+                    "title": content["title"],
+                    "message": content["message"],
+                    "link": content.get("link"),
+                    "expires_at": None,
+                }
+                for uid in user_ids if uid in wants
+            ]
 
             if not notifications:
                 return 0
@@ -194,24 +198,38 @@ class NotificationService:
         """
         # Moderation decisions and licence results are always delivered: users can't turn off
         # being told their post was removed or their licence was rejected
-        if notif_type in (NotificationType.MODERATION_ACTION, NotificationType.VERIFICATION_UPDATE):
+        if notif_type in ALWAYS_TOLD:
             return True
         try:
             user = await self.user_model.get_by_id(user_id)
             if not user or not user.get("notification_preferences"):
                 return True # Default to true if no prefs found
 
-            prefs_raw = user["notification_preferences"]
-            
-            # Use Pydantic to normalize and validate
-            prefs = NotificationPreferences(**prefs_raw)
-            
-            # Check if this type is explicitly disabled in the map
-            # Types not listed are considered ENABLED by default
-            return prefs.notificationTypes.get(notif_type, True)
+            return self._switched_on(user["notification_preferences"], notif_type)
         except Exception as e:
             logger.error(f"Guard check failed for user {user_id}: {e}")
             return True # Fallback to true (safety first)
+
+    async def _who_wants(self, user_ids: List[str], notif_type: NotificationType) -> Set[str]:
+        """The same check for many people, with one question to the database."""
+        if notif_type in ALWAYS_TOLD:
+            return set(user_ids)
+        rows = await self.conn.fetch("SELECT id, notification_preferences FROM users WHERE id = ANY($1::uuid[])", list(user_ids))
+        off = set()
+        for row in rows:
+            try:
+                prefs = row["notification_preferences"]
+                prefs = json.loads(prefs) if isinstance(prefs, str) else prefs
+                if prefs and not self._switched_on(prefs, notif_type):
+                    off.add(str(row["id"]))
+            except Exception as e:  # noqa: BLE001
+                logger.error(f"Guard check failed for user {row['id']}: {e}")
+        return {uid for uid in user_ids if str(uid) not in off}
+
+    @staticmethod
+    def _switched_on(prefs_raw: Dict[str, Any], notif_type: NotificationType) -> bool:
+        """Types not listed are considered ENABLED by default."""
+        return NotificationPreferences(**prefs_raw).notificationTypes.get(notif_type, True)
 
     # ── EVENT MAPPING ──────────────────────────────────────────────────
 

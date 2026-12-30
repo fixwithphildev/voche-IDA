@@ -130,11 +130,20 @@ export const communityService = {
     return write(COMMUNITY.REPLIES(communityId, postId), 'reply', payload);
   },
 
+  /** mentions: only who was added */
+  async editPost(communityId: string, postId: string, change: { title: string; content: string; mentions: string[] }): Promise<ForumPost> {
+    return (await apiClient.patch(COMMUNITY.POST_DETAILS(communityId, postId), change)).data.data;
+  },
+
+  async editReply(communityId: string, replyId: string, change: { content: string; mentions: string[] }): Promise<Comment> {
+    return (await apiClient.patch(COMMUNITY.REPLY(communityId, replyId), change)).data;
+  },
+
   async deletePost(communityId: string, postId: string): Promise<void> {
     await apiClient.delete(COMMUNITY.DELETE_POST(communityId, postId));
   },
 
   async deleteReply(communityId: string, replyId: string): Promise<void> {
-    await apiClient.delete(COMMUNITY.DELETE_REPLY(communityId, replyId));
+    await apiClient.delete(COMMUNITY.REPLY(communityId, replyId));
   },
 };

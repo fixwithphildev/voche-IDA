@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { useLocation } from 'react-router-dom';
 import { PageHeader } from '../../components/ui/PageHeader';
 
 // Change this whenever the wording of the privacy policy or the terms changes.
@@ -21,9 +22,12 @@ interface LegalPageProps {
 
 /** A long page of numbered sections with a list of contents: the privacy policy, the terms and the code of conduct. */
 export default function LegalPage({ title, description, updated = LEGAL_UPDATED, sections }: LegalPageProps) {
-  useEffect(() => {
-    window.scrollTo(0, 0);
-  }, []);
+  const { hash } = useLocation();
+  useEffect(() => { // a link from another page can point at one section
+    const section = hash && document.getElementById(hash.slice(1));
+    if (section) section.scrollIntoView();
+    else window.scrollTo(0, 0);
+  }, [hash]);
 
   return (
     <div className="max-w-4xl mx-auto pb-12">

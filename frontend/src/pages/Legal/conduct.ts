@@ -1,7 +1,7 @@
 /** The Code of Conduct members accept. When the rules change, change the version here and in
  * backend/app/core/conduct.py: everyone is asked again. */
 export const CONDUCT_VERSION = '2026-12-27';
-export const CONDUCT_UPDATED = '27 December 2026';
+export const CONDUCT_UPDATED = '30 December 2026';
 
 /** The short version, shown when someone is asked to accept it. The page has the whole text. */
 export const CONDUCT_IN_SHORT = [

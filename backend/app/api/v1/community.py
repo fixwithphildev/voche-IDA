@@ -13,9 +13,10 @@ from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_
 from app.models.community_model import CommunityModel, can_view_content
 from app.models.community_share_model import CommunityShareModel
 from app.models.content_file_model import ContentFileModel
+from app.models.moderation_model import VISIBLE_STATUSES_FOR_AUTHOR
 from app.models.user_model import UserModel
 from app.schemas.notification import NotificationType
-from app.services import attachment_service, mention_service, post_file_service, post_follow_service
+from app.services import announcement_service, attachment_service, mention_service, post_file_service, post_follow_service
 from app.services.audit_service import AuditService
 from app.services.community_space_service import Access, access_to
 from app.services.community_share_service import shows_share_button
@@ -76,13 +77,12 @@ _POST_NOT_FOUND = {
 
 async def _visible_post(model: CommunityModel, post_id: UUID, current_user: Optional[dict]) -> Tuple[dict, Access]:
     """The post, if this viewer may read its community and the post itself (held and flagged posts only show to their
-    author and the VOCHE Team, and those waiting for approval also to the community's moderators), or if it was shared
-    with a community they can read."""
+    author, the community's moderators and the VOCHE Team), or if it was shared with a community they can read."""
     user_id = current_user["id"] if current_user else None
     post = await model.get_post_details(str(post_id), user_id=user_id)
     access = await access_to_item(model.conn, current_user, "post", post_id, post["community_id"]) if post else None
     if not access or not (
-        can_view_content(post, current_user) or (access.can_moderate and post["moderation_status"] == "pending")
+        can_view_content(post, current_user) or (access.can_moderate and post["moderation_status"] in VISIBLE_STATUSES_FOR_AUTHOR)
     ):
         raise HTTPException(status_code=404, detail=_POST_NOT_FOUND)
     return post, access
@@ -336,7 +336,8 @@ async def _create_post(conn, community_id: UUID, request: CreatePostRequest, cur
                 files=files,
             )
         await mention_service.save(conn, access, current_user["id"], post["content"], request.mentions, post["post_id"])
-        await mention_service.tell(conn, post["post_id"])
+        mentioned = await mention_service.tell(conn, post["post_id"])
+        await announcement_service.tell_members(conn, post["post_id"], leave_out=mentioned)
         return {"success": True, "data": post}
     except ValueError as e:
         raise HTTPException(
@@ -415,7 +416,7 @@ async def open_post_file(
     _, access = await _visible_post(CommunityModel(conn), post_id, current_user)
     file = await ContentFileModel(conn).find(file_id)
     if not file or file["post_id"] != post_id or file["is_deleted"] or (file["comment_id"] and access.is_shared) or not (
-        can_view_content(file, current_user) or (access.can_moderate and file["moderation_status"] == "pending")
+        can_view_content(file, current_user) or (access.can_moderate and file["moderation_status"] in VISIBLE_STATUSES_FOR_AUTHOR)
     ):
         raise HTTPException(status_code=404, detail={"success": False, "error": {"code": "NOT_FOUND", "message": "File not found"}})
     return await attachment_service.link(file)

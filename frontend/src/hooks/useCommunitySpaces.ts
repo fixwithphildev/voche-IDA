@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useAuthContext } from '../contexts/AuthContext';
-import { communitySpaceService as service, type CommitteeAddress, type NewCommittee, type NewGroup, type NewJointSpace, type SpaceRole, type SpaceSettings } from '../services/communitySpaceService';
+import { communitySpaceService as service, type CommitteeAddress, type MuteDays, type NewCommittee, type NewGroup, type NewJointSpace, type ReportDecision, type SpaceRole, type SpaceSettings } from '../services/communitySpaceService';
 import { useErrorHandler } from './useErrorHandler';
 import { MESSAGING_KEY } from './useMessaging';
 import { cutToStrip } from '../utils/imageUtils';
@@ -47,6 +47,10 @@ export function useWaitingPosts(slug: string) {
   return useQuery({ queryKey: [...KEY, slug, 'waiting-posts'], queryFn: () => service.waitingPosts(slug) });
 }
 
+export function useReportedPosts(slug: string) {
+  return useQuery({ queryKey: [...KEY, slug, 'reports'], queryFn: () => service.reports(slug) });
+}
+
 /** A change to a community: what it says when it worked, and when it didn't. closes: the community that is gone after it. */
 function useSpaceChange<Input, Result = void>(
   change: (input: Input) => Promise<Result>, done: string | ((result: Result, input: Input) => string | null), failed: string,
@@ -85,12 +89,32 @@ export const useLeaveSpace = (slug: string) => useSpaceChange(
 );
 
 export const useChangeRole = (slug: string) => useSpaceChange(
-  ({ userId, role }: { userId: string; role: SpaceRole }) => service.changeRole(slug, userId, role),
-  'Role changed', 'Could not change the role. Please try again.',
+  ({ userId, role, guestUntil = null }: { userId: string; role: SpaceRole; guestUntil?: string | null }) => service.changeRole(slug, userId, role, guestUntil),
+  (_, { guestUntil }) => (guestUntil === undefined ? 'Role changed' : guestUntil ? 'Last day saved' : 'They can stay without a last day'),
+  'Could not save the change. Please try again.',
 );
 
 export const useRemoveMember = (slug: string) => useSpaceChange(
   (userId: string) => service.removeMember(slug, userId), 'Removed', 'Could not remove this person. Please try again.',
+);
+
+export const useWarnMember = (slug: string) => useSpaceChange(
+  ({ userId, reason }: { userId: string; reason: string }) => service.warnMember(slug, userId, reason),
+  'The warning is sent', 'Could not send the warning. Please try again.',
+);
+
+export const useMuteMember = (slug: string) => useSpaceChange(
+  ({ userId, days, reason }: { userId: string; days: MuteDays; reason: string }) => service.muteMember(slug, userId, days, reason),
+  'They are muted now', 'Could not mute this person. Please try again.',
+);
+
+export const useEndMute = (slug: string) => useSpaceChange(
+  (userId: string) => service.endMute(slug, userId), 'They can write again', 'Could not end the mute. Please try again.',
+);
+
+export const useDecideReport = (slug: string) => useSpaceChange(
+  ({ itemId, ...decision }: ReportDecision & { itemId: string }) => service.decideReport(slug, itemId, decision),
+  (_, { remove }) => (remove ? 'Removed' : 'It stays'), 'Could not save your decision. Please try again.',
 );
 
 export const useDecideRequest = (slug: string) => useSpaceChange(

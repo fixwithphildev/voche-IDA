@@ -176,7 +176,7 @@ export const COMMUNITY = {
   LIKE_REPLY: (communityId: string, replyId: string) => `${API_BASE}/community/${communityId}/replies/${replyId}/like`,
   UNLIKE_REPLY: (communityId: string, replyId: string) => `${API_BASE}/community/${communityId}/replies/${replyId}/unlike`,
   DELETE_POST: (communityId: string, postId: string) => `${API_BASE}/community/${communityId}/posts/${postId}`,
-  DELETE_REPLY: (communityId: string, replyId: string) => `${API_BASE}/community/${communityId}/replies/${replyId}`,
+  REPLY: (communityId: string, replyId: string) => `${API_BASE}/community/${communityId}/replies/${replyId}`,
 };
 
 // Communities with their own page, members and admins
@@ -200,6 +200,7 @@ export const COMMUNITY_SPACES = {
   CLOSE: (slug: string) => `${API_BASE}/community/spaces/${slug}/close`,
   WAITING_POSTS: (slug: string) => `${API_BASE}/community/spaces/${slug}/waiting-posts`,
   PIN: (slug: string, postId: string) => `${API_BASE}/community/spaces/${slug}/posts/${postId}/pin`,
+  REPORTS: (slug: string) => `${API_BASE}/community/spaces/${slug}/reports`,
 };
 
 // Asking for a community, and what the VOCHE admins do with it

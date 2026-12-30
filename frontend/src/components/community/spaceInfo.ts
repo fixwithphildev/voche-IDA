@@ -51,7 +51,8 @@ export const JOINING: Record<SpaceJoining, { label: string; hint: string; card: 
 export const kindOf = (space: { parent_slug?: string | null; is_group?: boolean; is_joint?: boolean }) =>
   space.is_joint ? 'joint space' : space.is_group ? 'working group' : space.parent_slug ? 'committee' : 'community';
 
-const dayText = (moment: string) => new Date(moment).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+/** "30 January 2027". A day without a time gets T00:00, so that it is the same day everywhere */
+export const dayText = (moment: string) => new Date(moment).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 
 /** Where a working group stands: "Finished on 30 January 2027", "Until 30 January 2027" */
 export const progressOf = (space: { due_on?: string | null; finished_at?: string | null }) =>

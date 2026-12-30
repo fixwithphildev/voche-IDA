@@ -25,6 +25,7 @@ import { VerifiedHcpBadge } from './ModerationBadges';
 import { PostFiles } from './PostFiles';
 import { PublishOrNot } from './PublishOrNot';
 import { ReceivedShares } from './ReceivedShares';
+import { ReportedPosts } from './ReportedPosts';
 import { SpaceAccessFields } from './SpaceAccessFields';
 import { SpaceBanner } from './SpaceBanner';
 import { aboveOf, COLOURS, kindOf, today } from './spaceInfo';
@@ -50,6 +51,9 @@ export function SpaceManage({ space }: { space: Space }) {
   return (
     <div className="space-y-6">
       <WaitingPosts space={space} />
+      <Section title="Reported posts and replies" text="The VOCHE Team sees them too: whoever is first decides. The team alone decides about self-harm, side effects, medical advice, and what our automatic check found.">
+        <ReportedPosts space={space} />
+      </Section>
       <Section title="Events and resources to check" text="They appear once one of you publishes them. The member gets a notification."><WaitingItems space={space} /></Section>
       {space.visibility !== 'hidden' && (
         <Section title="Shared by other communities" text="They want to show something here. Your members can then open it, but it stays in the community it comes from, with its replies.">
@@ -85,10 +89,10 @@ function WaitingPostItem({ slug, post }: { slug: string; post: WaitingPost }) {
     <li className="space-y-3 rounded-lg border border-border p-4">
       <div>
         <h3 className="break-words font-semibold"><Link to={`/community/${post.community_id}/posts/${post.post_id}`} className="hover:underline">{post.comment_id ? `Reply in "${post.title}"` : post.title}</Link></h3>
-        <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           {post.author_name ?? 'Anonymous'} · {new Date(post.created_at).toLocaleDateString()}{!post.comment_id && ` · ${post.post_type}`}
           {post.was_edited && <Badge variant="secondary">Changed after it was published</Badge>}
-        </p>
+        </div>
       </div>
       <p className="max-h-60 overflow-y-auto whitespace-pre-wrap break-words text-sm" tabIndex={0}>{post.content}</p>
       <PostFiles files={post.files} communityId={post.community_id} postId={post.post_id} />

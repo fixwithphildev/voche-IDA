@@ -50,10 +50,14 @@ _RUN_BY = """SELECT r.community_id FROM community_partners r
     JOIN communities partner ON partner.community_id = r.community_id AND partner.is_active
     WHERE r.space_id IN (c.community_id, c.parent_id) AND r.status = 'active'"""
 
+# A membership {m} still counts: not after the last day of a guest, and not of someone who left while they were muted
+_COUNTS = """(({m}.status <> 'removed' OR {m}.was_removed)
+    AND ({m}.role <> 'guest' OR {m}.guest_until IS NULL OR {m}.guest_until >= CURRENT_DATE))"""
+
 # Which communities (c) the person in parameter {me} can read. NULL: a visitor.
 READABLE_SQL = f"""(c.visibility = 'public' OR EXISTS (
     SELECT 1 FROM community_members readers
-    WHERE readers.user_id = {{me}}::uuid AND readers.status = 'active' AND (
+    WHERE readers.user_id = {{me}}::uuid AND readers.status = 'active' AND {_COUNTS.format(m='readers')} AND (
         readers.community_id = c.community_id
         OR (readers.role IN ('admin', 'owner') AND c.visibility <> 'hidden' AND (
             readers.community_id IN (c.parent_id, (SELECT above.parent_id FROM communities above WHERE above.community_id = c.parent_id))
@@ -71,12 +75,14 @@ class Access:
     status: Optional[str]  # active, requested, removed, or None
     can_read: bool
     can_write: bool
-    can_moderate: bool     # approve posts, events and resources, write announcements, delete what others wrote
+    can_moderate: bool     # approve posts, events and resources, write announcements, delete what others wrote, warn and mute
     can_manage: bool       # members and settings
     can_name_admins: bool
     is_above: bool = False     # looks after it from above: a VOCHE admin, or an admin of a community it is part of or run by
     was_removed: bool = False  # an admin put them out, here or of the community it is part of
     is_shared: bool = False    # they don't see the community, only one thing that was shared from it (item_access)
+    muted_until: Optional[datetime] = None  # its moderators muted them, and it isn't over yet
+    guest_until: Optional[date] = None      # the last day of a guest
 
     @property
     def is_space(self) -> bool:
@@ -94,9 +100,15 @@ class Access:
         """Why someone without can_write can't do it. what: "write in it", "add anything to it"."""
         if self.community.get("finished_at"):
             return "This working group is finished: you can read it, but nothing new can be added"
+        if self.muted_until and self.role != "guest":
+            return f"You are muted in this community until {in_words(self.muted_until)}, so you can't {what}"
         if self.role:
             return f"Guests can read this community, but not {what}"
         return f"Join this community to {what}"
+
+
+def in_words(day: date) -> str:
+    return f"{day.day} {day:%B %Y}"
 
 
 async def access_to(
@@ -106,14 +118,14 @@ async def access_to(
     row = await conn.fetchrow(
         f"""
         SELECT c.*, parent.slug AS parent_slug, parent.name AS parent_name, top.name AS top_name,
-               m.role AS my_role, m.status AS my_status,
+               m.role AS my_role, m.status AS my_status, m.guest_until, CASE WHEN m.muted_until > NOW() THEN m.muted_until END AS muted_until,
                COALESCE(m.was_removed, FALSE) AS was_removed, COALESCE(above.was_removed, FALSE) AS was_removed_above,
                c.visibility <> 'hidden' AND (COALESCE(above.runs_it, FALSE) OR EXISTS (
                    SELECT 1 FROM community_members p
                    WHERE p.user_id = $2::uuid AND p.status = 'active' AND p.role = ANY($3::text[]) AND p.community_id IN ({_RUN_BY})
                )) AS runs_parent
         FROM communities c
-        LEFT JOIN community_members m ON m.community_id = c.community_id AND m.user_id = $2::uuid
+        LEFT JOIN community_members m ON m.community_id = c.community_id AND m.user_id = $2::uuid AND {_COUNTS.format(m='m')}
         LEFT JOIN communities parent ON parent.community_id = c.parent_id
         LEFT JOIN communities top ON top.community_id = parent.parent_id
         LEFT JOIN LATERAL (
@@ -131,6 +143,7 @@ async def access_to(
     status = community.pop("my_status")
     role = community.pop("my_role")
     was_removed, was_removed_above = community.pop("was_removed"), community.pop("was_removed_above")
+    muted_until, guest_until = community.pop("muted_until"), community.pop("guest_until")
     team, admin = is_security(user), is_admin(user)
     above = community.pop("runs_parent") or admin
     if community["slug"] is None:
@@ -140,12 +153,14 @@ async def access_to(
     return Access(
         community, role, status or ("removed" if was_removed_above else None),
         can_read=community["visibility"] == "public" or role is not None or team or above,
-        can_write=(role in ROLES[1:] or above) and not community["finished_at"],
+        can_write=((role in ROLES[1:] and not muted_until) or above) and not community["finished_at"],
         can_moderate=role in MODERATORS or team or above,
         can_manage=role in MANAGERS or above,
         can_name_admins=role == "owner" or above,
         is_above=above,
         was_removed=was_removed or was_removed_above,
+        muted_until=muted_until if role else None,
+        guest_until=guest_until if role == "guest" else None,
     )
 
 
@@ -185,7 +200,7 @@ async def list_spaces(conn, user: Optional[Dict[str, Any]]) -> List[Dict[str, An
                CASE WHEN m.status = 'active' THEN m.role END AS my_role,
                parent.slug AS parent_slug, parent.name AS parent_name
         FROM communities c
-        LEFT JOIN community_members m ON m.community_id = c.community_id AND m.user_id = $1::uuid
+        LEFT JOIN community_members m ON m.community_id = c.community_id AND m.user_id = $1::uuid AND {_COUNTS.format(m='m')}
         LEFT JOIN communities parent ON parent.community_id = c.parent_id
         WHERE c.is_active AND c.slug IS NOT NULL AND (c.visibility <> 'hidden' OR m.status = 'active' OR $2)
         ORDER BY (m.status = 'active') DESC NULLS LAST, LOWER(c.name)
@@ -218,6 +233,8 @@ async def partners_of(conn, space_ids: List[Any], user: Optional[Dict[str, Any]]
 
 
 async def show_space(conn, slug: str, user: Optional[Dict[str, Any]], invite: Optional[str] = None) -> Dict[str, Any]:
+    from app.services.community_moderation_service import count_reports  # it needs moderated from here
+
     access = await access_to(conn, user, slug=slug)
     if not access:
         raise _not_found()
@@ -227,7 +244,7 @@ async def show_space(conn, slug: str, user: Optional[Dict[str, Any]], invite: Op
     community = access.community
     waiting_requests = waiting_joint = 0
     partners = (await partners_of(conn, [community["community_id"]], user)).get(community["community_id"], []) if community["is_joint"] else []
-    waiting = {"waiting_posts": 0, "waiting_items": 0, "waiting_shares": 0}
+    waiting = {"waiting_posts": 0, "waiting_items": 0, "waiting_shares": 0, "waiting_reports": 0}
     if access.can_manage:
         waiting_requests = await conn.fetchval(
             "SELECT COUNT(*) FROM community_members WHERE community_id = $1 AND status = 'requested'",
@@ -235,7 +252,8 @@ async def show_space(conn, slug: str, user: Optional[Dict[str, Any]], invite: Op
         )
         waiting_joint = await conn.fetchval(f"SELECT COUNT(*) {JOINT_INVITES}", community["community_id"])
     if access.can_moderate:
-        waiting = await count_waiting(conn, community["community_id"])
+        waiting = {**await count_waiting(conn, community["community_id"]),
+                   "waiting_reports": await count_reports(conn, community["community_id"], user["id"])}
     return {
         **{key: community[key] for key in (
             "community_id", "slug", "name", "short_name", "description", "rules", "colour", "visibility", "joining",
@@ -251,6 +269,8 @@ async def show_space(conn, slug: str, user: Optional[Dict[str, Any]], invite: Op
         ),
         "my_role": access.role,
         "my_status": access.status,
+        "guest_until": access.guest_until,
+        "muted_until": access.muted_until,
         "invited": invited,
         "can_read": access.can_read,
         "can_write": access.can_write,
@@ -304,7 +324,10 @@ async def count_waiting(conn, community_id: Any) -> Dict[str, int]:
 
 
 async def list_members(conn, slug: str, user: Dict[str, Any], search: Optional[str], page: int, limit: int) -> Dict[str, Any]:
-    """Only for the people in it, those above it, and the VOCHE Team: also in a community everyone can read."""
+    """Only for the people in it, those above it, and the VOCHE Team: also in a community everyone can read. Only its
+    moderators see who is muted, how often someone was warned here, and the last day of a guest."""
+    from app.services.community_moderation_service import WARNINGS_SQL
+
     access = await access_to(conn, user, slug=slug)
     if not access or not (access.can_read or access.community["visibility"] == "listed"):
         raise _not_found()
@@ -317,12 +340,15 @@ async def list_members(conn, slug: str, user: Dict[str, Any], search: Optional[s
         WHERE m.community_id = $1 AND m.status = 'active' AND u.status <> 'deleted'
           AND ($2::text IS NULL OR POSITION(LOWER($2) IN LOWER(u.display_name)) > 0)
     """
+    for_moderators = f""", CASE WHEN m.role = 'guest' THEN m.guest_until END AS guest_until,
+        CASE WHEN m.muted_until > NOW() AND m.role <> 'guest' THEN m.muted_until END AS muted_until, {WARNINGS_SQL.format(who='m.user_id')} AS warnings"""
     community_id = access.community["community_id"]
     total = await conn.fetchval(f"SELECT COUNT(*) {where}", community_id, search)
     rows = await conn.fetch(
         f"""
         SELECT u.id AS user_id, u.display_name, u.avatar, m.role, m.joined_at,
                (u.user_type = 'healthcare_professional' AND u.is_verified) AS is_verified_hcp
+               {for_moderators if access.can_moderate else ''}
         {where}
         ORDER BY ARRAY_POSITION($3::text[], m.role::text) DESC, LOWER(u.display_name), u.id
         OFFSET $4 LIMIT $5
@@ -361,7 +387,8 @@ async def join(conn, slug: str, user: Dict[str, Any], invite: Optional[str], not
             """
             INSERT INTO community_members (community_id, user_id, status, request_note) VALUES ($1, $2, $3, $4)
             ON CONFLICT (community_id, user_id) DO UPDATE
-            SET status = EXCLUDED.status, request_note = EXCLUDED.request_note, role = 'member', joined_at = NOW(), updated_at = NOW()
+            SET status = EXCLUDED.status, request_note = EXCLUDED.request_note, role = 'member', guest_until = NULL,
+                joined_at = NOW(), updated_at = NOW()
             """,
             community["community_id"], user["id"], status, None if enters else note,
         )
@@ -385,11 +412,12 @@ async def leave(conn, slug: str, user: Dict[str, Any]) -> None:
 
 
 async def _take_out(conn, community_id: Any, user_id: Any, status: str) -> bool:
-    """End a membership or a request. An earlier removal stays on record, or they could walk in again."""
+    """End a membership or a request. An earlier removal stays on record, or they could walk in again. So does a mute that
+    isn't over: it still counts when they come back."""
     kept = await conn.fetchval(
         """
         UPDATE community_members SET status = 'removed', updated_at = NOW()
-        WHERE community_id = $1 AND user_id = $2 AND status = $3 AND was_removed RETURNING 1
+        WHERE community_id = $1 AND user_id = $2 AND status = $3 AND (was_removed OR muted_until > NOW()) RETURNING 1
         """,
         community_id, user_id, status,
     )
@@ -463,24 +491,61 @@ async def _member_to_change(conn, access: Access, user_id: str) -> str:
     return role
 
 
-async def change_role(conn, slug: str, manager: Dict[str, Any], user_id: str, role: str) -> None:
+async def change_role(
+    conn, slug: str, manager: Dict[str, Any], user_id: str, role: str, guest_until: Optional[date] = None
+) -> None:
+    """guest_until: the last day of a guest. None: no end."""
+    guest_until = guest_until if role == "guest" else None
+    if guest_until and guest_until < datetime.now(timezone.utc).date():
+        raise ApprovalError(400, "DATE_IS_PAST", "Choose a last day that is not in the past")
     async with conn.transaction():
         access = await managed(conn, slug, manager, lock=True)
         before = await _member_to_change(conn, access, user_id)
-        if role == before:
+        until = await conn.fetchval(
+            "SELECT guest_until FROM community_members WHERE community_id = $1 AND user_id = $2", access.community["community_id"], user_id
+        ) if before == "guest" else None
+        if (role, guest_until) == (before, until):
             return
         if role in MANAGERS and not access.can_name_admins:
             raise ApprovalError(403, "OWNERS_ONLY", "Only an owner can choose admins and owners")
         if before == "owner" and not access.is_above:
             await _keep_an_owner(conn, access.community["community_id"], "A community needs an owner. Choose another owner first")
         await conn.execute(
-            "UPDATE community_members SET role = $3, updated_at = NOW() WHERE community_id = $1 AND user_id = $2",
-            access.community["community_id"], user_id, role,
+            "UPDATE community_members SET role = $3, guest_until = $4, updated_at = NOW() WHERE community_id = $1 AND user_id = $2",
+            access.community["community_id"], user_id, role, guest_until,
         )
-        await record(conn, manager, access.community, "role_changed", member_id=user_id, role={"before": before, "after": role})
+        details = {"guest_until": guest_until.isoformat() if guest_until else None} if role == "guest" else {}
+        if role == before:
+            await record(conn, manager, access.community, "guest_time_changed", member_id=user_id, **details)
+        else:
+            await record(conn, manager, access.community, "role_changed", member_id=user_id, role={"before": before, "after": role}, **details)
     if user_id != str(manager["id"]):
         article = "an" if role[0] in "ao" else "a"
-        await _tell(conn, user_id, access.community, "Your role changed", f"You are now {article} {role} of {access.community['name']}.")
+        until = f" until {in_words(guest_until)}" if guest_until else ", without an end date" if role == before else ""
+        await _tell(conn, user_id, access.community, "Your time as a guest changed" if role == before else "Your role changed",
+                    f"You are {'' if role == before else 'now '}{article} {role} of {access.community['name']}{until}.")
+
+
+async def end_guest_time(conn) -> int:
+    """Takes out the guests whose last day is over. They can't read anything from the day after (access_to), so it doesn't
+    matter when this runs. Someone can stay a guest of a committee in it: that has its own last day."""
+    over = await conn.fetch(
+        """
+        SELECT m.user_id, c.community_id, c.slug, c.name, c.visibility, c.is_active
+        FROM community_members m JOIN communities c USING (community_id)
+        WHERE m.status = 'active' AND m.role = 'guest' AND m.guest_until < CURRENT_DATE
+        """
+    )
+    for guest in over:
+        async with conn.transaction():
+            await _take_out(conn, guest["community_id"], guest["user_id"], "active")
+            await community_chat.sync(conn, guest["community_id"])
+        if guest["is_active"]:
+            await _tell(conn, guest["user_id"], guest, f"Your time as a guest of {guest['name']} is over",
+                        "If you need to come back, ask one of its admins.", link=guest["visibility"] != "hidden")
+    # Who left while they were muted, and could come back now without it
+    await conn.execute("DELETE FROM community_members WHERE status = 'removed' AND NOT was_removed AND (muted_until IS NULL OR muted_until <= NOW())")
+    return len(over)
 
 
 async def remove_member(conn, slug: str, manager: Dict[str, Any], user_id: str) -> None:

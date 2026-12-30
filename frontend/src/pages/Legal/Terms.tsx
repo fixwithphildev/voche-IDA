@@ -118,7 +118,8 @@ const SECTIONS: LegalSection[] = [
     body: (
       <p>
         We may remove content, or suspend or close an account, if these terms or the Code of Conduct are broken or someone could be
-        harmed. Reports about side effects or legal matters may be passed to the people responsible for them. If
+        harmed. The moderators of a community can remove what was written there, and warn someone or stop them from writing
+        there for some time. Reports about side effects or legal matters may be passed to the people responsible for them. If
         you think we made a mistake, write to us and we will look at it again.
       </p>
     ),

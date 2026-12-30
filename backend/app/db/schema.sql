@@ -622,6 +622,8 @@ CREATE TABLE community_members (
     status VARCHAR(20) NOT NULL DEFAULT 'active',
     request_note VARCHAR(500),                    -- what they wrote to the admins when they asked to join
     was_removed BOOLEAN NOT NULL DEFAULT FALSE,   -- an admin put them out, and none has let them in again
+    guest_until DATE,                             -- the last day a guest can read. NULL: no end
+    muted_until TIMESTAMPTZ,                      -- until then they read, but don't write
     joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (community_id, user_id),
@@ -703,6 +705,7 @@ CREATE TABLE forum_posts (
     moderation_score REAL DEFAULT 0,              -- Automatic filter score, 0 to 1
     flagged_reason VARCHAR(255),                  -- Why the filter or reports flagged it
     edited_at TIMESTAMPTZ,                        -- Last edit by the author
+    members_told_at TIMESTAMPTZ,                  -- An announcement: when the members heard about it
 
     -- Engagement Metrics
     views_count INTEGER DEFAULT 0,
@@ -863,12 +866,13 @@ CREATE TABLE moderation_actions (
     target_id UUID,
     action_type VARCHAR(30) NOT NULL,
     reason TEXT,
-    duration_hours INTEGER,                        -- Suspensions only
+    duration_hours INTEGER,                        -- Suspensions and mutes only
+    community_id UUID REFERENCES communities(community_id) ON DELETE SET NULL, -- its moderators decided. NULL: the VOCHE Team
     created_at TIMESTAMPTZ DEFAULT NOW(),
 
     CONSTRAINT check_moderation_action_type CHECK (action_type IN (
         'approve_content', 'hide_content', 'delete_content',
-        'warn_user', 'suspend_user', 'ban_user', 'resolve_report'
+        'warn_user', 'mute_user', 'suspend_user', 'ban_user', 'resolve_report'
     ))
 );
 

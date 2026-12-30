@@ -230,4 +230,5 @@ async def test_the_database_accepts_every_value_of_the_contract(client, setup): 
 
     assert await allowed("check_target_type") == {t.value for t in ReportTargetType}
     assert await allowed("check_report_reason") == {r.value for r in ReportReason}
-    assert await allowed("check_moderation_action_type") == {a.value for a in ModerationActionType}
+    # Only the moderators of a community mute someone; the VOCHE Team can't choose it for a report
+    assert await allowed("check_moderation_action_type") - {"mute_user"} == {a.value for a in ModerationActionType}

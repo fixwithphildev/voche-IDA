@@ -19,6 +19,7 @@ _CHAT_FOR_MEMBER = """
     SELECT c.*, m.role AS my_role, m.joined_at, m.last_read_at,
            r.title AS request_title, r.status AS request_status, r.posted_by_user_id AS request_author_id,
            g.slug AS community_slug, g.name AS community_name, g.finished_at AS community_finished_at, gm.role AS community_role,
+           CASE WHEN gm.muted_until > NOW() THEN gm.muted_until END AS community_muted_until,
            (SELECT COUNT(*) FROM chat_members x WHERE x.channel_id = c.id) AS member_count,
            (SELECT COUNT(*) FROM direct_messages dm
              WHERE dm.channel_id = c.id AND NOT dm.is_deleted AND dm.sender_id IS DISTINCT FROM $1

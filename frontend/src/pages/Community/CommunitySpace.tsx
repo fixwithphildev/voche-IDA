@@ -1,12 +1,12 @@
 import { Fragment, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CalendarClock, CircleCheck, Handshake, Languages, MessageSquare, Plus, SearchX, Users } from 'lucide-react';
+import { ArrowLeft, CalendarClock, CircleCheck, Handshake, Languages, MessageSquare, MessageSquareOff, Plus, SearchX, Users } from 'lucide-react';
 import { ConfirmDialog } from '../../components/community/ConfirmDialog';
 import { JoinPanel } from '../../components/community/JoinPanel';
 import { NewPostDialog } from '../../components/community/NewPostDialog';
 import { PostCard } from '../../components/community/PostCard';
 import { ReportModal, type ReportTarget } from '../../components/community/ReportModal';
-import { aboveOf, count, kindOf, progressOf, ROLES, VISIBILITIES, whoSees } from '../../components/community/spaceInfo';
+import { aboveOf, count, dayText, kindOf, progressOf, ROLES, VISIBILITIES, whoSees } from '../../components/community/spaceInfo';
 import { SpaceCommittees } from '../../components/community/SpaceCommittees';
 import { SpaceEvents } from '../../components/community/SpaceEvents';
 import { SpaceJoint } from '../../components/community/SpaceJoint';
@@ -77,7 +77,7 @@ export default function CommunitySpace() {
   }
 
   const isIn = space.my_status === 'active';
-  const waiting = space.waiting_posts + space.waiting_items + space.waiting_shares + space.waiting_requests;
+  const waiting = space.waiting_posts + space.waiting_items + space.waiting_shares + space.waiting_requests + space.waiting_reports;
   const canHold = space.can_manage && space.visibility !== 'hidden'; // committees and working groups
   const isOn = (section: SpaceSection) => !space.sections_off.includes(section);
   const views: View<Tab>[] = [
@@ -114,7 +114,7 @@ export default function CommunitySpace() {
               <span className="flex items-center gap-1.5"><Users size={16} aria-hidden="true" />{count(space.member_count, 'member')}</span>
               {space.language !== 'en' && <span className="flex items-center gap-1.5"><Languages size={16} aria-hidden="true" />{languageName(space.language)}</span>}
               {progress && <span className="flex items-center gap-1.5"><ProgressIcon size={16} aria-hidden="true" />{progress}</span>}
-              {isIn && space.my_role && <span>Your role: <strong className="text-foreground">{ROLES[space.my_role].label}</strong></span>}
+              {isIn && space.my_role && <span>Your role: <strong className="text-foreground">{ROLES[space.my_role].label}</strong>{space.guest_until && ` until ${dayText(`${space.guest_until}T00:00`)}`}</span>}
             </div>
             {space.is_joint && (
               <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
@@ -139,6 +139,13 @@ export default function CommunitySpace() {
           <h2 className="flex items-center gap-2 text-lg font-semibold"><CircleCheck size={20} className="shrink-0" aria-hidden="true" />This working group is finished</h2>
           {space.outcome && <p className="whitespace-pre-wrap break-words">{space.outcome}</p>}
           {space.can_read && <p className="text-sm text-muted-foreground">You can still read everything in it, but nobody can add anything.</p>}
+        </Card>
+      )}
+
+      {isIn && space.muted_until && (
+        <Card className="space-y-1 p-6">
+          <h2 className="flex items-center gap-2 text-lg font-semibold"><MessageSquareOff size={20} className="shrink-0" aria-hidden="true" />You are muted here until {dayText(space.muted_until)}</h2>
+          <p className="text-sm text-muted-foreground">You can read everything, but not write. Your notifications say why. If you think this is wrong, the <Link to="/code-of-conduct#breaking-the-rules" className="text-primary-color underline">Code of Conduct</Link> says what you can do.</p>
         </Card>
       )}
 

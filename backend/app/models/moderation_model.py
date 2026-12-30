@@ -430,18 +430,20 @@ class ModerationModel(DBModel):
         action_type: str,
         reason: Optional[str] = None,
         duration_hours: Optional[int] = None,
+        community_id: Optional[Any] = None,
     ) -> Dict[str, Any]:
+        """community_id: when it only counts in this community."""
         row = await self.conn.fetchrow(
             """
             INSERT INTO moderation_actions (
                 moderator_id, target_user_id, report_id, target_type, target_id,
-                action_type, reason, duration_hours
+                action_type, reason, duration_hours, community_id
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
             RETURNING *
             """,
             moderator_id, target_user_id, report_id, target_type, target_id,
-            action_type, reason, duration_hours,
+            action_type, reason, duration_hours, community_id,
         )
         return self._record_to_dict(row)
 

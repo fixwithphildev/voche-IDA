@@ -194,6 +194,32 @@ export function useCreateReply(communityId: string, postId: string) {
   });
 }
 
+/** What a change of one's own post or reply says when it worked. */
+function useOwnChange<Input>(change: (input: Input) => Promise<{ moderation_status?: string | null }>) {
+  const queryClient = useQueryClient();
+  const { handleError } = useErrorHandler();
+
+  return useMutation({
+    mutationFn: change,
+    onSuccess: (result) => {
+      if (result?.moderation_status === 'pending') {
+        toast.info('Your change is waiting for approval', {
+          description: 'Others can see it again once a moderator has read it.',
+          duration: 8000,
+        });
+      } else toast.success('Your change is saved');
+    },
+    onError: (err) => handleError(err, 'Could not save your change. Please try again.'),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['community'] }),
+  });
+}
+
+export const useEditPost = (communityId: string, postId: string) =>
+  useOwnChange((change: { title: string; content: string; mentions: string[] }) => communityService.editPost(communityId, postId, change));
+
+export const useEditReply = (communityId: string) =>
+  useOwnChange(({ replyId, ...change }: { replyId: string; content: string; mentions: string[] }) => communityService.editReply(communityId, replyId, change));
+
 // Report content
 export function useReportContent() {
   const { handleError } = useErrorHandler();

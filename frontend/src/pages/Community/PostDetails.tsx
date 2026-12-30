@@ -15,6 +15,7 @@ import {
   User,
   ShieldAlert,
   Trash2,
+  Pencil,
 } from 'lucide-react';
 import {
   Dialog,
@@ -26,6 +27,7 @@ import {
 } from '../../components/ui/dialog';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { AttachFiles } from '../../components/files/AttachFiles';
+import { EditDialog } from '../../components/community/EditDialog';
 import { FollowButton } from '../../components/community/FollowButton';
 import { MentionText } from '../../components/community/MentionText';
 import { MentionTextarea } from '../../components/community/MentionTextarea';
@@ -33,6 +35,7 @@ import { PostFiles } from '../../components/community/PostFiles';
 import { ReactionButton } from '../../components/community/ReactionButton';
 import { ReportModal, type ReportTarget } from '../../components/community/ReportModal';
 import { ShareWithCommunities } from '../../components/community/ShareWithCommunities';
+import { dayText } from '../../components/community/spaceInfo';
 import {
   ModerationStatusBadge,
   VerifiedHcpBadge,
@@ -52,8 +55,16 @@ import { useAttachments } from '../../hooks/useAttachments';
 import { useMentions } from '../../hooks/useMentions';
 import { useBackTo } from '../../hooks/useBackTo';
 import { useSpace } from '../../hooks/useCommunitySpaces';
+import type { ModerationStatus } from '../../types/db';
 import { WITH_OFFICE } from '../../utils/attachments';
 import { usePageTitle } from '../../utils/pageTitle';
+
+/** A moderator decided about the others, so their author can't change them. */
+const canBeChanged = (status?: ModerationStatus | null) => !status || ['approved', 'pending'].includes(status);
+
+function Edited({ at }: { at: string }) {
+  return <span title={new Date(at).toLocaleString()}>· Changed on {new Date(at).toLocaleDateString()}</span>;
+}
 
 export default function PostDetail() {
   const { communityId, postId } = useParams<{ communityId: string; postId: string }>();
@@ -94,6 +105,11 @@ export default function PostDetail() {
 
   // Delete confirmation modal state
   const [deleteTarget, setDeleteTarget] = useState<{ type: 'post' | 'reply'; id: string } | null>(null);
+
+  // Changing your own post or reply: 'post', or the id of the reply
+  const [editing, setEditing] = useState<string | null>(null);
+  const canEdit = (item: { user_id?: string | null; moderation_status?: ModerationStatus | null }) =>
+    !!user && item.user_id === user.id && !cannotReply && !post?.replies_hidden && canBeChanged(item.moderation_status);
 
   const handleSubmitReply = () => {
     if (!isAuthenticated) {
@@ -238,6 +254,12 @@ export default function PostDetail() {
                 className="border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white"
               />
             )}
+            {canEdit(post) && (
+              <Button variant="outline" className="border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white cursor-pointer" onClick={() => setEditing('post')}>
+                <Pencil size={16} className="mr-2" />
+                Change
+              </Button>
+            )}
             {(post.user_id === user?.id || canModerate) && (
               <Button
                 variant="destructive"
@@ -289,6 +311,7 @@ export default function PostDetail() {
                 <span>•</span>
                 <Clock size={12} />
                 <span>{new Date(post.created_at).toLocaleDateString()}</span>
+                {post.edited_at && <Edited at={post.edited_at} />}
                 {post.tags?.map((tag) => (
                   <Badge key={tag} variant="secondary" className="bg-muted text-muted-foreground hover:bg-muted/80">
                     #{tag}
@@ -394,8 +417,14 @@ export default function PostDetail() {
                         <span className="text-muted-foreground text-xs">
                           {new Date(reply.created_at).toLocaleDateString()}
                         </span>
+                        {reply.edited_at && <span className="text-muted-foreground text-xs"><Edited at={reply.edited_at} /></span>}
                       </div>
                       <div className="flex items-center gap-1.5">
+                        {canEdit(reply) && (
+                          <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-primary-color cursor-pointer" onClick={() => setEditing(reply.comment_id)} aria-label="Change your reply" title="Change your reply">
+                            <Pencil size={13} />
+                          </Button>
+                        )}
                         {(reply.user_id === user?.id || canModerate) && (
                           <Button
                             variant="ghost"
@@ -446,6 +475,7 @@ export default function PostDetail() {
         <Card className="p-6 bg-muted/30 border-muted text-sm">
           {space.finished_at ? 'This working group is finished, so nobody can reply any more.'
             : isOff ? 'Discussions are switched off here, so nobody can reply any more.'
+            : space.muted_until ? `You are muted in this community until ${dayText(space.muted_until)}, so you can't reply.`
             : space.my_role ? 'Guests can read this community, but not write in it.'
             : <>Only members can reply. <Link to={home} className="text-primary-color underline">Join {space.name}</Link></>}
         </Card>
@@ -502,6 +532,11 @@ export default function PostDetail() {
         target={reportTarget}
         onClose={() => setReportTarget(null)}
         onReported={(target) => setReportedItems(prev => [...prev, target.id])}
+      />
+
+      <EditDialog
+        post={post} reply={editing === 'post' ? null : replies.find(reply => reply.comment_id === editing)} open={!!editing} onClose={() => setEditing(null)}
+        checkedFirst={canModerate || user?.platform_role === 'admin' ? undefined : post.community_slug ? 'A moderator reads' : 'The VOCHE Team checks'}
       />
 
       {/* Delete Confirmation Modal */}

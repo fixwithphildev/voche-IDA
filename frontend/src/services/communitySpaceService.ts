@@ -1,5 +1,6 @@
 import { apiClient } from '../lib/apiClient';
 import { COMMUNITY_SPACES } from '../lib/api';
+import type { ReportReason } from '../types/blocks';
 import type { MessageFile } from '../types/messaging';
 
 /** Each role can do what the ones before it can. */
@@ -63,6 +64,12 @@ export interface Space extends SpaceSummary {
   waiting_items: number;
   /** What other communities want to show here */
   waiting_shares: number;
+  /** Posts and replies that members reported */
+  waiting_reports: number;
+  /** The last day of this person, if they are a guest with one: YYYY-MM-DD */
+  guest_until?: string | null;
+  /** Until then this person can read here, but not write */
+  muted_until?: string | null;
   /** Its members and moderators may share with other communities. Its admins always can */
   members_can_share: boolean;
   /** The committees and working groups in it that this person may know about */
@@ -88,6 +95,10 @@ export interface SpaceMember {
   role: SpaceRole;
   joined_at: string;
   is_verified_hcp: boolean;
+  /** These three are only for the moderators */
+  guest_until?: string | null;
+  muted_until?: string | null;
+  warnings: number;
 }
 
 export interface WaitingRequest {
@@ -156,6 +167,37 @@ export interface WaitingPost {
   files: MessageFile[];
 }
 
+export type MuteDays = 1 | 7 | 30;
+
+/** A post or reply that members reported. The moderators don't read who did it. */
+export interface ReportedPost {
+  post_id: string;
+  /** Only for a reply */
+  comment_id?: string | null;
+  community_id: string;
+  title: string;
+  content: string;
+  created_at: string;
+  /** Until someone decides */
+  is_out_of_sight: boolean;
+  files: MessageFile[];
+  reports: number;
+  reported_at: string;
+  reasons: ReportReason[];
+  /** What the people who reported it wrote */
+  notes: string[];
+  author_name?: string | null;
+  /** Nothing: they are not in the community any more */
+  author_role?: SpaceRole | null;
+  /** That the author got here before */
+  warnings: number;
+  can_warn: boolean;
+  can_mute: boolean;
+}
+
+/** person: what happens to who wrote it */
+export interface ReportDecision { remove: boolean; person?: 'warn' | 'mute'; days?: MuteDays; reason?: string }
+
 export const communitySpaceService = {
   list: async (): Promise<SpaceSummary[]> => (await apiClient.get(COMMUNITY_SPACES.LIST)).data,
 
@@ -170,9 +212,20 @@ export const communitySpaceService = {
   members: async (slug: string, params: { search?: string; page: number }): Promise<{ data: SpaceMember[]; meta: { total: number; page: number; pages: number } }> =>
     (await apiClient.get(COMMUNITY_SPACES.MEMBERS(slug), { params })).data,
 
-  changeRole: async (slug: string, userId: string, role: SpaceRole): Promise<void> => {
-    await apiClient.patch(COMMUNITY_SPACES.MEMBER(slug, userId), { role });
+  /** guestUntil: the last day of a guest. null: no end */
+  changeRole: async (slug: string, userId: string, role: SpaceRole, guestUntil: string | null): Promise<void> => {
+    await apiClient.patch(COMMUNITY_SPACES.MEMBER(slug, userId), { role, guest_until: guestUntil });
   },
+
+  warnMember: async (slug: string, userId: string, reason: string): Promise<void> => {
+    await apiClient.post(`${COMMUNITY_SPACES.MEMBER(slug, userId)}/warning`, { reason });
+  },
+
+  muteMember: async (slug: string, userId: string, days: MuteDays, reason: string): Promise<void> => {
+    await apiClient.put(`${COMMUNITY_SPACES.MEMBER(slug, userId)}/mute`, { days, reason });
+  },
+
+  endMute: async (slug: string, userId: string): Promise<void> => { await apiClient.delete(`${COMMUNITY_SPACES.MEMBER(slug, userId)}/mute`); },
 
   removeMember: async (slug: string, userId: string): Promise<void> => {
     await apiClient.delete(COMMUNITY_SPACES.MEMBER(slug, userId));
@@ -242,6 +295,12 @@ export const communitySpaceService = {
 
   decidePost: async (slug: string, itemId: string, publish: boolean, reason?: string): Promise<void> => {
     await apiClient.post(`${COMMUNITY_SPACES.WAITING_POSTS(slug)}/${itemId}`, { publish, reason });
+  },
+
+  reports: async (slug: string): Promise<ReportedPost[]> => (await apiClient.get(COMMUNITY_SPACES.REPORTS(slug))).data,
+
+  decideReport: async (slug: string, itemId: string, decision: ReportDecision): Promise<void> => {
+    await apiClient.post(`${COMMUNITY_SPACES.REPORTS(slug)}/${itemId}`, decision);
   },
 
   pinPost: async (slug: string, postId: string, pinned: boolean): Promise<void> => {

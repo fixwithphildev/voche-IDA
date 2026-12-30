@@ -141,6 +141,7 @@ class CommentResponse(Reactions):
     is_deleted: bool = False
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
+    edited_at: Optional[datetime] = None  # when its author last changed it
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -161,6 +162,7 @@ class PostDetailsResponse(Reactions):
     tags: List[str] = []
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
+    edited_at: Optional[datetime] = None  # when its author last changed it
     author_display_name: Optional[str] = None
     author_name: Optional[str] = None
     author_avatar: Optional[str] = None

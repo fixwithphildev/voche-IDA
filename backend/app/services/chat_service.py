@@ -25,7 +25,7 @@ from app.schemas.messaging import MAX_GROUP, MAX_MESSAGE
 from app.services import attachment_service as attachments
 from app.services import messaging_rules as rules
 from app.services.audit_service import AuditService
-from app.services.community_space_service import MODERATORS
+from app.services.community_space_service import MODERATORS, in_words
 from app.services.connection_manager import manager as live
 from app.services.connection_service import person_out
 
@@ -37,6 +37,7 @@ MAX_FILES_PER_DAY = 30
 _NOT_FOUND = "Chat not found"
 GROUP_CLOSED = "This Request was cancelled or refused, so its group chat is closed."
 GROUP_FINISHED = "This working group is finished, so nobody can write in its chat any more."
+MUTED = "You are muted in this working group until {until}."
 GUESTS_READ = "Guests can read this chat, but not write in it."
 NO_COMPANIES = "Company accounts can't write in the chat of a working group. You can write in its discussions."
 NOT_ADDABLE = ("Some of these people can't be added: everyone in a group chat must have answered the Request, "
@@ -119,7 +120,9 @@ async def send_refusal(conn, me: Dict[str, Any], chat: Dict[str, Any], members: 
             return GROUP_FINISHED
         if rules.is_company(me):
             return NO_COMPANIES
-        return GUESTS_READ if chat["community_role"] in (None, "guest") else None
+        if chat["community_role"] in (None, "guest"):
+            return GUESTS_READ
+        return MUTED.format(until=in_words(chat["community_muted_until"])) if chat["community_muted_until"] else None
 
     other = next((m for m in members if str(m["id"]) != str(me["id"])), None)
     if not other or other["status"] in ("deleted", "suspended", "pending_deletion"):

@@ -231,6 +231,22 @@ async def event_reminders():
 cron_manager.add_job("event_reminders", event_reminders, interval_seconds=3600)
 
 
+async def guest_time():
+    """Take the guests whose last day is over out of their communities."""
+    from app.services.community_space_service import end_guest_time
+
+    pool = PostgresDB.get_pool()
+    if not pool:
+        return
+    async with pool.acquire() as conn:
+        ended = await end_guest_time(conn)
+        if ended:
+            logger.info(f"Cron [guest_time]: {ended} guest(s) had their last day")
+
+
+cron_manager.add_job("guest_time", guest_time, interval_seconds=3600)
+
+
 MORNING_ROUND_GAP = 600  # seconds: everyone can ask for a round, so it doesn't use the database each time
 _last_round = None
 

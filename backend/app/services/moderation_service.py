@@ -22,8 +22,9 @@ from app.models.moderation_model import ModerationModel, OPEN_REPORT_STATUSES, R
 from app.schemas.notification import NotificationType
 from app.services import attachment_service as attachments
 from app.services import chat_service as chats
-from app.services import mention_service, post_follow_service
+from app.services import announcement_service, mention_service, post_follow_service
 from app.services.audit_service import AuditService
+from app.services.community_moderation_service import tell_moderators
 from app.services.community_space_service import tell_moderators_waiting, waiting_message
 from app.services.item_access import access_to_item
 from app.services.notification_service import NotificationService
@@ -284,6 +285,8 @@ class ModerationService:
 
         await alert_admins_if_urgent(self.conn, report)
         await alert_team_if_escalated(self.conn, report)
+        if content_target:
+            await tell_moderators(self.conn, target_type, target_id, reporter_id)
         return report
 
     async def reported_file(self, report_id: str, file_id: str, member: Dict[str, Any]) -> Dict[str, Any]:
@@ -503,6 +506,7 @@ class ModerationService:
         if content_target and new_status == VISIBLE and new_status != old_status:
             mentioned = await mention_service.tell(self.conn, str(target["post_id"]))
             await post_follow_service.tell(self.conn, str(target["post_id"]), leave_out=mentioned)
+            await announcement_service.tell_members(self.conn, str(target["post_id"]), leave_out=mentioned)
 
         # 5. Tell the author (after the decision is saved; a failed notification doesn't undo it)
         if author_id and author and author.get("status") != "deleted":

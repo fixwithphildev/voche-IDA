@@ -33,6 +33,8 @@ const REPORT_REASONS: { value: ReportReason; label: string }[] = [
   { value: 'other', label: 'Something else' },
 ];
 
+export const reasonLabel = (reason: ReportReason) => REPORT_REASONS.find(({ value }) => value === reason)?.label ?? reason;
+
 const MAX_DETAILS = 500;
 
 export interface ReportTarget {
@@ -91,7 +93,9 @@ export function ReportModal({ target, onClose, onReported }: ReportModalProps) {
             Report this {thing}
           </DialogTitle>
           <DialogDescription className={!isDark ? 'text-zinc-500' : 'text-zinc-400'}>
-            The VOCHE Team will review it. Nobody else will know you reported {target?.type === 'user' ? 'them' : 'it'}.
+            {target?.type === 'post' || target?.type === 'comment'
+              ? 'The VOCHE Team reviews it. In a community, its moderators can do that too: they read what you write here, but not who you are.'
+              : `The VOCHE Team will review it. Nobody else will know you reported ${target?.type === 'user' ? 'them' : 'it'}.`}
           </DialogDescription>
         </DialogHeader>
 

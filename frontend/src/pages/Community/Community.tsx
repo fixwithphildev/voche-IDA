@@ -44,6 +44,12 @@ export default function Community() {
     { id: 'groups', title: 'Your working groups', spaces: mine.filter((space) => space.is_group && !space.finished_at) },
   ];
 
+  const [spaceSearch, setSpaceSearch] = useState("");
+  const wanted = spaceSearch.trim().toLowerCase();
+  // Also the committees and working groups, which are otherwise on the page of their community
+  const foundSpaces = allSpaces.filter((space) => (!space.is_joint || joint.includes(space))
+    && [space.name, space.short_name, space.description, space.parent_name].some((text) => text?.toLowerCase().includes(wanted)));
+
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [sortBy, setSortBy] = useState("recent");
   const [onlyFollowed, setOnlyFollowed] = useState(false);
@@ -172,13 +178,23 @@ export default function Community() {
               Does your organisation want its own? <Link to="/communities/apply" className="font-medium text-primary-color hover:underline">Ask for a community</Link>.
             </p>
           </div>
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {spaces.map((space) => <SpaceCard key={space.slug} space={space} />)}
+          <div className="relative max-w-md">
+            <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" aria-hidden="true" />
+            <Input
+              aria-label="Search communities" placeholder="Search communities, committees and groups" value={spaceSearch}
+              onChange={(e) => setSpaceSearch(e.target.value)} className="pl-10"
+            />
+          </div>
+          <p role="status" className={wanted ? "text-sm text-muted-foreground" : "sr-only"}>
+            {wanted && (foundSpaces.length === 0 ? "No community matches your search." : `${foundSpaces.length} found`)}
+          </p>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {(wanted ? foundSpaces : spaces).map((space) => <SpaceCard key={space.slug} space={space} showParent={!!wanted} />)}
           </div>
         </section>
       )}
 
-      {joint.length > 0 && (
+      {!wanted && joint.length > 0 && (
         <section aria-labelledby="joint-title" className="space-y-4">
           <div>
             <h2 id="joint-title" className="text-xl font-semibold">Joint spaces</h2>
@@ -190,7 +206,7 @@ export default function Community() {
         </section>
       )}
 
-      {myOwn.map(({ id, title, spaces: own }) => own.length > 0 && (
+      {!wanted && myOwn.map(({ id, title, spaces: own }) => own.length > 0 && (
         <section key={id} aria-labelledby={`${id}-title`} className="space-y-4">
           <h2 id={`${id}-title`} className="text-xl font-semibold">{title}</h2>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">

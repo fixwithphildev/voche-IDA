@@ -292,6 +292,7 @@ class CommunityModel(DBModel):
                 fp.tags,
                 fp.created_at,
                 fp.updated_at,
+                fp.edited_at,
                 u.display_name AS author_display_name,
                 u.display_name AS author_name,
                 u.avatar AS author_avatar,
@@ -356,6 +357,7 @@ class CommunityModel(DBModel):
                 cm.is_deleted,
                 cm.created_at,
                 cm.updated_at,
+                cm.edited_at,
                 ARRAY(SELECT n.name FROM content_mentions n WHERE n.comment_id = cm.comment_id) AS mentions,
                 {FILES_SQL.format(which="f.comment_id = cm.comment_id")},
                 {_reactions_sql("comment", "cm", "$2")}
@@ -489,6 +491,8 @@ class CommunityModel(DBModel):
             return None
 
         set_parts.append("updated_at = NOW()")
+        if str(post["user_id"]) == str(user_id):
+            set_parts.append("edited_at = NOW()")
 
         # An author's edit is checked again, and approved again where each post is (not a moderator's).
         # It can be held, but an edit never releases held content
@@ -501,7 +505,6 @@ class CommunityModel(DBModel):
             vals.extend([check.score, check.reason])
             set_parts.append(f"moderation_score = ${len(vals) - 1}")
             set_parts.append(f"flagged_reason = ${len(vals)}")
-            set_parts.append("edited_at = NOW()")
             needs_approval = post["moderation_level"] != "open" and not by_moderator
             waits_again = post["moderation_status"] == "approved" and (check.held or needs_approval)
             if waits_again:
@@ -663,15 +666,15 @@ class CommunityModel(DBModel):
                 moderation_status = $3,
                 moderation_score = CASE WHEN $4 THEN $5 ELSE moderation_score END,
                 flagged_reason = CASE WHEN $4 THEN $6 ELSE flagged_reason END,
-                edited_at = CASE WHEN $4 THEN NOW() ELSE edited_at END
+                edited_at = CASE WHEN user_id = $7 THEN NOW() ELSE edited_at END
             WHERE comment_id = $1 AND is_deleted = FALSE
             RETURNING comment_id, post_id, user_id, parent_comment_id,
                       content, likes_count, moderation_status, is_deleted,
-                      created_at, updated_at
+                      created_at, updated_at, edited_at
         """
         async with self.conn.transaction():
             row = await self.conn.fetchrow(
-                query, comment_id, content, new_status, not is_admin, check.score, check.reason
+                query, comment_id, content, new_status, not is_admin, check.score, check.reason, user_id
             )
             if row:
                 await self._report_if_needed("comment", comment_id, content, check)

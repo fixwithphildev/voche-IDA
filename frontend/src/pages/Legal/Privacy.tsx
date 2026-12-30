@@ -103,7 +103,7 @@ const SECTIONS: LegalSection[] = [
           <li>To run your account and show you trials, resources, events, communities and Requests.</li>
           <li>To check licences and companies, so members can trust the labels they see.</li>
           <li>To let you contact other members, and to apply the limits you set on who can contact you.</li>
-          <li>To keep VOCHE safe: a member of our team reads new posts, events and resources before they appear. Posts, comments and Requests are also checked automatically for harmful content, and the team looks at what is flagged or reported.</li>
+          <li>To keep VOCHE safe: a member of our team reads new posts, events and resources before they appear. Posts, comments and Requests are also checked automatically for harmful content, and the team looks at what is flagged or reported. In a community, its moderators can do that too.</li>
           <li>To send you notifications you can switch on or off, and messages about your account.</li>
           <li>To improve VOCHE, based on your feedback.</li>
         </ul>
@@ -121,6 +121,7 @@ const SECTIONS: LegalSection[] = [
       <ul>
         <li><strong>Everyone:</strong> your posts and comments in the open forum and in public communities, and a post that you share with everyone, with your display name, your picture and the files you attached. We show how many people reacted to a post, but not who. If you are a member of an organisation or working group on VOCHE, its member list shows your display name, your role and when you joined, but not your email address. You can leave these lists under "Privacy & Security" on your dashboard.</li>
         <li><strong>The members of a community, committee, working group or joint space you join:</strong> your display name, picture and role there, when you joined, whether you are a verified health worker, and what you write in it, with the files you attached. Its moderators also see your name on the events and resources you send in. Its admins also see what you write to them when you ask to join. In a committee or working group that isn't hidden, the admins of the community and the committee it is in can see all this too, and in a joint space the admins of each community that runs it. So can the VOCHE Team, everywhere.</li>
+        <li><strong>The moderators of a community:</strong> the posts and replies that were reported there, with the reason and what the person who reported it wrote, but not who that was. They also see how often someone was warned in that community, whether someone is muted, and the last day of a guest. The VOCHE Team sees this too.</li>
         <li><strong>The people who run an event you register for:</strong> your display name. These are the VOCHE Team and, for an event of a community, its moderators. Other people only see how many registered.</li>
         <li><strong>The people who approve resources:</strong> the VOCHE Team and, in a community, its moderators can correct a resource you shared, or take it out and tell you why. You can change it or take it out yourself too. The recording and slides of an event are also shown with the resources.</li>
         <li><strong>The VOCHE admins:</strong> your request for a community, with your name and email address. If they say yes, what you wrote about its purpose is shown on its page.</li>

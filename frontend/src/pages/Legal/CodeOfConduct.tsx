@@ -80,7 +80,7 @@ const SECTIONS: LegalSection[] = [
       <ul>
         <li>The VOCHE Team checks every new post, event and resource before others can see it. We tell you when yours is published, or why it isn't.</li>
         <li>Posts, replies and Requests are also checked automatically for harmful content. The automatic check never deletes anything: a person decides.</li>
-        <li>You can report a post, a reply, a message or a person, and you can block anyone. The person you report is not told who reported them.</li>
+        <li>You can report a post, a reply, a message or a person, and you can block anyone. The person you report is not told who reported them. If you report something in a community, its moderators can read what you wrote, but not who you are.</li>
       </ul>
     ),
   },
@@ -91,7 +91,9 @@ const SECTIONS: LegalSection[] = [
       <>
         <p>
           Depending on how serious it is, the VOCHE Team can hide or remove what was written, give a warning, close
-          an account for some time or close it for good. If you think a decision about you was wrong, write
+          an account for some time or close it for good. In a community, its moderators can also remove a post or
+          reply, give a warning, or mute someone there for up to 30 days: that person can read, but not write. We
+          always say why. If you think a decision about you was wrong, write
           to <ContactEmail /> and we will look at it again.
         </p>
       </>

@@ -59,7 +59,7 @@ SECTIONS: List[Section] = [
         FROM working_group_members m JOIN working_groups g USING (group_id) WHERE m.user_id = $1 ORDER BY m.joined_at"""),
     Section("Communities", """
         SELECT c.name AS community, m.role, m.status, m.request_note AS what_you_wrote_to_the_admins,
-               m.was_removed AS removed_by_an_admin, m.joined_at AS joined
+               m.was_removed AS removed_by_an_admin, m.guest_until AS your_last_day_as_a_guest, m.muted_until, m.joined_at AS joined
         FROM community_members m JOIN communities c USING (community_id) WHERE m.user_id = $1 ORDER BY m.joined_at"""),
     Section("Communities you asked for", """
         SELECT organisation, name, purpose, run_by AS who_will_run_it, link, language, membership AS member_of_ida, status,
@@ -199,9 +199,11 @@ SECTIONS: List[Section] = [
     Section("Reports you made", """
         SELECT target_type AS about_a, reason, description AS text, status, created_at AS sent
         FROM content_reports WHERE reporter_id = $1 ORDER BY created_at"""),
-    Section("Decisions of the VOCHE Team about you", """
-        SELECT action_type AS decision, target_type AS about_your, reason, duration_hours AS hours, created_at AS decided
-        FROM moderation_actions WHERE target_user_id = $1 AND action_type <> 'resolve_report' ORDER BY created_at"""),
+    Section("Decisions of the VOCHE Team and of moderators about you", """
+        SELECT a.action_type AS decision, a.target_type AS about_your, c.name AS only_in_the_community, a.reason, a.duration_hours AS hours,
+               a.created_at AS decided
+        FROM moderation_actions a LEFT JOIN communities c USING (community_id)
+        WHERE a.target_user_id = $1 AND a.action_type <> 'resolve_report' ORDER BY a.created_at"""),
     Section("Feedback you sent us", """
         SELECT category, message AS text, rating, ip_address AS internet_address, user_agent AS browser, created_at AS sent
         FROM platform_feedback WHERE user_id = $1 ORDER BY created_at"""),

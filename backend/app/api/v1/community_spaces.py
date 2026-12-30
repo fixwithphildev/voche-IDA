@@ -9,11 +9,13 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, 
 from app.api.dependencies.connections import get_connection
 from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_optional, member_middleware
 from app.schemas.community_spaces import (
-    CommitteeAddress, GroupResult, Invite, JoinRequest, JoinResponse, JointInvitation, NewCommittee, NewGroup, NewJointSpace,
-    PartnerInvitation, PinRequest, PostDecision, RequestDecision, RequestsResponse, RoleChange, SpaceDetails, SpaceMemberList, SpaceSettings, SpaceSummary, WaitingPost,
+    CommitteeAddress, GroupResult, Invite, JoinRequest, JoinResponse, JointInvitation, Mute, NewCommittee, NewGroup, NewJointSpace,
+    PartnerInvitation, PinRequest, PostDecision, ReportDecision, ReportedPost, RequestDecision, RequestsResponse, RoleChange,
+    SpaceDetails, SpaceMemberList, SpaceSettings, SpaceSummary, WaitingPost, Warn,
 )
 from app.services import community_committee_service as committees
 from app.services import community_joint_service as joint
+from app.services import community_moderation_service as moderation
 from app.services import community_space_service as spaces
 from app.services.approval_service import ApprovalError
 from app.services.avatar_service import delete_avatar, save_avatar
@@ -81,13 +83,33 @@ async def change_role(
     slug: str, user_id: UUID, request: RoleChange, conn=Depends(get_connection), user: dict = Depends(member_middleware)
 ):
     with _refusals():
-        await spaces.change_role(conn, slug, user, str(user_id), request.role)
+        await spaces.change_role(conn, slug, user, str(user_id), request.role, request.guest_until)
 
 
 @router.delete("/{slug}/members/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def remove_member(slug: str, user_id: UUID, conn=Depends(get_connection), user: dict = Depends(member_middleware)):
     with _refusals():
         await spaces.remove_member(conn, slug, user, str(user_id))
+
+
+@router.post("/{slug}/members/{user_id}/warning", status_code=status.HTTP_204_NO_CONTENT)
+async def warn_member(slug: str, user_id: UUID, request: Warn, conn=Depends(get_connection), user: dict = Depends(member_middleware)):
+    """For the moderators. The person is told why."""
+    with _refusals():
+        await moderation.warn(conn, slug, user, str(user_id), request.reason)
+
+
+@router.put("/{slug}/members/{user_id}/mute", status_code=status.HTTP_204_NO_CONTENT)
+async def mute_member(slug: str, user_id: UUID, request: Mute, conn=Depends(get_connection), user: dict = Depends(member_middleware)):
+    """For the moderators. They can read everything here, but not write until it is over."""
+    with _refusals():
+        await moderation.mute(conn, slug, user, str(user_id), request.days, request.reason)
+
+
+@router.delete("/{slug}/members/{user_id}/mute", status_code=status.HTTP_204_NO_CONTENT)
+async def end_mute(slug: str, user_id: UUID, conn=Depends(get_connection), user: dict = Depends(member_middleware)):
+    with _refusals():
+        await moderation.end_mute(conn, slug, user, str(user_id))
 
 
 @router.get("/{slug}/requests", response_model=RequestsResponse)
@@ -259,6 +281,22 @@ async def decide_post(
 ):
     with _refusals():
         await spaces.decide_post(conn, slug, user, str(item_id), request.publish, request.reason or None)
+
+
+@router.get("/{slug}/reports", response_model=List[ReportedPost])
+async def list_reports(slug: str, conn=Depends(get_connection), user: dict = Depends(auth_middleware)):
+    """What members reported here, without who did it. Not what only the VOCHE Team decides about."""
+    with _refusals():
+        return await moderation.list_reports(conn, slug, user)
+
+
+@router.post("/{slug}/reports/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def decide_report(
+    slug: str, item_id: UUID, request: ReportDecision, conn=Depends(get_connection), user: dict = Depends(member_middleware)
+):
+    """item_id: of the post, or of the reply."""
+    with _refusals():
+        await moderation.decide_report(conn, slug, user, str(item_id), request.remove, request.person, request.days, request.reason or None)
 
 
 @router.put("/{slug}/posts/{post_id}/pin", status_code=status.HTTP_204_NO_CONTENT)

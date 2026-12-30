@@ -3,7 +3,7 @@ from datetime import date, datetime
 from typing import Annotated, Any, Dict, List, Literal, Optional
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, Field, StringConstraints, field_validator
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints, field_validator, model_validator
 
 from app.core.places import LANGUAGES
 from app.schemas.directory import a_web_address
@@ -75,6 +75,9 @@ class SpaceDetails(SpaceSummary):
     waiting_posts: int
     waiting_items: int  # events and resources
     waiting_shares: int  # what other communities want to share with this one
+    waiting_reports: int  # posts and replies that members reported
+    guest_until: Optional[date] = None  # this person's last day, if they are a guest with one
+    muted_until: Optional[datetime] = None  # until then this person can't write here
     members_can_share: bool  # outside this community. Its admins always can
     committee_count: int  # the ones this person may know about
     group_count: int  # working groups, in the same way
@@ -99,6 +102,10 @@ class SpaceMember(BaseModel):
     role: Role
     joined_at: datetime
     is_verified_hcp: bool = False
+    # Only for the moderators
+    guest_until: Optional[date] = None
+    muted_until: Optional[datetime] = None
+    warnings: int = 0
 
 
 class SpaceMemberList(BaseModel):
@@ -140,6 +147,7 @@ class RequestDecision(BaseModel):
 
 class RoleChange(BaseModel):
     role: Role
+    guest_until: Optional[date] = None  # the last day of a guest. Empty: no end
 
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=100)]
@@ -290,6 +298,55 @@ class WaitingPost(BaseModel):
 class PostDecision(BaseModel):
     publish: bool
     reason: Optional[Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]] = None
+
+
+# ── Reports, warnings and mutes (community_moderation_service) ──────────────
+Why = Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)]  # the person reads it
+Days = Literal[1, 7, 30]
+
+
+class Warn(BaseModel):
+    reason: Why
+
+
+class Mute(BaseModel):
+    days: Days
+    reason: Why
+
+
+class ReportedPost(BaseModel):
+    post_id: UUID
+    comment_id: Optional[UUID] = None  # a reply to that post
+    community_id: UUID
+    title: str
+    content: str
+    created_at: datetime
+    is_out_of_sight: bool  # until someone decides
+    files: List[MessageFile] = []
+    reports: int
+    reported_at: datetime  # the first one
+    reasons: List[str]
+    notes: List[str]  # what the people who reported it wrote
+    author_name: Optional[str] = None
+    author_role: Optional[Role] = None  # empty: they are not in the community
+    warnings: int  # that the author got here before
+    can_warn: bool
+    can_mute: bool
+
+
+class ReportDecision(BaseModel):
+    remove: bool
+    person: Optional[Literal["warn", "mute"]] = None  # who wrote it
+    days: Optional[Days] = None
+    reason: Optional[Why] = None
+
+    @model_validator(mode="after")
+    def complete(self):
+        if (self.remove or self.person) and not self.reason:
+            raise ValueError("Say why: the person who wrote it reads it")
+        if self.person == "mute" and not self.days:
+            raise ValueError("Say for how long")
+        return self
 
 
 class PinRequest(BaseModel):
