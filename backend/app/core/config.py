@@ -36,6 +36,17 @@ class Settings(BaseSettings):
     # How long a link to a private file works, in minutes (kept between 5 and 15)
     private_link_minutes: int = 10
 
+    # Daily backups (services/backup_store.py). Off while backup_storage is empty. "s3": a bucket of its own, at another
+    # company than the database and the files. "local": a folder, only for trying it out
+    backup_storage: str = ""
+    backup_key: str = ""  # locks the backups. Without it nobody can open them, so keep a copy somewhere safe
+    backup_dir: str = "backups"
+    backup_s3_bucket: str = ""
+    backup_s3_endpoint_url: str = ""
+    backup_s3_region: str = ""
+    backup_s3_access_key_id: str = ""
+    backup_s3_secret_access_key: str = ""
+
     # AI Assistant (empty key = offline answers that list matching trials/resources)
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3-flash-preview"

@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path, PurePosixPath
-from typing import Optional
+from typing import Optional, Set
 from urllib.parse import quote
 
 import jwt
@@ -154,6 +154,12 @@ class LocalStorage:
     async def delete(self, key: str) -> None:
         self._path(key).unlink(missing_ok=True)
 
+    async def names(self) -> Set[str]:
+        """The key of every file, for the backup."""
+        return await asyncio.to_thread(
+            lambda: {path.relative_to(self.root).as_posix() for path in self.root.rglob("*") if path.is_file()}
+        )
+
     async def link(self, key: str, file_name: str, content_type: str, download: bool,
                    expires_at: datetime) -> Optional[str]:
         if self.path_for(key) is None:
@@ -186,6 +192,13 @@ class S3Storage:
     async def delete(self, key: str) -> None:
         await asyncio.to_thread(self.client.delete_object, Bucket=self.bucket, Key=_check_key(key))
 
+    async def names(self) -> Set[str]:
+        """The key of every file, for the backup."""
+        def _names() -> Set[str]:
+            pages = self.client.get_paginator("list_objects_v2").paginate(Bucket=self.bucket)
+            return {one["Key"] for page in pages for one in page.get("Contents", [])}
+        return await asyncio.to_thread(_names)
+
     async def link(self, key: str, file_name: str, content_type: str, download: bool,
                    expires_at: datetime) -> Optional[str]:
         def _link():
@@ -210,24 +223,28 @@ class S3Storage:
         return await asyncio.to_thread(_link)
 
 
+def s3_client(endpoint_url: str, region: str, access_key_id: str, secret_access_key: str):
+    import boto3  # Only needed when S3 storage is switched on
+    from botocore.config import Config
+
+    return boto3.client(
+        "s3",
+        endpoint_url=endpoint_url or None,
+        region_name=region or None,
+        aws_access_key_id=access_key_id or None,
+        aws_secret_access_key=secret_access_key or None,
+        # Signature version 4: the one Neon, Cloudflare R2 and Supabase Storage accept for links.
+        # Path style (https://host/bucket/key): the only one Neon accepts, and all of them do.
+        config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+    )
+
+
 @lru_cache
 def get_private_storage() -> LocalStorage | S3Storage:
     if settings.storage_backend == "s3":
-        import boto3  # Only needed when S3 storage is switched on
-        from botocore.config import Config
-
         if not settings.s3_bucket:
             raise RuntimeError("STORAGE_BACKEND=s3 requires S3_BUCKET")
-        client = boto3.client(
-            "s3",
-            endpoint_url=settings.s3_endpoint_url or None,
-            region_name=settings.s3_region or None,
-            aws_access_key_id=settings.s3_access_key_id or None,
-            aws_secret_access_key=settings.s3_secret_access_key or None,
-            # Signature version 4: the one Neon, Cloudflare R2 and Supabase Storage accept for links.
-            # Path style (https://host/bucket/key): the only one Neon accepts, and all of them do.
-            config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
-        )
+        client = s3_client(settings.s3_endpoint_url, settings.s3_region, settings.s3_access_key_id, settings.s3_secret_access_key)
         return S3Storage(client, settings.s3_bucket)
     os.makedirs(settings.private_uploads_dir, exist_ok=True)
     return LocalStorage(settings.private_uploads_dir)

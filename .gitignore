@@ -5,3 +5,4 @@
 .env.test
 uploads/
 private_uploads/
+backups/

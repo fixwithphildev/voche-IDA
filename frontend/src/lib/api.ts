@@ -361,4 +361,5 @@ export const SYSTEM = {
   ADMIN_OVERVIEW: `${API_BASE}/system/admin/overview`,
   AUDIT_LOGS: `${API_BASE}/system/audit-logs`,
   AUDIT_EXPORT: `${API_BASE}/system/audit-logs/export`,
+  BACKUPS: `${API_BASE}/system/backups`,
 };

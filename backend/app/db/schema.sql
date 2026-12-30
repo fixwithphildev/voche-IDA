@@ -2491,6 +2491,18 @@ CREATE TABLE IF NOT EXISTS content_files (
     created_at TIMESTAMPTZ NOT NULL DEFAULT clock_timestamp()
 );
 
+-- What the daily backup did (backup_service.py, migration 056). The backups themselves are kept elsewhere
+CREATE TABLE IF NOT EXISTS backups (
+    backup_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    made_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    place VARCHAR(100) NOT NULL,              -- as s3:<bucket>
+    size_bytes BIGINT,                        -- as it is kept, without the files of the members
+    read_bytes BIGINT,                        -- what was read from the database: the free plan counts it
+    row_count BIGINT,
+    file_count INTEGER,                       -- files of the members that are in it
+    error VARCHAR(500)                        -- why it failed. NULL: it worked, and could be read back
+);
+
 
 -- ============================================================================
 -- SCHEMA CREATION COMPLETE

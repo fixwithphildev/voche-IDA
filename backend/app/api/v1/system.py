@@ -8,6 +8,7 @@ Endpoints:
   GET    /system/admin/overview — Health, review queues and platform figures (VOCHE Team)
   GET    /system/audit-logs  — The audit log, most recent first, with filters (VOCHE Team)
   GET    /system/audit-logs/export — The filtered audit log as CSV (admins); the export is logged
+  POST   /system/backups     — Make a backup now (admins); every day it happens by itself
   POST   /system/morning     — Wakes the server and starts the morning emails (public; called by the website every working day)
   GET    /health             — Health check (public, registered at root level); ?database=true checks the database too
 """
@@ -25,6 +26,8 @@ from app.api.middleware.admin_middleware import admin_required, team_required
 from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_optional
 from app.services.admin_service import admin_overview, export_audit_logs, list_audit_logs
 from app.services.audit_service import AuditService
+from app.services.backup_service import BackupRunning, back_up_now
+from app.services.backup_store import BackupError, why_off
 from app.services.system_service import SystemService, database_answers
 from app.schemas.system import FeedbackRequest
 from app.db.redis import get_redis_client
@@ -260,6 +263,24 @@ async def get_admin_overview(
 ):
     """Platform health, what waits for review in each tab, and a few platform figures (VOCHE Team)."""
     return await admin_overview(conn)
+
+
+@router.post("/backups", status_code=201)
+async def make_backup(
+    conn=Depends(get_connection),
+    current_user: dict = Depends(admin_required),
+):
+    """A backup now, for example before a big change (admins only). Recorded in the audit log."""
+    if off := why_off():
+        raise HTTPException(status_code=409, detail=f"Backups are switched off: {off}")
+    try:
+        made = await back_up_now(conn)
+    except BackupRunning as e:
+        raise HTTPException(status_code=409, detail=f"{e}. Try again in a few minutes")
+    except BackupError as e:
+        raise HTTPException(status_code=502, detail=f"The backup failed. {e}")
+    await AuditService(conn).log_action(user_id=str(current_user["id"]), action="system.backup_made")
+    return made
 
 
 AuditCategory = Literal[

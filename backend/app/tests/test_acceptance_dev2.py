@@ -173,6 +173,7 @@ STAFF_CHECKS = {"admin_required", "team_required", "_require_team", "_security_o
 RECORDED_AS = {
     ("PATCH", "/api/v1/trials/{trial_id}/manager"): "trial_manager_changed",
     ("POST", "/api/v1/trials/sync"): "trial_sync_triggered",
+    ("POST", "/api/v1/system/backups"): "system.backup_made",
     ("POST", "/api/v1/moderation/reports/{report_id}/escalation"): "moderation.escalation_set / _removed",
     ("POST", "/api/v1/moderation/reports/{report_id}/escalation/sent"): "moderation.escalation_sent",
     ("POST", "/api/v1/moderation/reports/{report_id}/decide"): "moderation.<action>",

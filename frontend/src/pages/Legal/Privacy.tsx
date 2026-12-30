@@ -267,6 +267,11 @@ const SECTIONS: LegalSection[] = [
           If you want any of what is kept to be deleted too, write to us. We will delete it unless the law
           requires us to keep it.
         </p>
+        <p>
+          We make encrypted copies of VOCHE, normally one a day, so that we can bring it back if something goes wrong.
+          We keep each copy for up to about five weeks. What you delete is still in the older copies until they
+          are deleted too. If we ever have to use a copy, accounts that were deleted after it was made are deleted again.
+        </p>
       </>
     ),
   },

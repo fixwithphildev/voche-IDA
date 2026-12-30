@@ -13,6 +13,17 @@ export interface AdminOverview {
     live_connections: number;
     live_via_redis: boolean;
   };
+  /** The daily copy of the database and the files, in another place */
+  backups: {
+    is_on: boolean;
+    /** The setting that is missing, when it is off */
+    why_off?: string | null;
+    last_at?: string | null;
+    size_bytes?: number | null;
+    /** Why the newest try failed */
+    error?: string | null;
+    is_late: boolean;
+  };
   queues: {
     open_reports: number;
     critical_reports: number;
@@ -123,6 +134,10 @@ export const adminService = {
   getOverview: async (): Promise<AdminOverview> => {
     const response = await apiClient.get(SYSTEM.ADMIN_OVERVIEW);
     return response.data;
+  },
+
+  makeBackup: async (): Promise<void> => {
+    await apiClient.post(SYSTEM.BACKUPS, undefined, { timeout: 180_000 });
   },
 
   getAuditLogs: async (params: AuditFilters & { page?: number; limit?: number }): Promise<Page<AuditLogEntry>> => {

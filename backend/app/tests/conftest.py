@@ -23,6 +23,7 @@ if _redis_url.scheme and _redis_url.path in ("", "/", "/0"):
 _private_uploads = tempfile.TemporaryDirectory(prefix="voche-test-uploads-")
 os.environ["PRIVATE_UPLOADS_DIR"] = _private_uploads.name
 os.environ["STORAGE_BACKEND"] = "local"
+os.environ["BACKUP_STORAGE"] = ""  # no test ever reaches the real backups
 
 from app.main import app
 from app.db.migrate import run_migrations

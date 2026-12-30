@@ -247,6 +247,21 @@ async def guest_time():
 cron_manager.add_job("guest_time", guest_time, interval_seconds=3600)
 
 
+async def backup():
+    """Once a day: a locked copy of the database and the files of the members, in another place. Off without BACKUP_STORAGE."""
+    from app.services.backup_service import back_up_daily
+    from app.services.backup_store import why_off
+
+    pool = PostgresDB.get_pool()
+    if not pool or why_off():
+        return
+    async with pool.acquire() as conn:
+        await back_up_daily(conn)
+
+
+cron_manager.add_job("backup", backup, interval_seconds=3600)
+
+
 MORNING_ROUND_GAP = 600  # seconds: everyone can ask for a round, so it doesn't use the database each time
 _last_round = None
 

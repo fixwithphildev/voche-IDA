@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
-  Activity, AlertTriangle, Clock, Database, Download, History, Lock, Radio, Search, Server, Users,
+  Activity, AlertTriangle, Archive, Clock, Database, Download, History, Lock, Radio, Search, Server, Users,
 } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
@@ -14,7 +14,7 @@ import {
   adminService, type AdminOverview, type AuditCategory, type AuditFilters, type AuditLogEntry,
 } from '../../services/adminService';
 import { EmptyState, LoadingCards, Pager, ToneBadge } from './AdminParts';
-import { formatDate, formatDuration, USER_TYPE_LABELS, type Tone } from './adminUtils';
+import { formatBytes, formatDate, formatDuration, USER_TYPE_LABELS, type Tone } from './adminUtils';
 
 const CATEGORIES: { id: AuditCategory | 'all'; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -31,7 +31,7 @@ const CATEGORIES: { id: AuditCategory | 'all'; label: string }[] = [
   { id: 'survey', label: 'Surveys' },
   { id: 'account', label: 'Admin roles' },
   { id: 'staff', label: 'Staff area' },
-  { id: 'system', label: 'Announcements' },
+  { id: 'system', label: 'Announcements and backups' },
   { id: 'audit', label: 'Exports' },
 ];
 
@@ -178,6 +178,7 @@ const ACTION_LABELS: Record<string, { label: string; tone: Tone }> = {
   'staff.dashboard_exported': { label: 'Downloaded a file from the staff dashboard', tone: 'amber' },
   'file.opened': { label: 'Opened a private file', tone: 'blue' },
   'system.announcement_sent': { label: 'Sent an announcement', tone: 'blue' },
+  'system.backup_made': { label: 'Made a backup', tone: 'blue' },
   'audit.exported': { label: 'Exported the audit log', tone: 'blue' },
   trial_status_changed: { label: "Changed a trial's status", tone: 'blue' },
   trial_manager_changed: { label: "Changed a trial's manager", tone: 'blue' },
@@ -204,7 +205,7 @@ export default function AuditPanel({ overview, loading, isAdmin }: {
       <AuditLog isAdmin={isAdmin} />
       <section className="space-y-4" aria-labelledby="system-health">
         <h2 id="system-health" className="text-lg font-semibold flex items-center gap-2"><Server size={18} /> System health</h2>
-        {loading || !overview ? <LoadingCards /> : <Overview overview={overview} />}
+        {loading || !overview ? <LoadingCards /> : <Overview overview={overview} isAdmin={isAdmin} />}
       </section>
     </div>
   );
@@ -365,7 +366,7 @@ function AuditRow({ entry }: { entry: AuditLogEntry }) {
   );
 }
 
-function Overview({ overview }: { overview: AdminOverview }) {
+function Overview({ overview, isAdmin }: { overview: AdminOverview; isAdmin: boolean }) {
   const { health, users, activity } = overview;
   return (
     <div className="space-y-4">
@@ -397,6 +398,7 @@ function Overview({ overview }: { overview: AdminOverview }) {
           note={`${users.new_last_7_days} new in the last 7 days · ${users.suspended} suspended`}
         />
       </div>
+      <Backups backups={overview.backups} isAdmin={isAdmin} />
       <div className="grid md:grid-cols-2 gap-4">
         <Card className="p-5">
           <p className="text-sm font-semibold mb-3">Members by role</p>
@@ -423,6 +425,40 @@ function Overview({ overview }: { overview: AdminOverview }) {
         </Card>
       </div>
     </div>
+  );
+}
+
+function Backups({ backups, isAdmin }: { backups: AdminOverview['backups']; isAdmin: boolean }) {
+  const { handleError } = useErrorHandler();
+  const queryClient = useQueryClient();
+  const make = useMutation({
+    mutationFn: adminService.makeBackup,
+    onSuccess: () => toast.success('Backup made and checked'),
+    onError: (err) => handleError(err, 'The backup failed.'),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['admin', 'overview'] }),
+  });
+  const { is_on, why_off, last_at, size_bytes, error, is_late } = backups;
+  const [value, tone]: [string, Tone] = !is_on ? ['Switched off', 'amber']
+    : error ? ['The last try failed', 'red']
+      : !last_at ? ['No backup yet', 'amber']
+        : is_late ? ['Too old', 'red'] : ['Working', 'green'];
+  return (
+    <Card className="p-5 flex flex-wrap items-center gap-x-6 gap-y-3">
+      <div className="min-w-0 flex-1 basis-64 space-y-2">
+        <p className="text-sm text-muted-foreground flex items-center gap-2"><Archive size={18} /> Backups</p>
+        <ToneBadge tone={tone}>{value}</ToneBadge>
+        <p className="text-xs text-muted-foreground">
+          {last_at ? `The last good one is from ${formatDate(last_at, true)}${size_bytes ? ` (${formatBytes(size_bytes)})` : ''}. ` : ''}
+          {is_on ? 'One is made every day, and read again to check it.' : `No copies of VOCHE are made at the moment. ${why_off}.`}
+        </p>
+        {is_on && error && <p className="text-xs break-words">Reason: {error}</p>}
+      </div>
+      {isAdmin && is_on && (
+        <Button size="sm" variant="outline" onClick={() => make.mutate()} disabled={make.isPending}>
+          {make.isPending ? 'Making a backup...' : 'Make one now'}
+        </Button>
+      )}
+    </Card>
   );
 }
 

@@ -249,7 +249,7 @@ async def test_the_target_date(client, people, ida):  # noqa: F811
 
     # A date that passed by itself doesn't stand in the way of another change
     async with PostgresDB.get_pool().acquire() as conn:
-        await conn.execute("UPDATE communities SET due_on = CURRENT_DATE - 9 WHERE is_group")
+        await conn.execute("UPDATE communities SET due_on = $1 WHERE is_group", date.fromisoformat(past))
     assert (await settings(client, people["owner"], due_on=past, description="Another goal for it.")).status_code == 204
     assert (await settings(client, people["owner"], due_on=None)).status_code == 204
     assert (await show(client, people["owner"], GROUP))["due_on"] is None

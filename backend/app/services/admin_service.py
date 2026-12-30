@@ -14,6 +14,7 @@ from app.db.redis import get_redis_client
 from app.models.community_share_model import CommunityShareModel
 from app.models.directory_model import DirectoryModel
 from app.models.moderation_model import OPEN_REPORT_STATUSES
+from app.services import backup_service
 from app.services.community_hosting_service import count_applications
 from app.services.connection_manager import manager as live_notifications
 from app.services.system_service import _app_start_time
@@ -121,6 +122,7 @@ async def admin_overview(conn) -> Dict[str, Any]:
             "live_connections": live_notifications.connection_count(),
             "live_via_redis": live_notifications.is_listening(),
         },
+        "backups": await backup_service.status(conn),
         "queues": {
             **queues,
             "pending_shares": await CommunityShareModel(conn).count_waiting(None),  # with all of VOCHE
