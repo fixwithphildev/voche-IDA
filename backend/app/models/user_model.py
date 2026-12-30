@@ -128,7 +128,7 @@ class UserModel(DBModel):
     _PERSONAL_DATA_TABLES = (
         "user_profiles", "directory_profiles", "password_reset_tokens", "notifications",
         "trial_saves", "trial_alerts", "organization_members", "working_group_members", "community_members", "post_follows",
-        "user_oauth_accounts",
+        "community_applications", "user_oauth_accounts",
     )
 
     async def anonymize_user(self, user_id: str) -> Dict[str, Any]:

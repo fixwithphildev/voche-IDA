@@ -7,6 +7,8 @@ export type SpaceRole = 'guest' | 'member' | 'moderator' | 'admin' | 'owner';
 export type SpaceVisibility = 'public' | 'listed' | 'hidden';
 export type SpaceJoining = 'open' | 'request' | 'invite';
 export type SpaceColour = 'blue' | 'teal' | 'purple' | 'coral' | 'green' | 'ink';
+/** The parts of a community that its admins can switch off */
+export type SpaceSection = 'discussions' | 'events' | 'resources' | 'members';
 
 /** A community with its own page, members and admins. A committee, board or team is one inside another community, and a
  * working group is a small one inside a community or a committee, to get one thing done. */
@@ -23,6 +25,9 @@ export interface SpaceSummary {
   post_count: number;
   my_role?: SpaceRole | null;
   my_status?: 'active' | 'requested' | 'removed' | null;
+  /** What most people write in: ISO code, as es */
+  language: string;
+  sections_off: SpaceSection[];
   /** What a committee or a working group is in */
   parent_slug?: string | null;
   parent_name?: string | null;
@@ -97,7 +102,7 @@ export interface NewGroup extends NewCommittee { due_on: string | null }
 export interface CommitteeAddress { slug: string; name: string; is_group: boolean }
 
 export interface SpaceSettings {
-  /** Only the name of a committee or a working group can change */
+  /** Its admins change the name of a committee or a working group. Only a VOCHE admin changes the name of a community */
   name?: string;
   /** Only for a working group */
   due_on?: string | null;
@@ -107,6 +112,8 @@ export interface SpaceSettings {
   visibility: SpaceVisibility;
   joining: SpaceJoining;
   members_can_share: boolean;
+  sections_off: SpaceSection[];
+  language: string;
 }
 
 /** A post that waits for a moderator, or a reply with files to one. */
@@ -178,7 +185,7 @@ export const communitySpaceService = {
     await apiClient.post(`${COMMUNITY_SPACES.CLOSED_COMMITTEES(slug)}/${committee}`);
   },
 
-  /** Takes the own address of the committee or working group */
+  /** Takes the own address of the committee or working group. Only a VOCHE admin closes a whole community */
   closeCommittee: async (slug: string): Promise<void> => { await apiClient.post(COMMUNITY_SPACES.CLOSE(slug)); },
 
   /** null takes it away */

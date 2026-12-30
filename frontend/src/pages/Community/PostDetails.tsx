@@ -69,7 +69,8 @@ export default function PostDetail() {
   const home = post?.community_slug ? `/community/${post.community_slug}` : '/community';
   const back = useBackTo({ path: home, name: (post?.community_slug && post.community_name) || 'Community' });
   const canModerate = !!space?.can_moderate;
-  const mustJoin = !!space && !space.can_write;
+  const isOff = !!space && space.sections_off.includes('discussions');
+  const cannotReply = !!space && (!space.can_write || isOff);
   const { data: replies = [], isLoading: isLoadingReplies } = useReplies(communityId, postId);
   const createReply = useCreateReply(communityId ?? '', postId ?? '');
   const deletePostMutation = useDeletePost(communityId ?? '');
@@ -320,7 +321,7 @@ export default function PostDetail() {
                   <span>{replies.length} {replies.length === 1 ? 'Reply' : 'Replies'}</span>
                 </div>}
               </div>
-              {!mustJoin && !post.replies_hidden && <Button
+              {!cannotReply && !post.replies_hidden && <Button
                 onClick={() => document.getElementById('reply-area')?.focus()}
                 variant="default"
                 size="sm"
@@ -359,7 +360,7 @@ export default function PostDetail() {
         ) : replies.length === 0 ? (
           <Card className="p-8 text-center border-dashed text-muted-foreground">
             <Reply size={32} className="mx-auto mb-3 opacity-30" />
-            <p className="text-sm">No replies yet.{!mustJoin && ' Be the first to respond!'}</p>
+            <p className="text-sm">No replies yet.{!cannotReply && ' Be the first to respond!'}</p>
           </Card>
         ) : (
           replies.map((reply) => {
@@ -441,9 +442,10 @@ export default function PostDetail() {
         <Card className="p-6 bg-muted/30 border-muted text-sm">
           This post is shared by <Link to={home} className="text-primary-color underline">{post.community_name}</Link>. Only the people in that community can read the replies and write one.
         </Card>
-      ) : mustJoin ? (
+      ) : cannotReply ? (
         <Card className="p-6 bg-muted/30 border-muted text-sm">
           {space.finished_at ? 'This working group is finished, so nobody can reply any more.'
+            : isOff ? 'Discussions are switched off here, so nobody can reply any more.'
             : space.my_role ? 'Guests can read this community, but not write in it.'
             : <>Only members can reply. <Link to={home} className="text-primary-color underline">Join {space.name}</Link></>}
         </Card>

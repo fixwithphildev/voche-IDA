@@ -199,6 +199,15 @@ export const COMMUNITY_SPACES = {
   PIN: (slug: string, postId: string) => `${API_BASE}/community/spaces/${slug}/posts/${postId}/pin`,
 };
 
+// Asking for a community, and what the VOCHE admins do with it
+export const COMMUNITY_HOSTING = {
+  MINE: `${API_BASE}/community/hosting/mine`,
+  ALL: `${API_BASE}/community/hosting`,
+  DECISION: (requestId: string) => `${API_BASE}/community/hosting/requests/${requestId}/decision`,
+  COMMUNITY: (slug: string) => `${API_BASE}/community/hosting/communities/${slug}`,
+  OPEN: (slug: string) => `${API_BASE}/community/hosting/communities/${slug}/open`,
+};
+
 export const COMMUNITY_SHARES = {
   LIST: `${API_BASE}/community/shares`,
   SHARE: (shareId: string) => `${API_BASE}/community/shares/${shareId}`,

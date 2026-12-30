@@ -94,12 +94,14 @@ class DirectoryModel(DBModel):
         return {**data, "user_types": data["user_types"] or [], "countries": data["countries"] or []}
 
     async def my_communities(self, user_id: Any) -> List[Dict[str, Any]]:
+        """The ones they can search in. A community can show only its moderators who is in it."""
         rows = await self.conn.fetch(
             """
             SELECT c.slug, c.name, parent.name AS parent_name
             FROM community_members m JOIN communities c USING (community_id)
             LEFT JOIN communities parent ON parent.community_id = c.parent_id
             WHERE m.user_id = $1 AND m.status = 'active' AND c.is_active AND c.slug IS NOT NULL
+              AND (NOT 'members' = ANY(c.sections_off) OR m.role IN ('moderator', 'admin', 'owner'))
             ORDER BY LOWER(COALESCE(parent.name, c.name)), parent.name IS NOT NULL, LOWER(c.name)
             """,
             user_id,

@@ -14,6 +14,7 @@ from app.db.redis import get_redis_client
 from app.models.community_share_model import CommunityShareModel
 from app.models.directory_model import DirectoryModel
 from app.models.moderation_model import OPEN_REPORT_STATUSES
+from app.services.community_hosting_service import count_applications
 from app.services.connection_manager import manager as live_notifications
 from app.services.system_service import _app_start_time
 
@@ -124,6 +125,7 @@ async def admin_overview(conn) -> Dict[str, Any]:
             **queues,
             "pending_shares": await CommunityShareModel(conn).count_waiting(None),  # with all of VOCHE
             "pending_profiles": await DirectoryModel(conn).count_waiting(),  # for the people directory
+            "pending_communities": await count_applications(conn),  # organisations that ask for one: only for admins
         },
         "users": {
             "total": sum(r["total"] for r in by_type),

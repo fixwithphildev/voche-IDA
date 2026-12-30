@@ -12,6 +12,20 @@ DirectoryStatus = Literal["pending", "listed", "refused"]
 Topic = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
 
 
+def a_web_address(value: Optional[str], example: str) -> Optional[str]:
+    """Refuses what isn't a normal https address: others click on it."""
+    if value is None:
+        return None
+    try:
+        parts = urlsplit(value)
+        fine = parts.scheme == "https" and "." in (parts.hostname or "") and not parts.username and not parts.password
+    except ValueError:
+        fine = False
+    if not fine or any(c.isspace() or c in '<>"\\' for c in value):
+        raise ValueError(f"Start the link with https://, for example {example}")
+    return value
+
+
 class DirectoryProfileIn(BaseModel):
     """What someone wants others to read. Everything can stay empty: their name and kind of member always show."""
     role_title: Optional[str] = Field(None, max_length=120)
@@ -47,17 +61,8 @@ class DirectoryProfileIn(BaseModel):
 
     @field_validator("link")
     @classmethod
-    def a_web_address(cls, value: Optional[str]) -> Optional[str]:
-        if value is None:
-            return None
-        try:
-            parts = urlsplit(value)
-            fine = parts.scheme == "https" and "." in (parts.hostname or "") and not parts.username and not parts.password
-        except ValueError:
-            fine = False
-        if not fine or any(c.isspace() or c in '<>"\\' for c in value):
-            raise ValueError("Start the link with https://, for example https://www.linkedin.com/in/your-name")
-        return value
+    def web_address(cls, value: Optional[str]) -> Optional[str]:
+        return a_web_address(value, "https://www.linkedin.com/in/your-name")
 
 
 class DirectoryOrganisation(BaseModel):

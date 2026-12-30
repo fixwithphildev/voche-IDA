@@ -10,7 +10,11 @@ reads every space to keep it safe, and VOCHE admins can also do what an owner ca
 A space with a parent is a committee, board or team inside that community, or a working group (is_group) inside a
 community or a committee. It has its own members: being in the community is not needed for it, and not enough. The
 admins and owners of what it is in, up to the community itself, can do there what an owner can, except in a hidden one:
-they don't even see that it exists. Making, closing and finishing them: community_committee_service.
+they don't even see that it exists. Making, closing and finishing them: community_committee_service. How a new community
+starts: community_hosting_service.
+
+The admins of a space can switch off the sections it doesn't use (sections_off). Nothing new comes into one that is off,
+and its page doesn't show it. What is already there stays, and can still be opened by its own address.
 """
 import logging
 import secrets
@@ -35,6 +39,8 @@ ROLES = ("guest", "member", "moderator", "admin", "owner")  # each can do what t
 MODERATORS = ("moderator", "admin", "owner")
 MANAGERS = ("admin", "owner")
 INVITE_DAYS = 14
+SECTIONS = ("discussions", "events", "resources", "members")
+SECTION_OF = {"post": "discussions", "event": "events", "resource": "resources"}
 
 # Which communities (c) the person in parameter {me} can read. NULL: a visitor.
 READABLE_SQL = """(c.visibility = 'public' OR EXISTS (
@@ -66,6 +72,14 @@ class Access:
     @property
     def is_space(self) -> bool:
         return self.community["slug"] is not None
+
+    def uses(self, section: str) -> bool:
+        return section not in self.community.get("sections_off", ())
+
+    def must_use(self, section: str) -> None:
+        """Nothing new in a section that is off, also not from its admins."""
+        if not self.uses(section):
+            raise ApprovalError(409, "SECTION_IS_OFF", f"{self.community['name']} doesn't use {section}, so nothing new can be added")
 
     def why_not(self, what: str) -> str:
         """Why someone without can_write can't do it. what: "write in it", "add anything to it"."""
@@ -153,7 +167,8 @@ async def list_spaces(conn, user: Optional[Dict[str, Any]]) -> List[Dict[str, An
     rows = await conn.fetch(
         f"""
         SELECT c.slug, c.name, c.short_name, c.description, c.colour, c.icon AS logo, c.visibility, c.joining,
-               c.post_count, c.is_group, c.due_on, c.finished_at, {_MEMBER_COUNT} AS member_count, m.status AS my_status,
+               c.post_count, c.is_group, c.due_on, c.finished_at, c.language, c.sections_off,
+               {_MEMBER_COUNT} AS member_count, m.status AS my_status,
                CASE WHEN m.status = 'active' THEN m.role END AS my_role,
                parent.slug AS parent_slug, parent.name AS parent_name
         FROM communities c
@@ -188,7 +203,7 @@ async def show_space(conn, slug: str, user: Optional[Dict[str, Any]], invite: Op
         **{key: community[key] for key in (
             "community_id", "slug", "name", "short_name", "description", "rules", "colour", "visibility", "joining",
             "post_count", "parent_slug", "parent_name", "top_name", "is_group", "due_on", "finished_at", "outcome",
-            "members_can_share",
+            "members_can_share", "language", "sections_off",
         )},
         "logo": community["icon"],
         "banner": community["banner"],
@@ -243,6 +258,8 @@ async def list_members(conn, slug: str, user: Dict[str, Any], search: Optional[s
         raise _not_found()
     if access.role is None and not access.can_moderate:
         raise ApprovalError(403, "MEMBERS_ONLY", "Join this community to see who is in it")
+    if not (access.can_moderate or access.uses("members")):
+        raise ApprovalError(403, "MODERATORS_ONLY", "Only the moderators of this community can see who is in it")
     where = """
         FROM community_members m JOIN users u ON u.id = m.user_id
         WHERE m.community_id = $1 AND m.status = 'active' AND u.status <> 'deleted'
@@ -472,15 +489,15 @@ async def stop_invite(conn, slug: str, manager: Dict[str, Any]) -> None:
 
 
 async def change_settings(conn, slug: str, manager: Dict[str, Any], values: Dict[str, Any]) -> None:
-    """description, rules, colour, visibility, joining and members_can_share. name: only for a committee or a working
-    group, and only when it changes. due_on: only for a working group."""
+    """description, rules, colour, visibility, joining, members_can_share, sections_off and language. name: of a
+    community itself only a VOCHE admin can change it. due_on: only for a working group."""
     async with conn.transaction():
         community = (await managed(conn, slug, manager, lock=True)).community
         values = {field: value for field, value in values.items()
-                  if (field not in ("name", "members_can_share") or value is not None)
+                  if (field not in ("name", "members_can_share", "sections_off", "language") or value is not None)
                   and (field != "due_on" or community["is_group"])}
         if values.get("name", community["name"]) != community["name"]:
-            if community["parent_id"] is None:
+            if community["parent_id"] is None and not is_admin(manager):
                 raise ApprovalError(400, "NAME_IS_FIXED", "The VOCHE Team chooses the name of a community")
             await name_is_free(conn, community["parent_id"], values["name"], leave_out=community["community_id"])
         if values["visibility"] == "hidden":
@@ -509,7 +526,7 @@ async def change_settings(conn, slug: str, manager: Dict[str, Any], values: Dict
         )
         await community_chat.sync(conn, community["community_id"])
         who = {f: {"before": community[f], "after": values[f]}
-               for f in ("name", "visibility", "joining", "members_can_share") if f in changed}
+               for f in ("name", "visibility", "joining", "members_can_share", "sections_off") if f in changed}
         # Nothing leaves something hidden or gets into it, and others no longer read that it exists
         if values["visibility"] == "hidden" and (ended := await CommunityShareModel(conn).end_all(community["community_id"])):
             who["shares_ended"] = ended
@@ -528,7 +545,18 @@ async def _can_hide(conn, community: Dict[str, Any]) -> None:
 
 
 async def name_is_free(conn, parent_id: Any, name: str, leave_out: Any = None) -> None:
-    """Refuses a name that another committee or working group in it has. A hidden one stays a secret."""
+    """Refuses a name that another committee or working group in it has. A hidden one stays a secret. Without a parent_id:
+    a name that another community has. Only VOCHE admins choose those, so they also hear about hidden and closed ones."""
+    if parent_id is None:
+        if await conn.fetchval(
+            """
+            SELECT EXISTS (SELECT 1 FROM communities WHERE parent_id IS NULL AND LOWER(name) = LOWER($1)
+                           AND community_id IS DISTINCT FROM $2::uuid)
+            """,
+            name, leave_out,
+        ):
+            raise ApprovalError(409, "NAME_TAKEN", "There is already a community with this name. It can also be a hidden or a closed one")
+        return
     if await conn.fetchval(
         """
         SELECT EXISTS (SELECT 1 FROM communities WHERE parent_id = $1 AND LOWER(name) = LOWER($2) AND is_active

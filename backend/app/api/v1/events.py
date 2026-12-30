@@ -112,7 +112,7 @@ async def suggest_event(
     """Suggest an event, for all of VOCHE or for one community. It waits for approval, except when it comes from an admin,
     or in a community from one of its moderators."""
     try:
-        at_once = await appears_at_once(conn, current_user, request.community_id)
+        at_once = await appears_at_once(conn, current_user, "event", request.community_id)
     except ApprovalError as e:
         raise _refused(e)
     if request.recording_link and not at_once:

@@ -188,6 +188,8 @@ CREATE INDEX idx_communities_is_active ON communities(is_active) WHERE is_active
 CREATE UNIQUE INDEX uq_communities_slug ON communities(slug);
 CREATE UNIQUE INDEX uq_communities_name ON communities(name) WHERE parent_id IS NULL;
 CREATE INDEX idx_communities_parent ON communities(parent_id) WHERE parent_id IS NOT NULL;
+CREATE INDEX idx_community_applications_user ON community_applications(user_id, submitted_at DESC);
+CREATE UNIQUE INDEX uq_community_applications_pending ON community_applications(user_id) WHERE status = 'pending';
 CREATE INDEX idx_community_members_user ON community_members(user_id);
 
 COMMENT ON INDEX idx_communities_type IS 'Filter disease-specific, general, or HCP-only communities';

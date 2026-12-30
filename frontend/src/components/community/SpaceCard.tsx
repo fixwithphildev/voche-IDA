@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
-import { CalendarClock, CircleCheck, UserPlus, Users } from 'lucide-react';
+import { CalendarClock, CircleCheck, Languages, UserPlus, Users } from 'lucide-react';
 import type { SpaceSummary } from '../../services/communitySpaceService';
+import { languageName } from '../../utils/places';
 import { Badge } from '../ui/badge';
 import { Card } from '../ui/card';
 import { CardLink } from '../ui/CardLink';
@@ -31,6 +32,7 @@ export function SpaceCard({ space, showParent = false }: { space: SpaceSummary; 
         <span className="flex items-center gap-1.5"><Icon size={14} aria-hidden="true" />{label}</span>
         {space.member_count > 0 && <span className="flex items-center gap-1.5"><Users size={14} aria-hidden="true" />{count(space.member_count, 'member')}</span>}
         {!mine && !space.finished_at && <span className="flex items-center gap-1.5"><UserPlus size={14} aria-hidden="true" />{JOINING[space.joining].card}</span>}
+        {space.language !== 'en' && <span className="flex items-center gap-1.5"><Languages size={14} aria-hidden="true" />{languageName(space.language)}</span>}
         {progress && <span className="flex items-center gap-1.5"><ProgressIcon size={14} aria-hidden="true" />{progress}</span>}
         {mine && <Badge variant="secondary" className="bg-primary-color/10 text-primary-color">{mine}</Badge>}
       </div>

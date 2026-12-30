@@ -113,8 +113,8 @@ export const useCreateGroup = (slug: string) => useSpaceChange(
   (group: NewGroup) => service.createGroup(slug, group), 'The working group is ready. You are its owner.', 'Could not make the working group. Please try again.',
 );
 
-/** For a committee or a working group. goAway: leaves its page, which no longer exists. */
-export const useCloseCommittee = (slug: string, goAway: () => void) => useSpaceChange(
+/** goAway: leaves its page, which no longer exists. */
+export const useCloseSpace = (slug: string, goAway: () => void) => useSpaceChange(
   async (_: void) => { await service.closeCommittee(slug); goAway(); }, 'It is closed', 'Could not close it. Please try again.', slug,
 );
 

@@ -86,7 +86,7 @@ apiClient.interceptors.response.use(
         message: detail?.message || detail?.error?.message || data?.detail || data?.message
           || (!error.response && 'VOCHE could not be reached. Please check your internet connection and try again.')
           || error.message || 'An unexpected error occurred',
-        code: detail?.code,
+        code: detail?.code ?? detail?.error?.code,
         details: detail,
         originalError: error,
       };

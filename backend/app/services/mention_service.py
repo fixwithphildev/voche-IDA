@@ -2,7 +2,8 @@
 Mentioning someone with @ in a discussion.
 
 The writer picks a person from a list, and the text gets "@" and their name. In a community with members that list has its
-members; in an open forum the people who already wrote in the discussion. They are told once the text is published.
+members; in an open forum, or a community that doesn't show who is in it, those who already wrote in the discussion. They
+are told once the text is published.
 
 Someone who blocked the writer is not told, and neither is a patient or caregiver mentioned by a company, or a company by
 them (messaging_rules). They stay in the list and in the text: if not, the writer would learn about it.
@@ -33,7 +34,8 @@ _PEOPLE = """
                        AND r.moderation_status = 'approved' AND NOT r.is_deleted) AS wrote_here
     ) discussion
     WHERE u.id <> $2::uuid AND u.status = 'active' AND TRIM(u.display_name) <> ''
-      AND CASE WHEN c.slug IS NULL THEN wrote_here ELSE m.user_id IS NOT NULL END
+      AND (c.slug IS NULL OR m.user_id IS NOT NULL)
+      AND (wrote_here OR (c.slug IS NOT NULL AND NOT 'members' = ANY(c.sections_off)))
 """
 
 

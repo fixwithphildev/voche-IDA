@@ -71,6 +71,8 @@ async def _community_to_search(conn, user: Dict[str, Any], slug: str) -> str:
     access = await access_to(conn, user, slug=slug)
     if not access or access.role is None:
         raise ApprovalError(403, "MEMBERS_ONLY", "You can only search in a community you are in")
+    if not (access.can_moderate or access.uses("members")):
+        raise ApprovalError(403, "MODERATORS_ONLY", "Only the moderators of this community can see who is in it")
     return str(access.community["community_id"])
 
 

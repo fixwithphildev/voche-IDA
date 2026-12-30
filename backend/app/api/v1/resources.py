@@ -159,7 +159,7 @@ async def submit_resource(
         if not allowed:
             raise HTTPException(status_code=403, detail=reason)
     try:
-        at_once = await appears_at_once(conn, current_user, community_id)
+        at_once = await appears_at_once(conn, current_user, "resource", community_id)
     except ApprovalError as e:
         raise _refused(e)
 

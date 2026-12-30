@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Respon
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 
+from app.core.errors import ApprovalError
 from app.core.roles import is_admin
 
 from app.api.dependencies.connections import get_connection
@@ -102,6 +103,15 @@ def _must_write(access: Access) -> None:
         raise HTTPException(status_code=403, detail={
             "success": False, "error": {"code": "MEMBERS_ONLY", "message": access.why_not("write in it")},
         })
+
+
+def _must_add(access: Access) -> None:
+    """A new post or reply. In a community that switched its discussions off, only what is there can still be changed."""
+    _must_write(access)
+    try:
+        access.must_use("discussions")
+    except ApprovalError as e:
+        raise HTTPException(status_code=e.status_code, detail={"success": False, "error": {"code": e.code, "message": e.message}})
 
 
 async def _author_reads(conn, author_id, community_id) -> bool:
@@ -277,7 +287,7 @@ async def people_to_mention(
         _, access = await _visible_post(CommunityModel(conn), post_id, current_user)
     else:
         access = await _readable(conn, community_id, current_user)
-    _must_write(access)
+    _must_add(access)
     return await mention_service.suggest(conn, access, current_user["id"], search, post_id)
 
 
@@ -309,7 +319,7 @@ async def create_post_with_files(
 
 async def _create_post(conn, community_id: UUID, request: CreatePostRequest, current_user: dict, uploads: Optional[List[UploadFile]] = None):
     access = await _readable(conn, community_id, current_user)
-    _must_write(access)
+    _must_add(access)
     if access.is_space and request.post_type == PostType.announcement and not access.can_moderate:
         raise HTTPException(status_code=403, detail={"success": False, "error": {
             "code": "MODERATORS_ONLY", "message": "Only the moderators of this community write announcements",
@@ -551,7 +561,7 @@ async def reply_with_files(
 async def _reply(conn, post_id: UUID, request: CreateCommentRequest, current_user: dict, uploads: Optional[List[UploadFile]] = None):
     model = CommunityModel(conn)
     post, access = await _visible_post(model, post_id, current_user)
-    _must_write(access)
+    _must_add(access)
 
     try:
         async with post_file_service.saved(conn, current_user["id"], f"posts/{post['community_id']}", uploads) as files:

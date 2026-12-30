@@ -237,7 +237,7 @@ async def test_closing_and_opening_again(client, people, ida, chair):  # noqa: F
                           ("admin", (409, "SOMETHING_WAITS"))):
         assert code(await call(client, "POST", "/vaccines/close", people[who])) == expected
     assert (await decide(client, "events", event, chair)).status_code == 200
-    assert code(await call(client, "POST", "/ida/close", people["owner"])) == (400, "NOT_A_COMMITTEE")
+    assert code(await call(client, "POST", "/ida/close", people["owner"])) == (403, "VOCHE_ADMINS_ONLY")
     assert (await call(client, "POST", "/vaccines/close", people["admin"])).status_code == 204
 
     for user in (None, chair, people["member"], people["admin"], people["voche"]):

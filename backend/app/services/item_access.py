@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional
 from app.core.errors import ApprovalError
 from app.core.roles import is_admin, is_security
 from app.models.community_share_model import KINDS, CommunityShareModel, shown_in
-from app.services.community_space_service import READABLE_SQL, Access, access_to
+from app.services.community_space_service import READABLE_SQL, SECTION_OF, Access, access_to
 
 # For a query on a table with a community_id. The page of the item links back to its community
 COMMUNITY_COLUMNS = """
@@ -114,8 +114,8 @@ async def moderating(conn, user: Dict[str, Any], community_id: Any, what: str = 
     return access
 
 
-async def appears_at_once(conn, user: Dict[str, Any], community_id: Any) -> bool:
-    """Whether what they add needs no approval. Refuses people who may not add anything to this community."""
+async def appears_at_once(conn, user: Dict[str, Any], kind: str, community_id: Any) -> bool:
+    """Whether the event or resource they add needs no approval. Refuses people who may not add it to this community."""
     if community_id is None:
         return is_admin(user)
     access = await access_for(conn, user, community_id)
@@ -123,6 +123,7 @@ async def appears_at_once(conn, user: Dict[str, Any], community_id: Any) -> bool
         raise ApprovalError(404, "NOT_FOUND", "We couldn't find this community")
     if not access.can_write:
         raise ApprovalError(403, "MEMBERS_ONLY", access.why_not("add anything to it"))
+    access.must_use(SECTION_OF[kind])
     return access.can_moderate
 
 

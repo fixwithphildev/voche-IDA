@@ -20,6 +20,7 @@ from app.api.v1.community import router as community_router
 from app.api.v1.community_shares import router as community_shares_router
 from app.api.v1.directory import router as directory_router
 from app.api.v1.member_home import router as member_home_router
+from app.api.v1.community_hosting import router as community_hosting_router
 from app.api.v1.community_spaces import router as community_spaces_router
 from app.api.v1.moderation import router as moderation_router
 from app.api.v1.doctors import router as doctor_verification_router
@@ -127,6 +128,7 @@ app.include_router(users_router, prefix="/api/v1")
 app.include_router(clinical_router, prefix="/api/v1")
 app.include_router(community_spaces_router, prefix="/api/v1")  # before /community/{community_id}, like the next
 app.include_router(community_shares_router, prefix="/api/v1")
+app.include_router(community_hosting_router, prefix="/api/v1")
 app.include_router(community_router, prefix="/api/v1")
 app.include_router(moderation_router, prefix="/api/v1")
 app.include_router(doctor_verification_router, prefix="/api/v1")

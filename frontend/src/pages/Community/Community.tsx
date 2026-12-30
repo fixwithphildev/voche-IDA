@@ -167,6 +167,7 @@ export default function Community() {
             <p className="text-sm text-muted-foreground">
               Each has its own members, discussions and admins. To find one person, look in
               the <Link to="/directory" className="font-medium text-primary-color hover:underline">people directory</Link>.
+              Does your organisation want its own? <Link to="/communities/apply" className="font-medium text-primary-color hover:underline">Ask for a community</Link>.
             </p>
           </div>
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CalendarClock, CircleCheck, MessageSquare, Plus, SearchX, Users } from 'lucide-react';
+import { ArrowLeft, CalendarClock, CircleCheck, Languages, MessageSquare, Plus, SearchX, Users } from 'lucide-react';
 import { ConfirmDialog } from '../../components/community/ConfirmDialog';
 import { JoinPanel } from '../../components/community/JoinPanel';
 import { NewPostDialog } from '../../components/community/NewPostDialog';
@@ -23,8 +23,9 @@ import { useAuthContext } from '../../contexts/AuthContext';
 import { useCommunityPosts } from '../../hooks/useCommunity';
 import { useLeaveSpace, usePinPost, useSpace } from '../../hooks/useCommunitySpaces';
 import { useChats } from '../../hooks/useMessaging';
-import type { Space } from '../../services/communitySpaceService';
+import type { Space, SpaceSection } from '../../services/communitySpaceService';
 import { usePageTitle } from '../../utils/pageTitle';
+import { languageName } from '../../utils/places';
 import ViewSwitch, { type View } from '../Staff/ViewSwitch';
 
 type Tab = 'chat' | 'discussions' | 'events' | 'resources' | 'committees' | 'groups' | 'members' | 'about' | 'manage';
@@ -74,19 +75,21 @@ export default function CommunitySpace() {
   const isIn = space.my_status === 'active';
   const waiting = space.waiting_posts + space.waiting_items + space.waiting_shares + space.waiting_requests;
   const canHold = space.can_manage && space.visibility !== 'hidden'; // committees and working groups
+  const isOn = (section: SpaceSection) => !space.sections_off.includes(section);
   const views: View<Tab>[] = [
     ...(space.can_read ? [
       { id: 'discussions' as const, label: 'Discussions' }, { id: 'events' as const, label: 'Events' }, { id: 'resources' as const, label: 'Resources' },
-    ] : []),
+    ].filter(({ id }) => isOn(id)) : []),
     ...(space.chat_id ? [{ id: 'chat' as const, label: 'Chat', waiting: chats.data?.find(chat => chat.id === space.chat_id)?.unread }] : []),
     ...(space.committee_count > 0 || (canHold && !space.parent_slug) ? [{ id: 'committees' as const, label: 'Committees' }] : []),
     ...(space.group_count > 0 || (canHold && !space.is_group) ? [{ id: 'groups' as const, label: 'Working groups' }] : []),
     // Some people look after it without being in it: the VOCHE Team, and in a committee the admins of its community
-    ...(isIn || space.can_moderate ? [{ id: 'members' as const, label: 'Members' }] : []),
+    ...((isIn && isOn('members')) || space.can_moderate ? [{ id: 'members' as const, label: 'Members' }] : []),
     { id: 'about', label: 'About' },
     ...(space.can_moderate ? [{ id: 'manage' as const, label: 'Manage', waiting }] : []),
   ];
-  const first: Tab = space.can_read ? 'discussions' : 'about';
+  // Not the committees or working groups: who isn't in it yet sees first what it is, and how to join
+  const first = views.find(({ id }) => id !== 'committees' && id !== 'groups')!.id;
   const tab = views.find(view => view.id === params.get('tab'))?.id ?? first;
   const { label, icon: Icon } = VISIBILITIES[space.visibility];
   const progress = progressOf(space);
@@ -104,6 +107,7 @@ export default function CommunitySpace() {
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
               <span className="flex items-center gap-1.5"><Icon size={16} aria-hidden="true" />{label}</span>
               <span className="flex items-center gap-1.5"><Users size={16} aria-hidden="true" />{count(space.member_count, 'member')}</span>
+              {space.language !== 'en' && <span className="flex items-center gap-1.5"><Languages size={16} aria-hidden="true" />{languageName(space.language)}</span>}
               {progress && <span className="flex items-center gap-1.5"><ProgressIcon size={16} aria-hidden="true" />{progress}</span>}
               {isIn && space.my_role && <span>Your role: <strong className="text-foreground">{ROLES[space.my_role].label}</strong></span>}
             </div>

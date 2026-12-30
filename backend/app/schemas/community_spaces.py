@@ -3,14 +3,27 @@ from datetime import date, datetime
 from typing import Annotated, Any, Dict, List, Literal, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints, field_validator
 
+from app.core.places import LANGUAGES
+from app.schemas.directory import a_web_address
 from app.schemas.messaging import MessageFile
 
 Role = Literal["guest", "member", "moderator", "admin", "owner"]
 Visibility = Literal["public", "listed", "hidden"]
 Joining = Literal["open", "request", "invite"]
 Colour = Literal["blue", "teal", "purple", "coral", "green", "ink"]
+Section = Literal["discussions", "events", "resources", "members"]
+Hosting = Literal["own", "member", "fee"]  # VOCHE's own, free for a member of IDA, or for a yearly fee
+
+
+def _known_language(value: str) -> str:
+    if value not in LANGUAGES:
+        raise ValueError("Choose a language from the list")
+    return value
+
+
+Language = Annotated[str, AfterValidator(_known_language)]  # ISO code, as es
 
 
 class SpaceSummary(BaseModel):
@@ -33,6 +46,8 @@ class SpaceSummary(BaseModel):
     is_group: bool = False
     due_on: Optional[date] = None
     finished_at: Optional[datetime] = None  # nobody can write in it any more
+    language: str = "en"
+    sections_off: List[Section] = []  # what it doesn't use
 
 
 class SpaceDetails(SpaceSummary):
@@ -118,14 +133,17 @@ Description = Annotated[str, StringConstraints(strip_whitespace=True, min_length
 
 
 class SpaceSettings(BaseModel):
-    name: Optional[Name] = None  # only the name of a committee or a working group can change
+    name: Optional[Name] = None  # of a community itself, only a VOCHE admin can change it
     due_on: Optional[date] = None  # only for a working group
     description: Description
     rules: Optional[Annotated[str, StringConstraints(strip_whitespace=True, max_length=5000)]] = None
     colour: Colour
     visibility: Visibility
     joining: Joining
-    members_can_share: Optional[bool] = None  # empty: as it is
+    # Empty: as it is
+    members_can_share: Optional[bool] = None
+    sections_off: Optional[Annotated[List[Section], AfterValidator(lambda sections: sorted(set(sections)))]] = None
+    language: Optional[Language] = None
 
 
 class NewCommittee(BaseModel):
@@ -148,6 +166,75 @@ class CommitteeAddress(BaseModel):
 
 class GroupResult(BaseModel):
     outcome: Optional[Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]] = None
+
+
+# ── Asking for a community, and starting one (community_hosting_service) ────
+class ApplicationIn(BaseModel):
+    organisation: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=200)]
+    name: Name  # of the community
+    purpose: Description
+    run_by: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    link: Optional[Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)]] = None
+    language: Language = "en"
+    membership: Literal["yes", "no", "unsure"]  # is the organisation a member of IDA
+
+    @field_validator("link")
+    @classmethod
+    def web_address(cls, value: Optional[str]) -> Optional[str]:
+        return a_web_address(value or None, "https://www.your-organisation.org")
+
+
+class Application(ApplicationIn):
+    id: UUID
+    status: Literal["pending", "approved", "refused"]
+    submitted_at: datetime
+    decided_at: Optional[datetime] = None
+    reason: Optional[str] = None  # why not
+    community_slug: Optional[str] = None  # what a yes made, while it is open
+
+
+class WaitingApplication(ApplicationIn):
+    """For the VOCHE admins."""
+    id: UUID
+    submitted_at: datetime
+    user_id: UUID
+    display_name: str
+    email: str
+    refused_before: int
+
+
+class HostedCommunity(BaseModel):
+    slug: str
+    name: str
+    visibility: Visibility
+    hosting: Hosting
+    is_open: bool  # False: closed
+    member_count: int
+    owners: List[str]
+
+
+class HostingOverview(BaseModel):
+    waiting: List[WaitingApplication]
+    communities: List[HostedCommunity]
+
+
+class ApplicationDecision(BaseModel):
+    approve: bool
+    submitted_at: datetime = Field(..., description="The version that was read")
+    reason: Optional[Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]] = None
+    # Only for a yes. Empty: the name they asked for
+    name: Optional[Name] = None
+    hosting: Hosting = "member"
+
+
+class NewCommunity(NewCommittee):
+    """Started by a VOCHE admin, who becomes its first owner."""
+    language: Language = "en"
+    hosting: Hosting = "own"
+
+
+class HostingChange(BaseModel):
+    hosting: Hosting
 
 
 class WaitingPost(BaseModel):

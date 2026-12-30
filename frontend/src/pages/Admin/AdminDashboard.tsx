@@ -1,23 +1,25 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { BadgeCheck, Flag, Handshake, History, Loader2, ShieldAlert } from 'lucide-react';
+import { BadgeCheck, Flag, Handshake, History, Loader2, ShieldAlert, UsersRound } from 'lucide-react';
 import { PageHeader } from '../../components/ui/PageHeader';
 import { useAuthContext } from '../../contexts/AuthContext';
 import { adminService } from '../../services/adminService';
 import AuditPanel from './AuditPanel';
+import CommunitiesPanel from './CommunitiesPanel';
 import ModerationPanel from './ModerationPanel';
 import ReportsPanel from './ReportsPanel';
 import RequestsPanel from './RequestsPanel';
 import VerificationQueue from './VerificationQueue';
 
-type TabId = 'moderation' | 'requests' | 'verifications' | 'reports' | 'audit';
+type TabId = 'moderation' | 'requests' | 'verifications' | 'reports' | 'communities' | 'audit';
 
-const TABS: { id: TabId; label: string; icon: ReactNode }[] = [
+const TABS: { id: TabId; label: string; icon: ReactNode; adminOnly?: boolean }[] = [
   { id: 'moderation', label: 'Moderation queue', icon: <ShieldAlert size={16} /> },
   { id: 'requests', label: 'Request & fair-pay approvals', icon: <Handshake size={16} /> },
   { id: 'verifications', label: 'Verifications', icon: <BadgeCheck size={16} /> },
   { id: 'reports', label: 'Reports', icon: <Flag size={16} /> },
+  { id: 'communities', label: 'Communities', icon: <UsersRound size={16} />, adminOnly: true },
   { id: 'audit', label: 'Audit logs', icon: <History size={16} /> },
 ];
 
@@ -28,8 +30,8 @@ const OLD_TABS: Record<string, { tab: TabId; view?: string }> = {
   system: { tab: 'audit' },
 };
 
-/** The VOCHE Team / Security portal at /admin, for Security staff and admins. Admins can also ban accounts and
- * export the audit log. */
+/** The VOCHE Team / Security portal at /admin, for Security staff and admins. Admins can also ban accounts,
+ * export the audit log, and decide about new communities. */
 export default function AdminDashboard() {
   const { user, isAuthenticated, isLoading } = useAuthContext();
   const [params, setParams] = useSearchParams();
@@ -60,7 +62,8 @@ export default function AdminDashboard() {
   if (old) {
     return <Navigate to={`/admin?tab=${old.tab}${old.view ? `&view=${old.view}` : ''}`} replace />;
   }
-  const tab: TabId = TABS.some(t => t.id === asked) ? (asked as TabId) : 'moderation';
+  const tabs = TABS.filter(t => isAdmin || !t.adminOnly);
+  const tab: TabId = tabs.some(t => t.id === asked) ? (asked as TabId) : 'moderation';
   const queues = overview.data?.queues;
   const counts: Partial<Record<TabId, number>> = queues ? {
     moderation: queues.open_flags + queues.pending_posts + queues.pending_resources + queues.pending_events + queues.pending_shares
@@ -68,6 +71,7 @@ export default function AdminDashboard() {
     requests: queues.pending_requests,
     verifications: queues.pending_verifications,
     reports: queues.open_member_reports,
+    ...(isAdmin && { communities: queues.pending_communities }),
   } : {};
   const urgent: Partial<Record<TabId, number>> = queues ? {
     moderation: queues.critical_flags,
@@ -84,7 +88,7 @@ export default function AdminDashboard() {
       />
 
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="VOCHE Team sections">
-        {TABS.map(t => {
+        {tabs.map(t => {
           const active = tab === t.id;
           const count = counts[t.id];
           const critical = urgent[t.id] ?? 0;
@@ -133,6 +137,7 @@ export default function AdminDashboard() {
         {tab === 'reports' && (
           <ReportsPanel memberReports={queues?.open_member_reports} escalationsWaiting={queues?.escalations_waiting} />
         )}
+        {tab === 'communities' && <CommunitiesPanel />}
         {tab === 'audit' && <AuditPanel overview={overview.data} loading={overview.isLoading} isAdmin={isAdmin} />}
       </div>
     </div>

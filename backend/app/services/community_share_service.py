@@ -18,7 +18,7 @@ from app.core.errors import ApprovalError
 from app.core.roles import is_security
 from app.models.community_share_model import CommunityShareModel
 from app.schemas.notification import NotificationType
-from app.services.community_space_service import MODERATORS, Access, access_to, in_charge, moderated, record
+from app.services.community_space_service import MODERATORS, SECTION_OF, Access, access_to, in_charge, moderated, record
 from app.services.notification_service import NotificationService
 
 logger = logging.getLogger(__name__)
@@ -94,7 +94,7 @@ async def share(conn, kind: str, item_id: str, user: Dict[str, Any], slug: Optio
     model = CommunityShareModel(conn)
     async with conn.transaction():
         item, home = await _home(conn, kind, item_id, user, lock=True)
-        there = await _target(conn, user, slug) if slug else None
+        there = await _target(conn, kind, user, slug) if slug else None
         target = there.community if there else None
         # Neither can become hidden or be closed in the meantime
         await conn.fetch(
@@ -105,7 +105,7 @@ async def share(conn, kind: str, item_id: str, user: Dict[str, Any], slug: Optio
         if refusal := _why_not(kind, item, user, home):
             raise ApprovalError(403, "CANT_SHARE", refusal)
         if target:
-            there = await _target(conn, user, slug)
+            there = await _target(conn, kind, user, slug)
             target = there.community
             if target["community_id"] == item["community_id"]:
                 raise ApprovalError(400, "SAME_COMMUNITY", f"This {kind} is already in {target['name']}")
@@ -128,12 +128,13 @@ async def share(conn, kind: str, item_id: str, user: Dict[str, Any], slug: Optio
     return "accepted" if accepted else "pending"
 
 
-async def _target(conn, user: Dict[str, Any], slug: str) -> Access:
+async def _target(conn, kind: str, user: Dict[str, Any], slug: str) -> Access:
     there = await access_to(conn, user, slug=slug)
     if not there or there.community["visibility"] == "hidden":  # also for its own members: a share would tell others
         raise ApprovalError(404, "NOT_FOUND", "We couldn't find the community you want to share this with")
     if there.community["finished_at"]:
         raise ApprovalError(409, "FINISHED", f"{there.community['name']} is finished, so nothing new can be added")
+    there.must_use(SECTION_OF[kind])
     return there
 
 
@@ -178,6 +179,8 @@ async def decide(conn, share_id: str, user: Dict[str, Any], accept: bool) -> Non
             raise ApprovalError(409, "NOT_PUBLISHED", f"This {shared['kind']} is no longer published")
         if accept and there and there.community["finished_at"]:
             raise ApprovalError(409, "FINISHED", there.why_not("add anything to it"))
+        if accept and there:
+            there.must_use(SECTION_OF[shared["kind"]])
         await model.decide(share_id, accept, user["id"])
         name = shared["to_name"] or EVERYONE
         where = there.community if there else {"community_id": shared["shared_from"], "name": shared["from_name"]}

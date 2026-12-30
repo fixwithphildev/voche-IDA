@@ -12,11 +12,14 @@ import { Skeleton } from '../ui/skeleton';
 import { Switch } from '../ui/switch';
 import { Textarea } from '../ui/textarea';
 import {
-  useChangeSettings, useCloseCommittee, useDecidePost, useDecideRequest, useFinishGroup, useNewInvite, useResumeGroup, useSetPicture, useSpaceRequests, useStopInvite, useWaitingPosts,
+  useChangeSettings, useCloseSpace, useDecidePost, useDecideRequest, useFinishGroup, useNewInvite, useResumeGroup, useSetPicture, useSpaceRequests, useStopInvite, useWaitingPosts,
 } from '../../hooks/useCommunitySpaces';
-import type { Space, SpaceColour, SpaceSettings, WaitingPost } from '../../services/communitySpaceService';
+import { useAuthContext } from '../../contexts/AuthContext';
+import type { Space, SpaceColour, SpaceSection, SpaceSettings, WaitingPost } from '../../services/communitySpaceService';
 import { pictureUrl } from '../../utils/pictureUrl';
+import { isAdmin } from '../../utils/userTypes';
 import { ConfirmDialog } from './ConfirmDialog';
+import { LanguageSelect } from './LanguageSelect';
 import { VerifiedHcpBadge } from './ModerationBadges';
 import { PostFiles } from './PostFiles';
 import { PublishOrNot } from './PublishOrNot';
@@ -42,6 +45,7 @@ function Section({ title, text, children }: { title: string; text?: string; chil
 
 /** The work of its moderators (what members sent in) and its admins (everything else). */
 export function SpaceManage({ space }: { space: Space }) {
+  const { user } = useAuthContext();
   return (
     <div className="space-y-6">
       <WaitingPosts space={space} />
@@ -53,7 +57,7 @@ export function SpaceManage({ space }: { space: Space }) {
       )}
       {space.can_manage && <><Requests space={space} /><Settings space={space} /></>}
       {space.can_manage && space.is_group && <Finish space={space} />}
-      {space.can_name_admins && space.parent_slug && <Close space={space} />}
+      {(space.parent_slug ? space.can_name_admins : isAdmin(user)) && <Close space={space} />}
     </div>
   );
 }
@@ -175,12 +179,23 @@ function PictureButtons({ space, picture, hint }: { space: Space; picture: 'logo
   );
 }
 
+const SECTIONS: Record<SpaceSection, { label: string; hint?: string }> = {
+  discussions: { label: 'Discussions' },
+  events: { label: 'Events' },
+  resources: { label: 'Resources' },
+  members: { label: 'Members', hint: 'Without it, only the moderators can see who is in it.' },
+};
+
 function Settings({ space }: { space: Space }) {
+  const { user } = useAuthContext();
+  const canRename = !!space.parent_slug || isAdmin(user);
+  // The chat of a working group shows who is in it
+  const sections = (Object.keys(SECTIONS) as SpaceSection[]).filter(section => !space.is_group || section !== 'members');
   const [form, setForm] = useState<SpaceSettings>({
-    name: space.parent_slug ? space.name : undefined,
+    name: canRename ? space.name : undefined,
     due_on: space.is_group ? space.due_on ?? null : undefined,
     description: space.description ?? '', rules: space.rules ?? '', colour: space.colour, visibility: space.visibility, joining: space.joining,
-    members_can_share: space.members_can_share,
+    members_can_share: space.members_can_share, sections_off: space.sections_off, language: space.language,
   });
   const save = useChangeSettings(space.slug);
   const set = <Key extends keyof SpaceSettings>(key: Key, value: SpaceSettings[Key]) => setForm(old => ({ ...old, [key]: value }));
@@ -204,7 +219,7 @@ function Settings({ space }: { space: Space }) {
         />
       </div>
       <form onSubmit={handleSubmit} className="space-y-5">
-        {space.parent_slug && (
+        {canRename && (
           <div className="space-y-2">
             <Label htmlFor="space-name">Name</Label>
             <Input id="space-name" required minLength={3} maxLength={100} value={form.name} onChange={e => set('name', e.target.value)} />
@@ -242,6 +257,32 @@ function Settings({ space }: { space: Space }) {
             <Switch id="space-sharing" aria-describedby="space-sharing-hint" checked={form.members_can_share} onCheckedChange={on => set('members_can_share', on)} />
           </div>
         )}
+        <fieldset className="space-y-3">
+          <legend className="text-sm font-medium">Sections</legend>
+          <p className="text-xs text-muted-foreground">
+            What you switch off is no longer on this page, and nobody can add anything to it. Nothing is deleted: people can still open what is there with its
+            own link, and it is back when you switch it on again.
+          </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {sections.map(section => (
+              <div key={section} className="flex items-start justify-between gap-4 rounded-lg border border-border p-3">
+                <div className="min-w-0 space-y-1">
+                  <Label htmlFor={`space-${section}`}>{SECTIONS[section].label}</Label>
+                  {SECTIONS[section].hint && <p id={`space-${section}-hint`} className="text-xs text-muted-foreground">{SECTIONS[section].hint}</p>}
+                </div>
+                <Switch
+                  id={`space-${section}`} aria-describedby={SECTIONS[section].hint && `space-${section}-hint`} checked={!form.sections_off.includes(section)}
+                  onCheckedChange={on => setForm(old => ({ ...old, sections_off: on ? old.sections_off.filter(other => other !== section) : [...old.sections_off, section] }))}
+                />
+              </div>
+            ))}
+          </div>
+        </fieldset>
+        <div className="space-y-2">
+          <Label htmlFor="space-language">Language</Label>
+          <LanguageSelect id="space-language" hint="space-language-hint" value={form.language} onChange={language => set('language', language)} />
+          <p id="space-language-hint" className="text-xs text-muted-foreground">The one most people write in. If it isn't English, people see it before they join.</p>
+        </div>
         <fieldset className="space-y-2">
           <legend className="text-sm font-medium">Colour</legend>
           <div className="flex flex-wrap gap-2">
@@ -293,21 +334,22 @@ function Finish({ space }: { space: Space }) {
   );
 }
 
-/** Only for a committee or a working group. What it is in stays. */
+/** A committee or a working group: what it is in stays. A whole community: only a VOCHE admin closes it. */
 function Close({ space }: { space: Space }) {
   const [asking, setAsking] = useState(false);
   const navigate = useNavigate();
-  const close = useCloseCommittee(space.slug, () => navigate(`/community/${space.parent_slug}?tab=${space.is_group ? 'groups' : 'committees'}`));
+  const close = useCloseSpace(space.slug, () => navigate(space.parent_slug ? `/community/${space.parent_slug}?tab=${space.is_group ? 'groups' : 'committees'}` : '/community'));
+  const inside = [space.committee_count > 0 && 'committees', space.group_count > 0 && 'working groups'].filter(Boolean).join(' and ');
   return (
     <Section
       title={`Close this ${kindOf(space)}`}
-      text={`Nobody can open it any more, and its members get a notification. Nothing is deleted: ${space.visibility === 'hidden' ? 'a VOCHE admin' : `an admin of ${space.parent_name}`} can open it again.`}
+      text={`Nobody can open it any more, and its members get a notification. Nothing is deleted: ${space.visibility === 'hidden' || !space.parent_slug ? 'a VOCHE admin' : `an admin of ${space.parent_name}`} can open it again.`}
     >
       <Button variant="outline" className="cursor-pointer" onClick={() => setAsking(true)}>Close it</Button>
       <ConfirmDialog
         open={asking} title={`Close ${space.name}?`} yes="Yes, close it" pending={close.isPending} onClose={() => setAsking(false)}
         onYes={() => close.mutate(undefined, { onError: () => setAsking(false) })}
-        text={`Its ${space.is_group ? 'chat, ' : ''}discussions, events and resources disappear for everyone, also for people who registered for its events.${space.group_count > 0 ? ' Its working groups are closed with it.' : ''}`}
+        text={`Its ${space.is_group ? 'chat, ' : ''}discussions, events and resources disappear for everyone, also for people who registered for its events.${inside && ` Its ${inside} are closed with it.`}`}
       />
     </Section>
   );

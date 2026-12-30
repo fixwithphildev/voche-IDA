@@ -61,6 +61,10 @@ SECTIONS: List[Section] = [
         SELECT c.name AS community, m.role, m.status, m.request_note AS what_you_wrote_to_the_admins,
                m.was_removed AS removed_by_an_admin, m.joined_at AS joined
         FROM community_members m JOIN communities c USING (community_id) WHERE m.user_id = $1 ORDER BY m.joined_at"""),
+    Section("Communities you asked for", """
+        SELECT organisation, name, purpose, run_by AS who_will_run_it, link, language, membership AS member_of_ida, status,
+               submitted_at AS sent, decided_at AS decided, reason AS why_not
+        FROM community_applications WHERE user_id = $1 ORDER BY submitted_at"""),
     Section("Posts", """
         SELECT c.name AS community, p.title, p.content AS text, p.post_type AS type, p.tags,
                ARRAY(SELECT f.file_name FROM content_files f WHERE f.post_id = p.post_id AND f.comment_id IS NULL ORDER BY f.created_at) AS files,
@@ -235,6 +239,7 @@ LEFT_OUT: Dict[str, str] = {
     "community_shares.decided_by": "what a moderator accepted or not is their work, listed for them in the audit log",
     "verifications.reviewed_by": _TEAM_WORK,
     "directory_profiles.decided_by": _TEAM_WORK,
+    "community_applications.decided_by": _TEAM_WORK,
     "requests.security_reviewed_by": _TEAM_WORK,
     "staff_access.added_by": "the staff area is separate from VOCHE accounts: HR gives staff their information",
     "survey_assignments.assigned_by_id": "whom a professional invited is the patient's information",

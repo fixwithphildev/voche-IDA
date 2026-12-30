@@ -564,6 +564,9 @@ CREATE TABLE communities (
     outcome VARCHAR(1000),                        -- what came out of it
 
     members_can_share BOOLEAN NOT NULL DEFAULT FALSE, -- outside it, in community_shares. Its admins always can
+    sections_off TEXT[] NOT NULL DEFAULT '{}',    -- discussions, events, resources, members: what it doesn't use (migration 051)
+    language VARCHAR(2) NOT NULL DEFAULT 'en',    -- ISO code, as es
+    hosting VARCHAR(20) NOT NULL DEFAULT 'own',   -- own: VOCHE's. member: of IDA, so it is free. fee: a yearly fee was agreed
     
     -- Moderation
     moderation_level VARCHAR(50) DEFAULT 'pre_moderated',  -- open: posts appear at once. pre_moderated, restricted: the VOCHE Team approves each post
@@ -591,7 +594,9 @@ CREATE TABLE communities (
     CONSTRAINT check_community_parent CHECK (parent_id IS NULL OR (slug IS NOT NULL AND parent_id <> community_id)),
     CONSTRAINT check_community_group CHECK (
         CASE WHEN is_group THEN parent_id IS NOT NULL ELSE due_on IS NULL AND finished_at IS NULL AND outcome IS NULL END
-    )
+    ),
+    CONSTRAINT check_community_sections CHECK (sections_off <@ ARRAY['discussions', 'events', 'resources', 'members']),
+    CONSTRAINT check_community_hosting CHECK (hosting IN ('own', 'member', 'fee'))
 );
 
 COMMENT ON TABLE communities IS 'Forum categories and discussion groups organized by topic or disease area';
@@ -618,6 +623,33 @@ CREATE TABLE community_members (
     PRIMARY KEY (community_id, user_id),
     CONSTRAINT check_community_member_role CHECK (role IN ('guest', 'member', 'moderator', 'admin', 'owner')),
     CONSTRAINT check_community_member_status CHECK (status IN ('active', 'requested', 'removed'))
+);
+
+
+-- -----------------------------------------------------------------------------
+-- community_applications: Organisations that ask for a community of their own (migration 051)
+-- -----------------------------------------------------------------------------
+-- A VOCHE admin decides. A yes makes the community, with the person who asked as its owner. One request at a time.
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE community_applications (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    organisation VARCHAR(200) NOT NULL,
+    name VARCHAR(100) NOT NULL,                   -- of the community
+    purpose VARCHAR(1000) NOT NULL,
+    run_by VARCHAR(500) NOT NULL,                 -- who will look after it, in their own words
+    link VARCHAR(300),                            -- the website of the organisation
+    language VARCHAR(2) NOT NULL DEFAULT 'en',
+    membership VARCHAR(20) NOT NULL,              -- member of IDA: yes, no, unsure
+    status VARCHAR(20) NOT NULL DEFAULT 'pending',
+    submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), -- the last change
+    decided_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    decided_at TIMESTAMPTZ,
+    reason TEXT,                                  -- why not: they read it
+    community_id UUID REFERENCES communities(community_id) ON DELETE SET NULL, -- what a yes made
+    CONSTRAINT check_community_application_membership CHECK (membership IN ('yes', 'no', 'unsure')),
+    CONSTRAINT check_community_application_status CHECK (status IN ('pending', 'approved', 'refused'))
 );
 
 

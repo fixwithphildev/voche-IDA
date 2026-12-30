@@ -61,7 +61,7 @@ async def test_overview_counts_what_waits_for_review(client, people):
         "open_member_reports": 1, "critical_member_reports": 0,
         "escalations_waiting": 0, "pending_licences": 1, "pending_verifications": 1,
         "pending_posts": 0, "pending_resources": 0, "pending_events": 0, "pending_requests": 0,
-        "pending_shares": 0, "pending_profiles": 0,
+        "pending_shares": 0, "pending_profiles": 0, "pending_communities": 0,
     }
     assert body["users"]["total"] == 4
     assert body["users"]["by_role"] == {"security": 0, "admin": 1}

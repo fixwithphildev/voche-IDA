@@ -3,7 +3,7 @@ import { Forward, Loader2 } from 'lucide-react';
 import { useShare, useSharedPlaces, useStopShare } from '../../hooks/useCommunityShares';
 import { useSpaces } from '../../hooks/useCommunitySpaces';
 import type { ShareKind, SharedPlace } from '../../services/communityShareService';
-import type { SpaceSummary } from '../../services/communitySpaceService';
+import type { SpaceSection, SpaceSummary } from '../../services/communitySpaceService';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog';
@@ -107,14 +107,16 @@ function Place({ kind, place }: { kind: ShareKind; place: SharedPlace }) {
 }
 
 /** Not a hidden one: a share would tell others that it exists. */
-const canReceive = (space: SpaceSummary, home: string, shares: SharedPlace[]) =>
-  space.slug !== home && space.visibility !== 'hidden' && !space.finished_at && !shares.some(place => place.to_slug === space.slug);
+const SECTION_OF: Record<ShareKind, SpaceSection> = { post: 'discussions', event: 'events', resource: 'resources' };
+
+const canReceive = (kind: ShareKind, space: SpaceSummary, home: string, shares: SharedPlace[]) =>
+  space.slug !== home && space.visibility !== 'hidden' && !space.finished_at && !space.sections_off.includes(SECTION_OF[kind]) && !shares.some(place => place.to_slug === space.slug);
 
 function NewShare({ kind, id, home, isAnnouncement, shares }: Item & { shares: SharedPlace[] }) {
   const [chosen, setChosen] = useState('');
   const { data: spaces = [], isLoading, error } = useSpaces();
   const share = useShare(kind, id);
-  const others = spaces.filter(space => canReceive(space, home.slug, shares))
+  const others = spaces.filter(space => canReceive(kind, space, home.slug, shares))
     .sort((one, other) => Number(!!one.parent_slug) - Number(!!other.parent_slug)); // committees and working groups last
   const withEveryone = !shares.some(place => !place.to_name);
   const space = others.find(other => other.slug === chosen);

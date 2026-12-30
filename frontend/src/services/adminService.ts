@@ -35,6 +35,8 @@ export interface AdminOverview {
     pending_shares: number;
     /** People who want to be in the directory */
     pending_profiles: number;
+    /** Organisations that ask for a community. Only an admin decides about them */
+    pending_communities: number;
     /** Requests waiting for the Security check */
     pending_requests: number;
   };
