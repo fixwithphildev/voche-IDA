@@ -302,6 +302,8 @@ def test_an_ordinary_visit_is_not_a_side_effect(text):
     "They never ask you to stop your medication",
     "I had no headaches after the first visit",
     "I had my blood taken for the fever study after the first visit",
+    "I had a great time at the clinic",
+    "the nurse explained the side effects clearly",
 ])
 def test_ordinary_trial_wording_is_not_flagged(text):
     assert score_content(text).matches == []
@@ -313,6 +315,24 @@ def test_ordinary_trial_wording_is_not_flagged(text):
     ("Please stop your pills", "medical_advice"),
     ("I had a seizure after the second visit", "side_effect"),
     ("I had a really bad headache after the first visit", "side_effect"),
+    ("I had a high fever after the second visit", "side_effect"),
+    ("I had two seizures after the second visit", "side_effect"),
+    ("I got a very bad skin rash after the first injection", "side_effect"),
+    ("I had terrible stomach pain and vomiting after the first dose", "side_effect"),
+    ("I had constant headaches after the first visit", "side_effect"),
+    ("I had such bad dizziness after the first visit", "side_effect"),
+    ("I've had a seizure after the second visit", "side_effect"),
+    ("this cured me stop your pills", "medical_advice"),
+    ("My advice is stop your pills", "medical_advice"),
+    ("I say stop your ARVs", "medical_advice"),
+    ("so stop your pills", "medical_advice"),
+    ("and stop your pills", "medical_advice"),
+    ("- stop your pills", "medical_advice"),
+    ('"stop your pills"', "medical_advice"),
+    ("Do not listen to them - stop your pills", "medical_advice"),
+    ("You should stop your pills", "medical_advice"),
+    ("stop taking your ARVs and try this instead", "medical_advice"),
+    ("Don't take your medication, it is poison", "medical_advice"),
 ])
 def test_advice_and_side_effects_are_still_flagged(text, category):
     assert score_content(text).category == category
