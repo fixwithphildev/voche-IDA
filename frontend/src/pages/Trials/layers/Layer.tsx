@@ -12,7 +12,7 @@ export function Layer({ id, title, icon: Icon, children }: {
 }) {
   return (
     <section id={id} className="space-y-4 scroll-mt-24" aria-labelledby={`${id}-title`}>
-      <h2 id={`${id}-title`} className="text-2xl font-bold flex items-center gap-2">
+      <h2 id={`${id}-title`} className="text-xl font-bold flex items-center gap-2">
         <Icon className="text-accent-foreground shrink-0" aria-hidden="true" /> {title}
       </h2>
       {children}

@@ -12,7 +12,7 @@ export function BeforeYouDecideLayer({ trialId }: { trialId: string }) {
   return (
     <Layer id="before" title="Before you decide" icon={BookOpen}>
       {isLoading ? (
-        <div className="grid sm:grid-cols-2 gap-4">
+        <div className="grid sm:grid-cols-2 gap-6">
           {[...Array(2)].map((_, i) => <Skeleton key={i} className="h-44 w-full" />)}
         </div>
       ) : !guides ? (
@@ -27,7 +27,7 @@ export function BeforeYouDecideLayer({ trialId }: { trialId: string }) {
           </Link>
         </EmptyPanel>
       ) : (
-        <div className="grid sm:grid-cols-2 gap-4">
+        <div className="grid sm:grid-cols-2 gap-6">
           {guides.map(guide => (
             <BlockCard
               key={guide.id}

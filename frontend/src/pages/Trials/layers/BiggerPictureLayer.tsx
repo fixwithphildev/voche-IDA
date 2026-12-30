@@ -60,11 +60,11 @@ export function BiggerPictureLayer({ trialId, topics }: { trialId: string; topic
               <h3 className="font-bold text-lg">{title}</h3>
               {total > hits.length && (
                 <Link to={to} className="text-sm font-semibold text-primary-color hover:underline">
-                  See all<span className="sr-only"> {title.toLowerCase()}</span>
+                  See all<span className="sr-only"> {title.toLowerCase()}</span> ({total})
                 </Link>
               )}
             </div>
-            <div className="grid sm:grid-cols-2 gap-4">
+            <div className="grid sm:grid-cols-2 gap-6">
               {hits.slice(0, 3).map(hit => (
                 <BlockCard
                   key={hit.id}

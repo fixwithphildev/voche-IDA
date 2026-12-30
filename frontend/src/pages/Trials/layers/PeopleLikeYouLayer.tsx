@@ -100,9 +100,9 @@ export function PeopleLikeYouLayer({ trialId }: { trialId: string }) {
             </p>
             <dl className="grid grid-cols-2 sm:grid-cols-5 gap-4">
               {KEYS.map(key => (
-                <div key={key}>
-                  <dd className="text-2xl font-bold">{summary.averages[key]?.toFixed(1) ?? 'n/a'}</dd>
+                <div key={key} className="flex flex-col-reverse">
                   <dt className="text-xs text-muted-foreground">{RATING_LABELS[key]}</dt>
+                  <dd className="text-2xl font-bold">{summary.averages[key]?.toFixed(1) ?? 'n/a'}</dd>
                 </div>
               ))}
             </dl>

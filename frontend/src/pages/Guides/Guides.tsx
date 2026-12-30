@@ -77,7 +77,7 @@ export default function Guides() {
           </h2>
           {!guides.data ? (
             <Button onClick={() => guides.refetch()}>Retry</Button>
-          ) : search || slug ? (
+          ) : search ? (
             <Button variant="outline" className="border-[hsl(var(--border))]" onClick={clear}>Show all guides</Button>
           ) : (
             <Link to="/topics" className="inline-block text-sm font-semibold text-primary-color hover:underline">

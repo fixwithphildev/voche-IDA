@@ -1,4 +1,4 @@
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import { ArrowLeft, BookOpen, Stethoscope } from 'lucide-react';
 import { ReportButton } from '../../components/blocks/ReportButton';
@@ -34,10 +34,16 @@ const MARKDOWN: Components = {
 };
 
 function BackToGuides() {
+  const navigate = useNavigate();
   return (
-    <Link to="/guides" className="inline-flex items-center gap-2 text-sm font-semibold text-primary-color hover:underline">
-      <ArrowLeft size={16} aria-hidden="true" /> Back to guides
-    </Link>
+    <Button
+      variant="ghost"
+      onClick={() => navigate("/guides")}
+      className="gap-2 pl-0 hover:bg-transparent hover:text-primary-color transition-colors cursor-pointer"
+    >
+      <ArrowLeft size={16} />
+      Back to Guides
+    </Button>
   );
 }
 
