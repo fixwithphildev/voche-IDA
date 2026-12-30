@@ -23,7 +23,6 @@
 -- Enable required PostgreSQL extensions
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";      -- UUID generation
 CREATE EXTENSION IF NOT EXISTS "pg_trgm";        -- Full-text search support
-CREATE EXTENSION IF NOT EXISTS unaccent;       -- Search that ignores accents
 
 -- Set timezone to UTC for all timestamps
 SET timezone = 'UTC';
@@ -1911,6 +1910,31 @@ CREATE TABLE IF NOT EXISTS experience_reviews (
 -- ============================================================================
 -- SEARCH AND TRANSLATIONS (migration 011)
 -- ============================================================================
+-- unaccent and pg_trgm are optional: a hosted database may not allow them, or the role may lack CREATE.
+-- Without unaccent, search does not ignore accents; without pg_trgm, there is no trigram index on titles.
+DO $$
+BEGIN
+    CREATE EXTENSION IF NOT EXISTS unaccent;
+EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'Search will not ignore accents, the unaccent extension could not be created: %', SQLERRM;
+END $$;
+DO $$
+BEGIN
+    CREATE EXTENSION IF NOT EXISTS pg_trgm;
+EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'No trigram index for search, the pg_trgm extension could not be created: %', SQLERRM;
+END $$;
+
+-- unaccent() where the extension exists, otherwise the text as it is. Use it for search queries too.
+CREATE OR REPLACE FUNCTION search_unaccent(value TEXT) RETURNS TEXT
+LANGUAGE plpgsql STABLE AS $$
+BEGIN
+    IF to_regprocedure('unaccent(text)') IS NOT NULL THEN
+        RETURN unaccent(value);
+    END IF;
+    RETURN value;
+END $$;
+
 -- global_search_index: one row for each block the public may see. Triggers keep it current.
 CREATE TABLE IF NOT EXISTS global_search_index (
     block_type VARCHAR(30) NOT NULL,
@@ -2029,8 +2053,8 @@ BEGIN
         audience, url, search_vector, updated_at
     )
     SELECT s.*,
-           setweight(to_tsvector('simple', unaccent(s.title)), 'A')
-           || setweight(to_tsvector('simple', unaccent(coalesce(s.plain_summary, ''))), 'B'),
+           setweight(to_tsvector('simple', search_unaccent(s.title)), 'A')
+           || setweight(to_tsvector('simple', search_unaccent(coalesce(s.plain_summary, ''))), 'B'),
            NOW()
     FROM search_source(p_type, p_id) s
     ON CONFLICT (block_type, block_id) DO UPDATE SET
@@ -2078,7 +2102,10 @@ DROP TRIGGER IF EXISTS topics_search ON topics;
 CREATE TRIGGER topics_search AFTER INSERT OR UPDATE OR DELETE ON topics
     FOR EACH ROW EXECUTE FUNCTION refresh_search_entry('topic', 'id');
 DROP TRIGGER IF EXISTS clinical_trials_search ON clinical_trials;
-CREATE TRIGGER clinical_trials_search AFTER INSERT OR UPDATE OR DELETE ON clinical_trials
+CREATE TRIGGER clinical_trials_search
+    -- countries is listed because it rewrites place_codes (fill_trial_place_codes)
+    AFTER INSERT OR DELETE OR UPDATE OF title, summary, plain_summary, status, trust_label,
+        countries, place_codes, language, audience ON clinical_trials
     FOR EACH ROW EXECUTE FUNCTION refresh_search_entry('trial', 'trial_id');
 DROP TRIGGER IF EXISTS guides_search ON guides;
 CREATE TRIGGER guides_search AFTER INSERT OR UPDATE OR DELETE ON guides
@@ -2087,7 +2114,9 @@ DROP TRIGGER IF EXISTS experience_reviews_search ON experience_reviews;
 CREATE TRIGGER experience_reviews_search AFTER INSERT OR UPDATE OR DELETE ON experience_reviews
     FOR EACH ROW EXECUTE FUNCTION refresh_search_entry('experience_review', 'id');
 DROP TRIGGER IF EXISTS events_search ON events;
-CREATE TRIGGER events_search AFTER INSERT OR UPDATE OR DELETE ON events
+CREATE TRIGGER events_search
+    AFTER INSERT OR DELETE OR UPDATE OF title, description, event_date, status, approval_status,
+        place_codes, language, audience ON events
     FOR EACH ROW EXECUTE FUNCTION refresh_search_entry('event', 'event_id');
 DROP TRIGGER IF EXISTS block_topics_search ON block_topics;
 CREATE TRIGGER block_topics_search AFTER INSERT OR DELETE ON block_topics

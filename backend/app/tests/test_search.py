@@ -1,12 +1,16 @@
 """The search index kept by triggers, and the translation cache (migration 011)."""
 
 import asyncio
+import re
 
 import asyncpg
 import pytest
 
 from app.db.migrate import MIGRATIONS_DIR
 from app.db.postgres import PostgresDB
+from app.models.guide_model import GuideModel
+from app.models.topic_model import TopicModel
+from app.services.ordering import Viewer
 from app.tests.test_clinical_phase2 import trial
 from app.tests.test_topics import event, link, run, topic
 
@@ -25,7 +29,7 @@ async def finds(block_id, words):
     return bool(
         await run(
             "SELECT 1 FROM global_search_index WHERE block_id = $1 "
-            "AND search_vector @@ plainto_tsquery('simple', unaccent($2))",
+            "AND search_vector @@ plainto_tsquery('simple', search_unaccent($2))",
             block_id,
             words,
         )
@@ -257,6 +261,65 @@ async def test_only_events_the_public_hub_lists_are_indexed(setup_test_db):
     assert await entry(event_id) is None
 
 
+async def test_only_changes_to_indexed_columns_rewrite_an_entry(setup_test_db):
+    event_id, trial_id = await event("Webinar"), await trial("A study")
+    before = [(await entry(block))["updated_at"] for block in (event_id, trial_id)]
+    await run("UPDATE events SET participants = participants + 1, updated_at = NOW() WHERE event_id = $1", event_id)
+    await run("UPDATE clinical_trials SET enrollment = enrollment + 1, last_updated = NOW() WHERE trial_id = $1", trial_id)
+    assert [(await entry(block))["updated_at"] for block in (event_id, trial_id)] == before
+    # countries rewrites place_codes in a BEFORE trigger, which UPDATE OF place_codes alone would miss
+    await run("""UPDATE clinical_trials SET countries = '["Uganda"]' WHERE trial_id = $1""", trial_id)
+    assert (await entry(trial_id))["place_codes"] == ["UG"]
+
+
+async def test_the_index_holds_what_the_public_listings_show(setup_test_db):
+    hiv = await topic("hiv")
+    shown, withdrawn = await trial("Shown"), await trial("Withdrawn", status="Draft")
+    for block_type, ids in (
+        ("trial", (shown, withdrawn)),
+        ("guide", (await guide("live"), await guide("draft", "draft"), await guide("old", "archived"))),
+        ("event", (await event("Next"), await event("Pending", approval="pending"), await event("No", approval="rejected"),
+                   await event("Off", status="cancelled"), await event("Past", days=-1))),
+    ):
+        for block_id in ids:
+            await link(hiv, block_type, block_id)
+    for trial_id, status in ((shown, "published"), (shown, "hidden"), (shown, "removed"), (withdrawn, "published")):
+        await review(trial_id, status, text=f"{status} review")
+
+    async with PostgresDB.get_pool().acquire() as conn:
+        indexed = {}
+        for row in await conn.fetch("SELECT block_type, block_id FROM global_search_index"):
+            indexed.setdefault(row["block_type"], set()).add(str(row["block_id"]))
+        model = TopicModel(conn)
+        public = {"topic": {str(t["id"]) for t in await model.listed()}}
+        for block_type in ("trial", "guide", "experience_review", "event"):
+            section = await model.linked_blocks([hiv], block_type, Viewer(None, None, None), limit=100)
+            public[block_type] = {str(item.id) for item in section.items}
+        guides = {str(g["id"]) for g in await GuideModel(conn).listed(Viewer(None, None, None))}
+    assert all(public.values()) and indexed == public
+    assert indexed["guide"] == guides
+
+
+# ---------------------------------------------------------------- without unaccent
+
+async def test_search_still_indexes_without_the_unaccent_extension(setup_test_db):
+    async with PostgresDB.get_pool().acquire() as conn:
+        transaction = conn.transaction()
+        await transaction.start()
+        try:  # DDL is transactional: the extension is back after the rollback
+            await conn.execute("DROP EXTENSION unaccent")
+            trial_id = await conn.fetchval(
+                "INSERT INTO clinical_trials (title, disease_area, phase, status, sponsor) "
+                "VALUES ('Étude', 'Malaria', 'Phase 2', 'Recruiting', 'S') RETURNING trial_id")
+            assert await conn.fetchval("SELECT search_unaccent('Étude')") == "Étude"
+            assert await conn.fetchval(
+                "SELECT search_vector @@ plainto_tsquery('simple', search_unaccent('étude')) "
+                "FROM global_search_index WHERE block_id = $1", trial_id)
+        finally:
+            await transaction.rollback()
+        assert await conn.fetchval("SELECT search_unaccent('Étude')") == "Etude"
+
+
 # ---------------------------------------------------------------- concurrency
 
 
@@ -280,6 +343,17 @@ async def test_a_link_added_while_a_trial_is_withdrawn_does_not_bring_it_back(
 
 
 # ---------------------------------------------------------------- the migration
+
+def test_schema_and_migration_define_the_same_search_objects():
+    def section(path, first, last):
+        return re.search(f"{re.escape(first)}.*?{re.escape(last)}", path.read_text(encoding="utf-8"), re.DOTALL).group(0)
+
+    db = MIGRATIONS_DIR.parent
+    objects = ("-- unaccent and pg_trgm are optional", "EXECUTE FUNCTION refresh_reviewed_guides();")
+    assert section(MIGRATION, *objects) == section(db / "schema.sql", *objects)
+    indexes = ("CREATE INDEX IF NOT EXISTS idx_search_vector", "gin_trgm_ops);\n    END IF;\nEND $$;")
+    assert section(MIGRATION, *indexes) == section(db / "indexes.sql", *indexes)
+
 
 
 async def test_backfill_indexes_existing_rows(setup_test_db):

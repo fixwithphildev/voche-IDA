@@ -490,7 +490,12 @@ CREATE INDEX IF NOT EXISTS idx_experience_reviews_trial ON experience_reviews(tr
 
 -- Search (migration 011)
 CREATE INDEX IF NOT EXISTS idx_search_vector ON global_search_index USING GIN (search_vector);
-CREATE INDEX IF NOT EXISTS idx_search_title_trgm ON global_search_index USING GIN (title gin_trgm_ops);
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm') THEN
+        CREATE INDEX IF NOT EXISTS idx_search_title_trgm ON global_search_index USING GIN (title gin_trgm_ops);
+    END IF;
+END $$;
 
 -- Performance Statistics
 -- Run ANALYZE after index creation to update query planner statistics
