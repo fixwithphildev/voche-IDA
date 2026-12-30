@@ -18,6 +18,7 @@ owners of each one can do there what an owner can: community_joint_service.
 
 The admins of a space can switch off the sections it doesn't use (sections_off). Nothing new comes into one that is off,
 and its page doesn't show it. What is already there stays, and can still be opened by its own address.
+They switch its chat on and off too (has_chat): nobody is in one that is off (community_chat).
 """
 import logging
 import secrets
@@ -258,7 +259,7 @@ async def show_space(conn, slug: str, user: Optional[Dict[str, Any]], invite: Op
         **{key: community[key] for key in (
             "community_id", "slug", "name", "short_name", "description", "rules", "colour", "visibility", "joining",
             "post_count", "parent_slug", "parent_name", "top_name", "is_group", "due_on", "finished_at", "outcome",
-            "members_can_share", "language", "sections_off", "is_joint",
+            "members_can_share", "language", "sections_off", "has_chat", "is_joint",
         )},
         "partners": [one for one in partners if one["status"] == "active"],
         "invited_partners": [one for one in partners if one["status"] == "invited"] if access.can_manage else [],
@@ -607,13 +608,13 @@ async def stop_invite(conn, slug: str, manager: Dict[str, Any]) -> None:
 
 
 async def change_settings(conn, slug: str, manager: Dict[str, Any], values: Dict[str, Any]) -> None:
-    """description, rules, colour, visibility, joining, members_can_share, sections_off and language. name: of a
+    """description, rules, colour, visibility, joining, members_can_share, sections_off, has_chat and language. name: of a
     community itself only a VOCHE admin can change it, but its admins choose the one of a joint space. due_on: only for a
     working group."""
     async with conn.transaction():
         community = (await managed(conn, slug, manager, lock=True)).community
         values = {field: value for field, value in values.items()
-                  if (field not in ("name", "members_can_share", "sections_off", "language") or value is not None)
+                  if (field not in ("name", "members_can_share", "sections_off", "has_chat", "language") or value is not None)
                   and (field != "due_on" or community["is_group"])}
         if values.get("name", community["name"]) != community["name"]:
             if community["is_joint"]:
@@ -648,7 +649,7 @@ async def change_settings(conn, slug: str, manager: Dict[str, Any], values: Dict
         )
         await community_chat.sync(conn, community["community_id"])
         who = {f: {"before": community[f], "after": values[f]}
-               for f in ("name", "visibility", "joining", "members_can_share", "sections_off") if f in changed}
+               for f in ("name", "visibility", "joining", "members_can_share", "sections_off", "has_chat") if f in changed}
         # Nothing leaves something hidden or gets into it, and others no longer read that it exists
         if values["visibility"] == "hidden" and (ended := await CommunityShareModel(conn).end_all(community["community_id"])):
             who["shares_ended"] = ended

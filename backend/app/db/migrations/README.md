@@ -63,3 +63,4 @@ Each `.sql` file here runs **once** per database, in number order, when the back
 | 052 | Philip (Joint spaces of two or more communities) |
 | 053 | Philip (More details of events and resources) |
 | 054 | Philip (Warnings and mutes in a community, guests with a last day) |
+| 055 | Philip (Chat of a whole community, group chats of members, quiet chats) |

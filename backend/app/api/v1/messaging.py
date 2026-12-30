@@ -12,7 +12,7 @@ from app.api.middleware.auth_middleware import auth_middleware, member_middlewar
 from app.schemas.connections import MessagingSettings, Relationship
 from app.schemas.files import PrivateFileLink
 from app.schemas.messaging import (
-    ChatOut, DirectChatIn, GroupChatIn, MembersIn, MessageIn, MessageOut, MessagePage, Unread,
+    ChatName, ChatOut, DirectChatIn, GroupChatIn, MembersIn, MessageIn, MessageOut, MessagePage, QuietIn, Unread,
 )
 from app.services import chat_service as chats
 from app.services import connection_service as service
@@ -60,7 +60,10 @@ async def open_direct_chat(body: DirectChatIn, current_user: dict = Depends(memb
 
 @router.post("/chats/group", response_model=ChatOut, status_code=status.HTTP_201_CREATED)
 async def create_group_chat(body: GroupChatIn, current_user: dict = Depends(member_middleware), conn=Depends(get_connection)):
-    """A Request's author starts a group chat with people who answered it (at most 50 people)."""
+    """With a Request: its author starts a group chat with people who answered it. Without: a member starts one with some
+    of their connections. At most 50 people."""
+    if not body.request_id:
+        return await chats.create_member_group(conn, current_user, body.title, body.member_ids)
     return await chats.create_group(conn, current_user, str(body.request_id), body.title, body.member_ids)
 
 
@@ -70,15 +73,27 @@ async def get_chat(channel_id: UUID, current_user: dict = Depends(auth_middlewar
     return await chats.get_chat(conn, current_user, str(channel_id))
 
 
+@router.patch("/chats/{channel_id}", response_model=ChatOut)
+async def rename_chat(channel_id: UUID, body: ChatName, current_user: dict = Depends(member_middleware), conn=Depends(get_connection)):
+    """The person who runs a group chat gives it another name."""
+    return await chats.rename(conn, current_user, str(channel_id), body.title)
+
+
+@router.put("/chats/{channel_id}/quiet", response_model=Unread)
+async def set_quiet(channel_id: UUID, body: QuietIn, current_user: dict = Depends(auth_middleware), conn=Depends(get_connection)):
+    """Turn the notifications of a chat off or on again. Returns my unread counts, without quiet chats."""
+    return await chats.set_quiet(conn, current_user, str(channel_id), body.quiet)
+
+
 @router.post("/chats/{channel_id}/members", response_model=ChatOut)
 async def add_members(channel_id: UUID, body: MembersIn, current_user: dict = Depends(member_middleware), conn=Depends(get_connection)):
-    """The owner of a group chat adds more people who answered the Request."""
+    """The person who runs a group chat adds more people: who answered the Request, or their connections."""
     return await chats.add_members(conn, current_user, str(channel_id), body.user_ids)
 
 
 @router.delete("/chats/{channel_id}/members/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def remove_member(channel_id: UUID, user_id: UUID, current_user: dict = Depends(auth_middleware), conn=Depends(get_connection)):
-    """Leave a group chat (my own id), or as its owner take someone out."""
+    """Leave a group chat (my own id), or take someone out of the one I run."""
     await chats.remove_member(conn, current_user, str(channel_id), str(user_id))
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

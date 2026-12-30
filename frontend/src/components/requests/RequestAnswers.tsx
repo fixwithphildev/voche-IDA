@@ -72,7 +72,7 @@ export function RequestAnswers({ request, mode }: RequestAnswersProps) {
   });
   const groupChat = chats.data?.find(c => c.channel_type === 'group_chat' && c.request?.id === request.id);
   const startGroup = useMutation({
-    mutationFn: (memberIds: string[]) => messagingService.createGroup(request.id, memberIds),
+    mutationFn: (memberIds: string[]) => messagingService.createGroup({ requestId: request.id, memberIds }),
     onSuccess: chat => {
       queryClient.invalidateQueries({ queryKey: MESSAGING_KEY });
       navigate(`/messages?chat=${chat.id}`);

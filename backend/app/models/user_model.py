@@ -169,12 +169,8 @@ class UserModel(DBModel):
             )
             for table in self._PERSONAL_DATA_TABLES:
                 await self.conn.execute(f"DELETE FROM {table} WHERE user_id = $1", user_id)
-            # Out of the chats of their working groups too, as out of the groups. What they wrote stays
-            await self.conn.execute(
-                "DELETE FROM chat_members m USING chat_channels c "
-                "WHERE c.id = m.channel_id AND c.channel_type = 'community_chat' AND m.user_id = $1",
-                user_id,
-            )
+            # Out of the chats of their communities too, and out of the group chats of members. What they wrote stays
+            await ChatModel(self.conn).leave_groups(user_id)
             from app.services import mention_service  # it needs this model
             await mention_service.forget(self.conn, user_id)
             files = [*await ChatModel(self.conn).drop_files(sender_id=user_id),  # a file often says who made it

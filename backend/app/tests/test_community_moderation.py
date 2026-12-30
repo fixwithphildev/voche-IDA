@@ -305,7 +305,7 @@ async def test_muted_in_the_chat_of_a_working_group(client, people, ida):  # noq
     assert (await say(client, people["member"], chat_id)).status_code == 201
     assert (await mute(client, people["owner"], people["member"], slug=GROUP)).status_code == 204
     refused = await say(client, people["member"], chat_id)
-    assert refused.status_code == 403 and "muted in this working group until" in refused.text
+    assert refused.status_code == 403 and "muted in Position paper until" in refused.text
     assert (await say(client, people["owner"], chat_id)).status_code == 201
 
 

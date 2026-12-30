@@ -103,6 +103,7 @@ export const MESSAGING = {
   MEMBERS: (id: string) => `${API_BASE}/messaging/chats/${id}/members`,
   MEMBER: (id: string, userId: string) => `${API_BASE}/messaging/chats/${id}/members/${userId}`,
   READ: (id: string) => `${API_BASE}/messaging/chats/${id}/read`,
+  QUIET: (id: string) => `${API_BASE}/messaging/chats/${id}/quiet`,
   MESSAGES: (id: string) => `${API_BASE}/messaging/chats/${id}/messages`,
   MESSAGE: (id: string, messageId: string) => `${API_BASE}/messaging/chats/${id}/messages/${messageId}`,
   FILES: (id: string) => `${API_BASE}/messaging/chats/${id}/files`,

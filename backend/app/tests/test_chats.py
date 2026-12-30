@@ -127,7 +127,7 @@ async def test_new_messages_reach_open_tabs(client, people, monkeypatch):
     pushed = []
 
     async def capture(items):
-        pushed.extend(items)
+        pushed.extend((user_id, event) for user_ids, event in items for user_id in user_ids)
 
     monkeypatch.setattr(chat_service.live, "publish_many", capture)
     message = (await send(client, doctor, chat["id"], "Are you free on Friday?")).json()

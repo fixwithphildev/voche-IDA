@@ -53,17 +53,21 @@ export interface ChatMember {
 
 export interface Chat {
   id: string;
-  channel_type: 'direct' | 'group_chat' | 'community_chat';
+  /** group_chat: of a Request. member_group: a member started it. community_chat: of a community or a working group. */
+  channel_type: 'direct' | 'group_chat' | 'community_chat' | 'member_group';
   title?: string | null;
   request?: { id: string; title: string; status: RequestStatus } | null;
-  /** The working group a community_chat belongs to: its members are the members of the chat. */
-  community?: { slug: string; name: string } | null;
+  /** What a community_chat belongs to: its members are the members of the chat. */
+  community?: { slug: string; name: string; is_group: boolean } | null;
   /** I can delete what others write here. */
   can_moderate: boolean;
+  /** Empty for a community_chat: the page of the community shows them, unless it keeps them to itself. */
   members: ChatMember[];
   member_count: number;
   my_role: 'owner' | 'member';
   unread: number;
+  /** I turned its notifications off */
+  is_quiet: boolean;
   last_message?: { body?: string | null; file_count: number; is_deleted: boolean; is_mine: boolean; created_at: string } | null;
   created_at: string;
   last_message_at?: string | null;
@@ -98,12 +102,16 @@ export interface MessagePage {
   has_more: boolean;
 }
 
+/** Without the chats I made quiet */
 export interface Unread {
   unread: number;
   chats: number;
 }
 
 export const MAX_MESSAGE = 4000;
+/** People in a group chat */
+export const MAX_GROUP = 50;
+export const MAX_CHAT_NAME = 150;
 
 export const MESSAGE_PERMISSIONS: Record<MessagePermission, { label: string; hint: string }> = {
   everyone: { label: 'Everyone', hint: 'Any member can start a chat with you.' },
@@ -112,5 +120,5 @@ export const MESSAGE_PERMISSIONS: Record<MessagePermission, { label: string; hin
     hint: 'Your connections, and people in your organisations or working groups.',
   },
   connections: { label: 'My connections only', hint: 'Only people you have connected with.' },
-  nobody: { label: 'Nobody', hint: 'Nobody can start a new chat with you.' },
+  nobody: { label: 'Nobody', hint: 'Nobody can start a new chat with you, or add you to a group chat.' },
 };

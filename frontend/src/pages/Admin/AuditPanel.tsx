@@ -108,7 +108,7 @@ const ACTION_LABELS: Record<string, { label: string; tone: Tone }> = {
   'community.share_declined': { label: 'Did not accept something shared by a community', tone: 'red' },
   'community.share_taken_out': { label: 'Took out something shared by a community', tone: 'red' },
   'community.share_stopped': { label: 'Stopped sharing something', tone: 'gray' },
-  'community.chat_message_deleted': { label: "Deleted someone's message in a working group's chat", tone: 'red' },
+  'community.chat_message_deleted': { label: "Deleted someone's message in the chat of a community", tone: 'red' },
   'survey.created': { label: 'Created a survey', tone: 'blue' },
   'survey.status_changed': { label: "Changed a survey's status", tone: 'blue' },
   'survey.assigned': { label: 'Assigned a survey', tone: 'blue' },

@@ -112,9 +112,9 @@ SECTIONS: List[Section] = [
         FROM user_blocks b JOIN users u ON u.id = b.blocked_id WHERE b.blocker_id = $1 ORDER BY b.created_at"""),
     Section("Chats you are in", f"""
         SELECT c.channel_type AS type, c.title,
-               ARRAY(SELECT {_NAME.format('u')} FROM chat_members o JOIN users u ON u.id = o.user_id
-                     WHERE o.channel_id = c.id AND o.user_id <> $1 ORDER BY 1) AS with_whom,
-               m.role, m.joined_at AS joined, m.last_read_at AS last_read
+               CASE WHEN c.community_id IS NULL THEN ARRAY(SELECT {_NAME.format('u')} FROM chat_members o JOIN users u ON u.id = o.user_id
+                     WHERE o.channel_id = c.id AND o.user_id <> $1 ORDER BY 1) END AS with_whom,
+               m.role, m.joined_at AS joined, m.last_read_at AS last_read, m.is_quiet AS notifications_off
         FROM chat_members m JOIN chat_channels c ON c.id = m.channel_id WHERE m.user_id = $1 ORDER BY m.joined_at"""),
     Section("Messages you sent", f"""
         SELECT COALESCE(c.title, (SELECT {_NAME.format('u')} FROM chat_members o JOIN users u ON u.id = o.user_id

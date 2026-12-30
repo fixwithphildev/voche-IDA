@@ -62,7 +62,8 @@ const SECTIONS: LegalSection[] = [
           events and resources that belong to that community. A community can have committees and working groups,
           which work in the same way. What is in them can also be read by the admins of the community and the committee
           they are in, unless they are hidden. Two or more communities can also run a joint space together: the admins of
-          each of them can read what is in it. A working group also has a chat, which only its members can read. Please
+          each of them can read what is in it. All of these can have a chat. Only their members can read it, without
+          company accounts. Please
           don't put anything there that you want to keep private.
         </p>
         <p>
@@ -103,7 +104,7 @@ const SECTIONS: LegalSection[] = [
           <li>To run your account and show you trials, resources, events, communities and Requests.</li>
           <li>To check licences and companies, so members can trust the labels they see.</li>
           <li>To let you contact other members, and to apply the limits you set on who can contact you.</li>
-          <li>To keep VOCHE safe: a member of our team reads new posts, events and resources before they appear. Posts, comments and Requests are also checked automatically for harmful content, and the team looks at what is flagged or reported. In a community, its moderators can do that too.</li>
+          <li>To keep VOCHE safe: a member of our team reads new posts, events and resources before they appear. Posts, comments, Requests and the messages in the chats of communities are also checked automatically for harmful content, and the team looks at what is flagged or reported. In a community, its moderators can do that too.</li>
           <li>To send you notifications you can switch on or off, and messages about your account.</li>
           <li>To improve VOCHE, based on your feedback.</li>
         </ul>
@@ -121,14 +122,14 @@ const SECTIONS: LegalSection[] = [
       <ul>
         <li><strong>Everyone:</strong> your posts and comments in the open forum and in public communities, and a post that you share with everyone, with your display name, your picture and the files you attached. We show how many people reacted to a post, but not who. If you are a member of an organisation or working group on VOCHE, its member list shows your display name, your role and when you joined, but not your email address. You can leave these lists under "Privacy & Security" on your dashboard.</li>
         <li><strong>The members of a community, committee, working group or joint space you join:</strong> your display name, picture and role there, when you joined, whether you are a verified health worker, and what you write in it, with the files you attached. Its moderators also see your name on the events and resources you send in. Its admins also see what you write to them when you ask to join. In a committee or working group that isn't hidden, the admins of the community and the committee it is in can see all this too, and in a joint space the admins of each community that runs it. So can the VOCHE Team, everywhere.</li>
-        <li><strong>The moderators of a community:</strong> the posts and replies that were reported there, with the reason and what the person who reported it wrote, but not who that was. They also see how often someone was warned in that community, whether someone is muted, and the last day of a guest. The VOCHE Team sees this too.</li>
+        <li><strong>The moderators of a community:</strong> the posts, replies and chat messages that were reported there, with the reason and what the person who reported it wrote, but not who that was. They also see how often someone was warned in that community, whether someone is muted, and the last day of a guest. The VOCHE Team sees this too.</li>
         <li><strong>The people who run an event you register for:</strong> your display name. These are the VOCHE Team and, for an event of a community, its moderators. Other people only see how many registered.</li>
         <li><strong>The people who approve resources:</strong> the VOCHE Team and, in a community, its moderators can correct a resource you shared, or take it out and tell you why. You can change it or take it out yourself too. The recording and slides of an event are also shown with the resources.</li>
         <li><strong>The VOCHE admins:</strong> your request for a community, with your name and email address. If they say yes, what you wrote about its purpose is shown on its page.</li>
         <li><strong>Signed-in members:</strong> the Requests you publish. Answers to a Request are seen by the person who posted it and the VOCHE Team.</li>
         <li><strong>The people directory:</strong> you are only in it if you ask for it, and you can leave at any time. Signed-in members then see your display name, picture, the kind of member you are (for example patient), whether you are verified, the organisations you show and what you wrote for it. They never see your email address, health condition or licence number there. The VOCHE Team reads your profile first. Companies can't find patients or caregivers there, and people you blocked can't find you.</li>
         <li><strong>Your calendar in another app:</strong> only if you ask for it, we make a private link that puts the events of your communities in the calendar on your phone or computer. Anyone who has that link can see those events, and the company behind the calendar app gets them. The link has no name or email address in it, and you can stop it at any time.</li>
-        <li><strong>People you chat with:</strong> the messages and files in that chat. In the chat of a working group these are all its members, also those who join later, and its moderators can delete a message. The VOCHE Team does not read chats, but if someone reports a message, the team sees that message, can open its files until the report is decided, and can delete it.</li>
+        <li><strong>People you chat with:</strong> the messages and files in that chat. In the chat of a community, committee, working group or joint space these are all its members except company accounts, also those who join later, and its moderators can delete a message. In a group chat they are the people in it, also those who are added later. The VOCHE Team does not read chats. But if someone reports a message, the team sees that message, can open its files until the report is decided, and can delete it. If it was in the chat of a community, its moderators see it too.</li>
         <li><strong>Companies:</strong> can't connect with patients or caregivers. They can only write to each other about a Request that the VOCHE Team approved and the patient or caregiver answered.</li>
         <li><strong>Your doctor:</strong> if a healthcare professional refers you to a trial, you both see the referral, their notes and its progress.</li>
         <li><strong>Trial teams:</strong> we may share your name and contact details with a trial's team only after you sign the consent form for that trial.</li>

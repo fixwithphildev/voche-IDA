@@ -54,13 +54,13 @@ async def create(conn, slug: str, manager: Dict[str, Any], values: Dict[str, Any
         check_due_on(values.get("due_on"))
         made = dict(await conn.fetchrow(
             """
-            INSERT INTO communities (parent_id, slug, name, description, type, visibility, joining, colour, is_group, due_on, language)
-            VALUES ($1, $2, $3, $4, 'general', $5, $6, $7, $8, $9, $10) RETURNING community_id, parent_id, slug, name, is_group, is_joint
+            INSERT INTO communities (parent_id, slug, name, description, type, visibility, joining, colour, is_group, due_on, language, has_chat)
+            VALUES ($1, $2, $3, $4, 'general', $5, $6, $7, $8, $9, $10, $11) RETURNING community_id, parent_id, slug, name, is_group, is_joint
             """,
             parent["community_id"], await free_address(conn, parent["slug"], values["name"]), values["name"],
             values["description"], values["visibility"],
             "invite" if values["visibility"] == "hidden" else values["joining"], parent["colour"],
-            is_group, values.get("due_on") if is_group else None, parent["language"],
+            is_group, values.get("due_on") if is_group else None, parent["language"], is_group,
         ))
         await conn.execute(
             "INSERT INTO community_members (community_id, user_id, role) VALUES ($1, $2, 'owner')",

@@ -88,12 +88,13 @@ REPORTABLE: Dict[str, Reportable] = {
     "message": Reportable(
         """
         SELECT dm.id AS target_id, dm.sender_id AS author_id, dm.channel_id,
-               CASE WHEN c.channel_type = 'direct' THEN 'Message in a chat' ELSE 'Message in a group chat' END AS title,
+               CASE c.channel_type WHEN 'direct' THEN 'Message in a chat' WHEN 'community_chat' THEN 'Message in the chat of ' || g.name
+                                   ELSE 'Message in a group chat' END AS title,
                CASE WHEN NOT dm.is_deleted THEN CONCAT_WS(E'\n', NULLIF(dm.body, ''), (
                    SELECT STRING_AGG('File: ' || f.file_name, E'\n' ORDER BY f.created_at, f.id) FROM message_files f WHERE f.message_id = dm.id
                )) END AS content,
                NOT dm.is_deleted AS visible
-        FROM direct_messages dm JOIN chat_channels c ON c.id = dm.channel_id
+        FROM direct_messages dm JOIN chat_channels c ON c.id = dm.channel_id LEFT JOIN communities g ON g.community_id = c.community_id
         WHERE dm.id = ANY($1::uuid[])
         """
     ),

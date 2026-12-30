@@ -51,6 +51,8 @@ export interface Space extends SpaceSummary {
   /** A wide picture at the top of its page */
   banner?: string | null;
   rules?: string | null;
+  /** One chat for everybody in it. Whoever is in it also gets its chat_id */
+  has_chat: boolean;
   /** Opened with a working invitation link */
   invited: boolean;
   can_read: boolean;
@@ -149,6 +151,7 @@ export interface SpaceSettings {
   joining: SpaceJoining;
   members_can_share: boolean;
   sections_off: SpaceSection[];
+  has_chat: boolean;
   language: string;
 }
 
@@ -169,13 +172,18 @@ export interface WaitingPost {
 
 export type MuteDays = 1 | 7 | 30;
 
-/** A post or reply that members reported. The moderators don't read who did it. */
+/** A post, a reply or a message in the chat that members reported. The moderators don't read who did it. */
 export interface ReportedPost {
-  post_id: string;
+  /** Not for a message */
+  post_id?: string | null;
+  title?: string | null;
   /** Only for a reply */
   comment_id?: string | null;
+  /** Only for a message */
+  message_id?: string | null;
+  /** Its chat, if this person is in it: only then they can open its files */
+  chat_id?: string | null;
   community_id: string;
-  title: string;
   content: string;
   created_at: string;
   /** Until someone decides */

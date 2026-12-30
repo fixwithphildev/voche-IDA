@@ -13,12 +13,13 @@ def direct_key(a_id: Any, b_id: Any) -> str:
     return f"{first}:{second}"
 
 
-# A chat as one member sees it: their role and unread count, the Request it's about or the working group it belongs to,
-# and the last message
+# A chat as one member sees it: their role and unread count, the Request it's about or the community it belongs to, and
+# the last message
 _CHAT_FOR_MEMBER = """
-    SELECT c.*, m.role AS my_role, m.joined_at, m.last_read_at,
+    SELECT c.*, m.role AS my_role, m.joined_at, m.last_read_at, m.is_quiet,
            r.title AS request_title, r.status AS request_status, r.posted_by_user_id AS request_author_id,
-           g.slug AS community_slug, g.name AS community_name, g.finished_at AS community_finished_at, gm.role AS community_role,
+           g.slug AS community_slug, g.name AS community_name, g.is_group AS community_is_group,
+           g.finished_at AS community_finished_at, gm.role AS community_role,
            CASE WHEN gm.muted_until > NOW() THEN gm.muted_until END AS community_muted_until,
            (SELECT COUNT(*) FROM chat_members x WHERE x.channel_id = c.id) AS member_count,
            (SELECT COUNT(*) FROM direct_messages dm
@@ -82,11 +83,12 @@ class ChatModel:
         await self.add_members(str(channel_id), [creator_id, other_id])
         return str(channel_id)
 
-    async def create_group(self, owner_id: Any, request_id: str, title: Optional[str]) -> str:
+    async def create_group(self, owner_id: Any, request_id: Optional[str], title: str) -> str:
+        """The group chat of a Request, or (without one) one that a member starts."""
         channel_id = await self.conn.fetchval(
             """
             INSERT INTO chat_channels (channel_type, request_id, title, created_by)
-            VALUES ('group_chat', $1, $2, $3) RETURNING id
+            VALUES (CASE WHEN $1::uuid IS NULL THEN 'member_group' ELSE 'group_chat' END, $1, $2, $3) RETURNING id
             """,
             request_id, title, owner_id,
         )
@@ -106,6 +108,53 @@ class ChatModel:
             "DELETE FROM chat_members WHERE channel_id = $1 AND user_id = $2", channel_id, user_id,
         )
         return result.endswith(" 1")
+
+    async def pass_on(self, channel_ids: Sequence[Any]) -> None:
+        """The group chats that nobody runs any more go to who has been in them longest."""
+        await self.conn.execute(
+            """
+            UPDATE chat_members m SET role = 'owner' FROM (
+                SELECT DISTINCT ON (one.channel_id) one.channel_id, one.user_id FROM chat_members one
+                WHERE one.channel_id = ANY($1::uuid[])
+                  AND NOT EXISTS (SELECT 1 FROM chat_members o WHERE o.channel_id = one.channel_id AND o.role = 'owner')
+                ORDER BY one.channel_id, one.joined_at, one.user_id
+            ) next WHERE m.channel_id = next.channel_id AND m.user_id = next.user_id
+            """,
+            list(channel_ids),
+        )
+
+    async def leave_groups(self, user_id: Any) -> None:
+        """Out of the chats of communities and the group chats of members: their account is deleted."""
+        rows = await self.conn.fetch(
+            """
+            DELETE FROM chat_members m USING chat_channels c
+            WHERE c.id = m.channel_id AND c.channel_type IN ('community_chat', 'member_group') AND m.user_id = $1
+            RETURNING c.id, c.channel_type
+            """,
+            user_id,
+        )
+        await self.pass_on([row["id"] for row in rows if row["channel_type"] == "member_group"])
+
+    async def drop_if_empty(self, channel_id: str) -> List[str]:
+        """Nobody can read a group chat that everyone left, so it goes. Not while a report about it is open.
+        Returns the keys of its files: delete them from the storage once this is saved."""
+        if await self.conn.fetchval(
+            """
+            SELECT EXISTS (SELECT 1 FROM chat_members WHERE channel_id = $1)
+                OR EXISTS (SELECT 1 FROM content_reports r JOIN direct_messages d ON d.id = r.target_id
+                           WHERE r.target_type = 'message' AND d.channel_id = $1 AND r.status = ANY($2::text[]))
+            """,
+            channel_id, list(OPEN_REPORT_STATUSES),
+        ):
+            return []
+        keys = await self.conn.fetch(
+            "SELECT f.file_key FROM message_files f JOIN direct_messages d ON d.id = f.message_id WHERE d.channel_id = $1", channel_id,
+        )
+        await self.conn.execute("DELETE FROM chat_channels WHERE id = $1", channel_id)
+        return [row["file_key"] for row in keys]
+
+    async def rename(self, channel_id: str, title: str) -> None:
+        await self.conn.execute("UPDATE chat_channels SET title = $2 WHERE id = $1", channel_id, title)
 
     async def lock(self, channel_id: str) -> Optional[Dict[str, Any]]:
         row = await self.conn.fetchrow("SELECT * FROM chat_channels WHERE id = $1 FOR UPDATE", channel_id)
@@ -146,6 +195,19 @@ class ChatModel:
             "SELECT 1 FROM chat_members WHERE channel_id = $1 AND user_id = $2", channel_id, user_id,
         ))
 
+    async def who_hears(self, channel_id: Any) -> Dict[bool, List[str]]:
+        """The ids of everyone in the chat. True: those who made it quiet."""
+        found: Dict[bool, List[str]] = {False: [], True: []}
+        for row in await self.conn.fetch("SELECT user_id, is_quiet FROM chat_members WHERE channel_id = $1", channel_id):
+            found[row["is_quiet"]].append(str(row["user_id"]))
+        return found
+
+    async def set_quiet(self, channel_id: str, user_id: Any, quiet: bool) -> bool:
+        result = await self.conn.execute(
+            "UPDATE chat_members SET is_quiet = $3 WHERE channel_id = $1 AND user_id = $2", channel_id, user_id, quiet,
+        )
+        return result.endswith(" 1")
+
     async def mark_read(self, channel_id: str, user_id: Any) -> None:
         await self.conn.execute(
             "UPDATE chat_members SET last_read_at = clock_timestamp() WHERE channel_id = $1 AND user_id = $2",
@@ -153,6 +215,7 @@ class ChatModel:
         )
 
     async def unread_total(self, user_id: str) -> Dict[str, int]:
+        """Without the chats this person made quiet."""
         row = await self.conn.fetchrow(
             """
             SELECT COALESCE(SUM(unread), 0)::int AS unread, COUNT(*) FILTER (WHERE unread > 0)::int AS chats
@@ -161,7 +224,7 @@ class ChatModel:
                          WHERE dm.channel_id = m.channel_id AND NOT dm.is_deleted
                            AND dm.sender_id IS DISTINCT FROM $1
                            AND dm.created_at > COALESCE(m.last_read_at, m.joined_at)) AS unread
-                FROM chat_members m WHERE m.user_id = $1
+                FROM chat_members m WHERE m.user_id = $1 AND NOT m.is_quiet
             ) per_chat
             """,
             user_id,

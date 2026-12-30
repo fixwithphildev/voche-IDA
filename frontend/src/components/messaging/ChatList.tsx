@@ -1,4 +1,4 @@
-import { Users } from 'lucide-react';
+import { BellOff, Users } from 'lucide-react';
 import type { Chat } from '../../types/messaging';
 import { formatDistanceToNow } from '../../utils/date';
 import { cn } from '../../lib/utils';
@@ -51,6 +51,7 @@ export function ChatList({ chats, selectedId, myId, onSelect }: ChatListProps) {
               <span className="flex-1 min-w-0">
                 <span className="flex items-baseline gap-2">
                   <span className={cn('truncate', chat.unread ? 'font-bold' : 'font-semibold')}>{name}</span>
+                  {chat.is_quiet && <BellOff size={14} className="shrink-0 self-center text-muted-foreground" aria-label="Notifications are off" />}
                   {chat.last_message_at && (
                     <span className="ml-auto shrink-0 text-xs text-muted-foreground">{formatDistanceToNow(chat.last_message_at)}</span>
                   )}
@@ -64,7 +65,8 @@ export function ChatList({ chats, selectedId, myId, onSelect }: ChatListProps) {
                     {preview(chat)}
                   </span>
                   {chat.unread > 0 && (
-                    <span className="ml-auto shrink-0 min-w-[20px] h-5 px-1.5 rounded-full bg-primary-color text-primary-foreground text-xs font-bold flex items-center justify-center"
+                    <span className={cn('ml-auto shrink-0 min-w-[20px] h-5 px-1.5 rounded-full text-xs font-bold flex items-center justify-center',
+                      chat.is_quiet ? 'bg-muted text-foreground' : 'bg-primary-color text-primary-foreground')}
                           aria-label={`${chat.unread} unread`}>
                       {chat.unread}
                     </span>

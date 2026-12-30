@@ -153,6 +153,7 @@ export function useLiveNotifications() {
           type?: string;
           notification?: Notification;
           channel_id?: string;
+          is_quiet?: boolean;
           message?: { is_mine?: boolean; body?: string | null; file_count?: number; sender?: { display_name?: string } | null };
         };
         try {
@@ -174,11 +175,11 @@ export function useLiveNotifications() {
         } else if (message.type === 'notification' && message.notification) {
           receive(message.notification);
         } else if (message.type === 'chat_message' || message.type === 'chat_message_deleted') {
-          // Chats, the open conversation and the unread badge all live under ['messaging']
-          queryClient.invalidateQueries({ queryKey: ['messaging'] });
           const chat = message.channel_id;
-          const onThatChat = !!document.querySelector(`[data-chat="${chat}"]`); // on /messages, or on the page of its group
-          if (message.type === 'chat_message' && message.message && !message.message.is_mine && !onThatChat) {
+          const onThatChat = !!document.querySelector(`[data-chat="${chat}"]`); // on /messages, or on the page of its community
+          // Chats, the open conversation and the unread badge all live under ['messaging']. A quiet chat isn't in the badge
+          queryClient.invalidateQueries({ queryKey: message.is_quiet && !onThatChat ? ['messaging', 'list'] : ['messaging'] });
+          if (message.type === 'chat_message' && message.message && !message.message.is_mine && !message.is_quiet && !onThatChat) {
             const files = message.message.file_count ?? 0;
             const body = message.message.body ?? (files ? `Sent ${files === 1 ? 'a file' : `${files} files`}` : '');
             toast(`New message from ${message.message.sender?.display_name ?? 'a member'}`, {

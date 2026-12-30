@@ -60,13 +60,19 @@ export const messagingService = {
   openDirect: async (userId: string, requestId?: string): Promise<Chat> =>
     (await apiClient.post(MESSAGING.DIRECT, { user_id: userId, ...(requestId && { request_id: requestId }) })).data,
 
-  createGroup: async (requestId: string, memberIds: string[], title?: string): Promise<Chat> =>
-    (await apiClient.post(MESSAGING.GROUP, { request_id: requestId, member_ids: memberIds, ...(title && { title }) })).data,
+  /** For a Request: its author with people who answered. Without one: with my connections, and it needs a title. */
+  createGroup: async ({ requestId, memberIds, title }: { requestId?: string; memberIds: string[]; title?: string }): Promise<Chat> =>
+    (await apiClient.post(MESSAGING.GROUP, { member_ids: memberIds, ...(requestId && { request_id: requestId }), ...(title && { title }) })).data,
+
+  renameChat: async (id: string, title: string): Promise<Chat> => (await apiClient.patch(MESSAGING.CHAT(id), { title })).data,
+
+  /** A quiet chat has no pop-ups or emails, and isn't counted in the menu. */
+  setQuiet: async (id: string, quiet: boolean): Promise<Unread> => (await apiClient.put(MESSAGING.QUIET(id), { quiet })).data,
 
   addMembers: async (id: string, userIds: string[]): Promise<Chat> =>
     (await apiClient.post(MESSAGING.MEMBERS(id), { user_ids: userIds })).data,
 
-  /** Leave (my own id), or as the owner take someone out. */
+  /** Leave (my own id), or take someone out of a chat I run. */
   removeMember: async (id: string, userId: string): Promise<void> => {
     await apiClient.delete(MESSAGING.MEMBER(id, userId));
   },

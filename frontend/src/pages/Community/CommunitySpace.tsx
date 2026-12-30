@@ -161,7 +161,7 @@ export default function CommunitySpace() {
       {tab === 'chat' && space.chat_id && (
         <div className="space-y-2">
           <Card className="h-[65vh] min-h-[380px] overflow-hidden p-0"><Conversation chatId={space.chat_id} myId={user?.id} /></Card>
-          <p className="text-xs text-muted-foreground">Only the people in this working group can read the chat and open its files. A message appears at once: nobody approves it first.</p>
+          <p className="text-xs text-muted-foreground">Only the people in this {kindOf(space)} can read the chat and open its files. Company accounts are not in it. A message appears at once: nobody approves it first.</p>
         </div>
       )}
       {tab === 'committees' && <SpaceCommittees space={space} />}
@@ -202,7 +202,7 @@ function About({ space }: { space: Space }) {
         {whoSees(space.visibility, aboveOf(space))} The <Link to="/code-of-conduct" className="text-primary-color underline">Code of Conduct</Link> of VOCHE applies here too.
         {space.visibility !== 'public' && ' The VOCHE Team can also read it, to keep it safe.'}
         {space.visibility !== 'hidden' && ' A post, event or resource can be shared with other communities. Only the person who wrote a post can share it.'}
-        {space.is_group && ' Only the people in the working group can read its chat.'}
+        {space.has_chat && ' Only the people in it can read its chat. Company accounts are not in the chat.'}
       </p>
     </Card>
   );

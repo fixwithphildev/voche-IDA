@@ -12,8 +12,10 @@ In order:
    same organisation or working group, and connections); connections; nobody.
 
 Refusals are worded so they never reveal that someone blocked you.
+
+Who can be in a group chat together: services/chat_service.py.
 """
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Sequence
 
 from app.services.company_gate import company_status
 
@@ -67,6 +69,20 @@ async def blocked_between(conn, a_id: Any, b_id: Any) -> bool:
         WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1)
         """,
         a_id, b_id,
+    ))
+
+
+async def any_block(conn, new_ids: Sequence[Any], everyone: Sequence[Any]) -> bool:
+    """Whether one of the new people blocked anyone here, or the other way round."""
+    return bool(await conn.fetchval(
+        """
+        SELECT EXISTS (
+            SELECT 1 FROM user_blocks
+            WHERE (blocker_id = ANY($1::uuid[]) AND blocked_id = ANY($2::uuid[]))
+               OR (blocked_id = ANY($1::uuid[]) AND blocker_id = ANY($2::uuid[]))
+        )
+        """,
+        list(new_ids), list(everyone),
     ))
 
 

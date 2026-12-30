@@ -285,7 +285,7 @@ class ModerationService:
 
         await alert_admins_if_urgent(self.conn, report)
         await alert_team_if_escalated(self.conn, report)
-        if content_target:
+        if content_target or target_type == "message":
             await tell_moderators(self.conn, target_type, target_id, reporter_id)
         return report
 

@@ -271,7 +271,7 @@ async def test_the_team_removes_a_message(client, people, pair, monkeypatch, act
     events = []
 
     async def capture(items):
-        events.extend(items)
+        events.extend((user_id, event) for user_ids, event in items for user_id in user_ids)
 
     monkeypatch.setattr(chat_service.live, "publish_many", capture)
     assert (await decide(client, people["admin"], report_id, "hide_content")).status_code == 400

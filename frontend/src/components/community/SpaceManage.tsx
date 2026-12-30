@@ -51,7 +51,7 @@ export function SpaceManage({ space }: { space: Space }) {
   return (
     <div className="space-y-6">
       <WaitingPosts space={space} />
-      <Section title="Reported posts and replies" text="The VOCHE Team sees them too: whoever is first decides. The team alone decides about self-harm, side effects, medical advice, and what our automatic check found.">
+      <Section title="Reported posts, replies and messages" text="The VOCHE Team sees them too: whoever is first decides. The team alone decides about self-harm, side effects, medical advice, and what our automatic check found.">
         <ReportedPosts space={space} />
       </Section>
       <Section title="Events and resources to check" text="They appear once one of you publishes them. The member gets a notification."><WaitingItems space={space} /></Section>
@@ -198,13 +198,13 @@ const SECTIONS: Record<SpaceSection, { label: string; hint?: string }> = {
 function Settings({ space }: { space: Space }) {
   const { user } = useAuthContext();
   const canRename = !!space.parent_slug || space.is_joint || isAdmin(user);
-  // The chat of a working group shows who is in it
+  // People who work together always see who is in it
   const sections = (Object.keys(SECTIONS) as SpaceSection[]).filter(section => !space.is_group || section !== 'members');
   const [form, setForm] = useState<SpaceSettings>({
     name: canRename ? space.name : undefined,
     due_on: space.is_group ? space.due_on ?? null : undefined,
     description: space.description ?? '', rules: space.rules ?? '', colour: space.colour, visibility: space.visibility, joining: space.joining,
-    members_can_share: space.members_can_share, sections_off: space.sections_off, language: space.language,
+    members_can_share: space.members_can_share, sections_off: space.sections_off, has_chat: space.has_chat, language: space.language,
   });
   const save = useChangeSettings(space.slug);
   const set = <Key extends keyof SpaceSettings>(key: Key, value: SpaceSettings[Key]) => setForm(old => ({ ...old, [key]: value }));
@@ -287,6 +287,16 @@ function Settings({ space }: { space: Space }) {
             ))}
           </div>
         </fieldset>
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0 space-y-1">
+            <Label htmlFor="space-chat">Chat</Label>
+            <p id="space-chat-hint" className="text-xs text-muted-foreground">
+              One chat for everyone in it, without company accounts. Nobody approves a message before it appears, but the moderators can delete it.
+              While it is off, nobody can open the chat. Its messages are kept for when it is on again.
+            </p>
+          </div>
+          <Switch id="space-chat" aria-describedby="space-chat-hint" checked={form.has_chat} onCheckedChange={on => set('has_chat', on)} />
+        </div>
         <div className="space-y-2">
           <Label htmlFor="space-language">Language</Label>
           <LanguageSelect id="space-language" hint="space-language-hint" value={form.language} onChange={language => set('language', language)} />
@@ -360,7 +370,7 @@ function Close({ space }: { space: Space }) {
       <ConfirmDialog
         open={asking} title={`Close ${space.name}?`} yes="Yes, close it" pending={close.isPending} onClose={() => setAsking(false)}
         onYes={() => close.mutate(undefined, { onError: () => setAsking(false) })}
-        text={`Its ${space.is_group ? 'chat, ' : ''}discussions, events and resources disappear for everyone, also for people who registered for its events.${inside && ` Its ${inside} are closed with it.`}`}
+        text={`Its ${space.has_chat ? 'chat, ' : ''}discussions, events and resources disappear for everyone, also for people who registered for its events.${inside && ` Its ${inside} are closed with it.`}`}
       />
     </Section>
   );

@@ -14,7 +14,7 @@ covers the rest.
 import asyncio
 import json
 import logging
-from typing import Any, Dict, Iterable, List, Set, Tuple
+from typing import Any, Collection, Dict, Iterable, List, Set, Tuple, Union
 
 from fastapi import WebSocket
 from fastapi.encoders import jsonable_encoder
@@ -80,9 +80,11 @@ class ConnectionManager:
     async def publish(self, user_id: str, message: Dict[str, Any]) -> None:
         await self.publish_many([(str(user_id), message)])
 
-    async def publish_many(self, items: Iterable[Tuple[str, Dict[str, Any]]]) -> None:
-        """Deliver messages to users wherever their sockets are. Never raises."""
-        items = [(str(user_id), jsonable_encoder(message)) for user_id, message in items]
+    async def publish_many(self, items: Iterable[Tuple[Union[str, Collection[str]], Dict[str, Any]]]) -> None:
+        """Deliver messages to users wherever their sockets are. Never raises. Each item is (who gets it, message): one
+        user, or many at once. What goes to many passes through Redis once, however many they are."""
+        items = [([who] if isinstance(who, str) else [str(one) for one in who], jsonable_encoder(message)) for who, message in items]
+        items = [(user_ids, message) for user_ids, message in items if user_ids]
         if not items:
             return
 
@@ -90,20 +92,24 @@ class ConnectionManager:
         # While this instance listens on Redis, its own sockets get the message from there
         if published and self._listening:
             return
-        for user_id, message in items:
+        for user_ids, message in items:
+            await self._send_to_all(user_ids, message)
+
+    async def _send_to_all(self, user_ids: Iterable[str], message: Dict[str, Any]) -> None:
+        for user_id in user_ids:
             try:
                 await self.send_local(user_id, message)
             except Exception as e:  # noqa: BLE001
                 logger.warning(f"Could not send a live notification to user {user_id}: {e}")
 
-    async def _publish_to_redis(self, items: List[Tuple[str, Dict[str, Any]]]) -> bool:
+    async def _publish_to_redis(self, items: List[Tuple[List[str], Dict[str, Any]]]) -> bool:
         redis = redis_db.redis
         if redis is None:
             return False
         try:
             async with redis.pipeline(transaction=False) as pipe:
-                for user_id, message in items:
-                    pipe.publish(CHANNEL, json.dumps({"user_id": user_id, "message": message}))
+                for user_ids, message in items:
+                    pipe.publish(CHANNEL, json.dumps({"user_ids": user_ids, "message": message}))
                 await pipe.execute()
             return True
         except Exception as e:  # noqa: BLE001
@@ -171,7 +177,8 @@ class ConnectionManager:
     async def _deliver(self, raw: Any) -> None:
         try:
             envelope = json.loads(raw)
-            await self.send_local(envelope["user_id"], envelope["message"])
+            # user_id: from an instance that still runs the version before
+            await self._send_to_all(envelope.get("user_ids") or [envelope["user_id"]], envelope["message"])
         except Exception as e:  # noqa: BLE001
             logger.warning(f"Live notifications: could not deliver a message from Redis: {e}")
 

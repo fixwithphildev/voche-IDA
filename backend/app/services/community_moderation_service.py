@@ -1,8 +1,8 @@
 """
 What the moderators of a community do about what is reported there, and about its people.
 
-A report about a post or a reply comes to the moderators of its community as well as to the VOCHE Team: whoever is first
-decides. The moderators read what was reported and why, but not who reported it. Some reports are only for the VOCHE Team:
+A report about a post, a reply or a message in the community's chat comes to the moderators of its community as well as to
+the VOCHE Team: whoever is first decides. The moderators read what was reported and why, but not who reported it. Some reports are only for the VOCHE Team:
 about self-harm, a possible side effect or medical advice, and what the automatic checks found. Nobody decides about
 what they wrote themselves.
 
@@ -21,29 +21,36 @@ from app.services.notification_service import NotificationService
 
 logger = logging.getLogger(__name__)
 
-# What was reported in community $1, without what person $2 wrote
+# What was reported in community $1, without what person $2 wrote: r the reports, w what they are about, m who wrote it
 _REPORTED = """
     FROM (
-        SELECT 'post' AS kind, post_id AS id, NULL::uuid AS comment_id, post_id, user_id, content, moderation_status, is_deleted, created_at
-        FROM forum_posts
-        UNION ALL
-        SELECT 'comment', comment_id, comment_id, post_id, user_id, content, moderation_status, is_deleted, created_at
-        FROM comments
-    ) w
-    JOIN forum_posts p ON p.post_id = w.post_id
-    JOIN LATERAL (
-        SELECT COUNT(*) FILTER (WHERE one.source = 'user') AS reports,
+        SELECT one.target_type, one.target_id,
+               COUNT(*) FILTER (WHERE one.source = 'user') AS reports,
                MIN(one.created_at) FILTER (WHERE one.source = 'user') AS reported_at,
                ARRAY_AGG(DISTINCT one.reason) FILTER (WHERE one.source = 'user') AS reasons,
                ARRAY_AGG(one.description ORDER BY one.created_at) FILTER (WHERE one.source = 'user' AND TRIM(one.description) <> '') AS notes,
-               (ARRAY_AGG(one.report_id ORDER BY one.created_at))[1] AS report_id,
-               BOOL_OR(one.source = 'auto_filter' OR one.priority = 'critical' OR one.escalation IS NOT NULL) AS for_the_team
+               (ARRAY_AGG(one.report_id ORDER BY one.created_at))[1] AS report_id
         FROM content_reports one
-        WHERE one.target_type = w.kind AND one.target_id = w.id AND one.status IN ('pending', 'under_review')
-    ) r ON r.reports > 0 AND NOT r.for_the_team
+        WHERE one.target_type IN ('post', 'comment', 'message') AND one.status IN ('pending', 'under_review')
+        GROUP BY one.target_type, one.target_id
+        HAVING COUNT(*) FILTER (WHERE one.source = 'user') > 0  -- and nothing that is only for the VOCHE Team
+           AND NOT BOOL_OR(one.source = 'auto_filter' OR one.priority = 'critical' OR one.escalation IS NOT NULL)
+    ) r
+    JOIN (
+        SELECT 'post' AS kind, p.post_id AS id, p.post_id, NULL::uuid AS comment_id, NULL::uuid AS message_id, NULL::uuid AS channel_id,
+               p.community_id, p.title, p.user_id, p.content, p.moderation_status, p.created_at
+        FROM forum_posts p WHERE NOT p.is_deleted
+        UNION ALL
+        SELECT 'comment', c.comment_id, c.post_id, c.comment_id, NULL, NULL,
+               p.community_id, p.title, c.user_id, c.content, c.moderation_status, c.created_at
+        FROM comments c JOIN forum_posts p ON p.post_id = c.post_id WHERE NOT c.is_deleted AND NOT p.is_deleted
+        UNION ALL
+        SELECT 'message', d.id, NULL, NULL, d.id, d.channel_id, h.community_id, NULL, d.sender_id, d.body, 'approved', d.created_at
+        FROM direct_messages d JOIN chat_channels h ON h.id = d.channel_id WHERE NOT d.is_deleted
+    ) w ON w.kind = r.target_type AND w.id = r.target_id
     LEFT JOIN users u ON u.id = w.user_id AND u.status <> 'deleted'
-    LEFT JOIN community_members m ON m.community_id = p.community_id AND m.user_id = w.user_id AND m.status = 'active'
-    WHERE p.community_id = $1 AND NOT w.is_deleted AND NOT p.is_deleted AND w.user_id IS DISTINCT FROM $2::uuid
+    LEFT JOIN community_members m ON m.community_id = w.community_id AND m.user_id = w.user_id AND m.status = 'active'
+    WHERE w.community_id = $1 AND w.user_id IS DISTINCT FROM $2::uuid
 """
 
 # How often the person {who} was warned in community $1
@@ -58,20 +65,22 @@ async def count_reports(conn, community_id: Any, moderator_id: Any) -> int:
 
 
 async def list_reports(conn, slug: str, moderator: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Each post or reply once, with everything that was reported about it. The oldest first."""
+    """Each post, reply or message once, with everything that was reported about it. The oldest first."""
     access = await moderated(conn, slug, moderator)
     rows = await conn.fetch(
         f"""
-        SELECT p.post_id, w.comment_id, p.community_id, p.title, w.content, w.created_at, w.moderation_status <> 'approved' AS is_out_of_sight,
-               r.reports, r.reported_at, r.reasons, COALESCE(r.notes, ARRAY[]::text[]) AS notes,
+        SELECT w.post_id, w.comment_id, w.message_id, w.community_id, w.title, w.content, w.created_at,
+               w.moderation_status <> 'approved' AS is_out_of_sight, r.reports, r.reported_at, r.reasons, COALESCE(r.notes, ARRAY[]::text[]) AS notes,
+               (SELECT mine.channel_id FROM chat_members mine WHERE mine.channel_id = w.channel_id AND mine.user_id = $2::uuid) AS chat_id,
                w.user_id AS author_id, u.display_name AS author_name, m.role AS author_role, {WARNINGS_SQL.format(who="w.user_id")} AS warnings,
-               {FILES_SQL.format(which="f.post_id = p.post_id AND f.comment_id IS NOT DISTINCT FROM w.comment_id")}
+               {FILES_SQL.format(which="f.post_id = w.post_id AND f.comment_id IS NOT DISTINCT FROM w.comment_id")},
+               {FILES_SQL.replace("content_files", "message_files").replace("AS files", "AS message_files").format(which="f.message_id = w.message_id")}
         {_REPORTED} ORDER BY r.reported_at
         """,
         access.community["community_id"], moderator["id"],
     )
     return [{
-        **dict(row), "files": listed(row["files"]),
+        **dict(row), "files": listed(row["files"]) or listed(row["message_files"]),
         "can_warn": _refusal(access, moderator, row["author_id"], row["author_role"]) is None,
         "can_mute": _refusal(access, moderator, row["author_id"], row["author_role"], mute=True) is None,
     } for row in rows]
@@ -80,7 +89,7 @@ async def list_reports(conn, slug: str, moderator: Dict[str, Any]) -> List[Dict[
 async def decide_report(
     conn, slug: str, moderator: Dict[str, Any], item_id: str, remove: bool, person: Optional[str], days: Optional[int], reason: Optional[str]
 ) -> None:
-    """item_id: of the post, or of the reply. person: what happens to who wrote it: warn, mute or nothing."""
+    """item_id: of the post, the reply or the message. person: what happens to who wrote it: warn, mute or nothing."""
     from app.services.moderation_service import ModerationError, ModerationService  # it needs tell_moderators from here
 
     access = await moderated(conn, slug, moderator)
@@ -104,28 +113,33 @@ async def decide_report(
 
 
 async def tell_moderators(conn, kind: str, item_id: str, reporter_id: Any) -> None:
-    """Something was reported in a community. Once for each post or reply while it waits. A failure never undoes the report."""
+    """Something was reported in a community: kind is post, comment or message. Once for each while it waits. Nobody hears
+    about a message in a chat that isn't of a community. A failure never undoes the report."""
     try:
-        post = await conn.fetchrow(
+        where = {
+            "post": "forum_posts p WHERE p.post_id = $1",
+            "comment": "comments r JOIN forum_posts p ON p.post_id = r.post_id WHERE r.comment_id = $1",
+            "message": "direct_messages d JOIN chat_channels p ON p.id = d.channel_id WHERE d.id = $1",
+        }[kind]
+        community = await conn.fetchrow(
             f"""
-            SELECT c.community_id, c.slug, c.name, p.title
-            FROM forum_posts p JOIN communities c ON c.community_id = p.community_id AND c.is_active
-            WHERE c.slug IS NOT NULL
-              AND p.post_id = {'$1' if kind == 'post' else '(SELECT post_id FROM comments WHERE comment_id = $1)'}
+            SELECT c.community_id, c.slug, c.name, item.title FROM (SELECT p.community_id, p.title FROM {where}) item
+            JOIN communities c ON c.community_id = item.community_id AND c.is_active AND c.slug IS NOT NULL
             """,
             item_id,
         )
         reported = await conn.fetchrow(
-            f"SELECT r.reports, w.user_id {_REPORTED} AND w.id = $3", post["community_id"], None, item_id
-        ) if post else None
+            f"SELECT r.reports, w.user_id {_REPORTED} AND w.id = $3", community["community_id"], None, item_id
+        ) if community else None
         if not reported or reported["reports"] > 1:
             return
-        moderators = await in_charge(conn, post["community_id"], MODERATORS, leave_out=reported["user_id"])
+        moderators = await in_charge(conn, community["community_id"], MODERATORS, leave_out=reported["user_id"])
         await NotificationService(conn).notify_bulk(
             [one for one in moderators if one != str(reporter_id)], NotificationType.COMMUNITY_UPDATE, {
-                "title": f"Something was reported in {post['name']}",
-                "message": f"\"{post['title']}\"" if kind == "post" else f"A reply in \"{post['title']}\"",
-                "link": f"/community/{post['slug']}?tab=manage",
+                "title": f"Something was reported in {community['name']}",
+                "message": {"post": f"\"{community['title']}\"", "comment": f"A reply in \"{community['title']}\"",
+                            "message": "A message in its chat"}[kind],
+                "link": f"/community/{community['slug']}?tab=manage",
             },
         )
     except Exception as e:  # noqa: BLE001

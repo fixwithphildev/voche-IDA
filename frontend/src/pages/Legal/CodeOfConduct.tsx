@@ -91,8 +91,8 @@ const SECTIONS: LegalSection[] = [
       <>
         <p>
           Depending on how serious it is, the VOCHE Team can hide or remove what was written, give a warning, close
-          an account for some time or close it for good. In a community, its moderators can also remove a post or
-          reply, give a warning, or mute someone there for up to 30 days: that person can read, but not write. We
+          an account for some time or close it for good. In a community, its moderators can also remove a post, a
+          reply or a message in its chat, give a warning, or mute someone there for up to 30 days: that person can read, but not write. We
           always say why. If you think a decision about you was wrong, write
           to <ContactEmail /> and we will look at it again.
         </p>

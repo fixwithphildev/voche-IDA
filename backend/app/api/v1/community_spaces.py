@@ -294,7 +294,7 @@ async def list_reports(slug: str, conn=Depends(get_connection), user: dict = Dep
 async def decide_report(
     slug: str, item_id: UUID, request: ReportDecision, conn=Depends(get_connection), user: dict = Depends(member_middleware)
 ):
-    """item_id: of the post, or of the reply."""
+    """item_id: of the post, the reply or the chat message."""
     with _refusals():
         await moderation.decide_report(conn, slug, user, str(item_id), request.remove, request.person, request.days, request.reason or None)
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Ban, Loader2, Lock, LogOut, Paperclip, Send, Trash2, UserMinus, Users } from 'lucide-react';
+import { ArrowLeft, Ban, Bell, BellOff, Loader2, Lock, LogOut, Paperclip, Pencil, Send, Trash2, UserMinus, UserPlus, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { ChosenFiles } from '../files/ChosenFiles';
 import { PrivateFile } from '../files/PrivateFile';
@@ -21,6 +21,7 @@ import { cn } from '../../lib/utils';
 import { count } from '../community/spaceInfo';
 import { chatName } from './ChatList';
 import { ConnectButton } from './ConnectButton';
+import { AddPeopleDialog, RenameChatDialog } from './GroupChatDialogs';
 
 function dayLabel(date: Date): string {
   const today = new Date();
@@ -31,7 +32,7 @@ function dayLabel(date: Date): string {
   return date.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
-/** One message. The sender can delete their own after confirming, and in a working group its moderators too; nobody can edit. */
+/** One message. The sender can delete their own after confirming, and in the chat of a community its moderators too; nobody can edit. */
 function Bubble({ message, showSender, canDelete, onDelete, deleting }: {
   message: Message; showSender: boolean; canDelete: boolean; onDelete: () => void; deleting: boolean;
 }) {
@@ -82,7 +83,7 @@ function Bubble({ message, showSender, canDelete, onDelete, deleting }: {
 interface ConversationProps {
   chatId: string;
   myId?: string;
-  /** On small screens: back to the list. Without it the chat is part of another page: the one of its working group. */
+  /** On small screens: back to the list. Without it the chat is part of another page: the one of its community. */
   onBack?: () => void;
 }
 
@@ -100,6 +101,7 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
   const [hasOlder, setHasOlder] = useState<boolean | null>(null);
   const [showMembers, setShowMembers] = useState(false);
   const [confirm, setConfirm] = useState<'block' | 'leave' | null>(null);
+  const [dialog, setDialog] = useState<'add' | 'rename' | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: MESSAGING_KEY });
 
@@ -119,6 +121,7 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
     setPreparing(false);
     setShowMembers(false);
     setConfirm(null);
+    setDialog(null);
   }, [chatId]);
 
   const messages = useMemo(() => {
@@ -201,6 +204,17 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
     onError: (error) => handleError(error, 'That could not be done.'),
   });
 
+  const setQuiet = useMutation({
+    mutationFn: (quiet: boolean) => messagingService.setQuiet(chatId, quiet),
+    onSuccess: (_, quiet) => {
+      toast.success(quiet ? 'Notifications are off for this chat' : 'Notifications are on for this chat', {
+        description: quiet ? 'No pop-ups or emails, and it is not counted in the menu.' : undefined,
+      });
+      refresh();
+    },
+    onError: (error) => handleError(error, 'That could not be changed.'),
+  });
+
   const canSend = !!(draft.trim() || files.length) && !send.isPending && !preparing;
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
@@ -236,20 +250,24 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
 
   const data = chat.data;
   const group = data.channel_type !== 'direct';
+  const iRunIt = data.my_role === 'owner';
+  // The chat of a Request ends with its author in it. One that members started goes on without who started it
+  const canLeave = data.channel_type === 'member_group' || (data.channel_type === 'group_chat' && !iRunIt);
+  const BellIcon = data.is_quiet ? BellOff : Bell;
   let lastDay = '';
 
   return (
     <div data-chat={chatId} className="flex flex-col h-full min-h-0">
       {/* Header */}
-      <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
+      <div className="flex flex-wrap items-center gap-x-1 gap-y-2 px-4 py-3 border-b border-border">
         {onBack && (
           <button type="button" onClick={onBack} className="lg:hidden p-1 rounded hover:bg-muted cursor-pointer" aria-label="Back to chats">
             <ArrowLeft size={18} />
           </button>
         )}
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[min(140px,100%)] flex-1 pr-2">
           <div className="flex items-center gap-2">
-            <h2 className="font-semibold truncate">{chatName(data, myId)}</h2>
+            <h2 className="min-w-0 line-clamp-2 break-words font-semibold">{chatName(data, myId)}</h2>
             {other && <TrustBadge label={other.trust_label} />}
           </div>
           {data.request && (
@@ -258,10 +276,15 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
             </Link>
           )}
           {data.community && onBack && (
-            <Link to={`/community/${data.community.slug}`} className="block truncate text-xs text-teal-color hover:underline">Open the working group</Link>
+            <Link to={`/community/${data.community.slug}`} className="block truncate text-xs text-teal-color hover:underline">Open its page</Link>
           )}
         </div>
-        {group && (
+        {data.community && ( // who is in it: on its own page
+          <span className="flex items-center gap-2 px-2 text-sm" title={`${data.member_count} in this chat`}>
+            <Users size={16} aria-hidden="true" />{data.member_count}<span className="sr-only"> in this chat</span>
+          </span>
+        )}
+        {group && !data.community && (
           <Button size="sm" variant="ghost" className="cursor-pointer" aria-expanded={showMembers} aria-label={`${data.member_count} in this chat`} onClick={() => setShowMembers(v => !v)}>
             <Users /> {data.member_count}
           </Button>
@@ -273,8 +296,12 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
           </Button>
         )}
         {other && <ReportButton type="user" id={other.id} iconOnly />}
-        {data.channel_type === 'group_chat' && data.my_role !== 'owner' && (
-          <Button size="sm" variant="ghost" className="cursor-pointer text-muted-foreground" onClick={() => setConfirm('leave')}>
+        <Button size="sm" variant="ghost" className="cursor-pointer text-muted-foreground" aria-pressed={data.is_quiet} aria-label="Turn notifications off"
+                title={data.is_quiet ? 'Notifications are off. Click to turn them on' : 'Turn notifications off'} disabled={setQuiet.isPending} onClick={() => setQuiet.mutate(!data.is_quiet)}>
+          <BellIcon />
+        </Button>
+        {canLeave && (
+          <Button size="sm" variant="ghost" className="cursor-pointer text-muted-foreground" onClick={() => { setShowMembers(false); setConfirm('leave'); }}>
             <LogOut /> Leave
           </Button>
         )}
@@ -285,7 +312,8 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
           <p>
             {confirm === 'block'
               ? `Block ${other?.display_name}? Neither of you can write to the other, and any connection ends. They aren't told.`
-              : 'Leave this group chat? You can only come back if its owner adds you again.'}
+              : data.member_count === 1 ? 'Leave this group chat? You are the last one in it, so it is deleted with everything in it.'
+                : `Leave this group chat? What you wrote stays. ${iRunIt ? 'The person who has been in it longest runs it then, and only they' : 'Only the person who runs it'} can add you again.`}
           </p>
           <div className="flex gap-2">
             <Button size="sm" variant="destructive" className="cursor-pointer" disabled={block.isPending || leave.isPending}
@@ -297,16 +325,22 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
         </div>
       )}
 
-      {showMembers && group && (
+      {showMembers && data.channel_type === 'member_group' && iRunIt && (
+        <div className="mx-4 mt-3 flex flex-wrap gap-2">
+          <Button size="sm" variant="outline" className="cursor-pointer" onClick={() => setDialog('add')}><UserPlus /> Add people</Button>
+          <Button size="sm" variant="outline" className="cursor-pointer" onClick={() => setDialog('rename')}><Pencil /> Change the name</Button>
+        </div>
+      )}
+      {showMembers && group && !data.community && (
         <ul className="mx-4 mt-3 max-h-52 shrink-0 overflow-y-auto rounded-lg border border-border divide-y divide-border text-sm" aria-label="Members">
           {data.members.map(member => (
-            <li key={member.person.id} className="flex items-center gap-2 px-3 py-2">
-              <span className="font-medium">{member.person.display_name}</span>
+            <li key={member.person.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2">
+              <span className="min-w-0 break-words font-medium">{member.person.display_name}</span>
               <TrustBadge label={member.person.trust_label} />
               {member.role === 'owner' && <span className="text-xs text-muted-foreground">Runs this chat</span>}
               <span className="ml-auto flex items-center gap-1">
-                {data.my_role === 'owner' && member.role !== 'owner' && (
-                  <Button size="sm" variant="ghost" className="cursor-pointer text-muted-foreground"
+                {iRunIt && member.role !== 'owner' && (
+                  <Button size="sm" variant="ghost" className="cursor-pointer text-muted-foreground" aria-label={`Take ${member.person.display_name} out`}
                           disabled={leave.isPending} onClick={() => leave.mutate(member.person.id)}>
                     <UserMinus /> Take out
                   </Button>
@@ -381,6 +415,12 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
             </Button>
           </div>
         </form>
+      )}
+      {data.channel_type === 'member_group' && iRunIt && (
+        <>
+          <AddPeopleDialog chat={data} open={dialog === 'add'} onClose={() => setDialog(null)} />
+          <RenameChatDialog chat={data} open={dialog === 'rename'} onClose={() => setDialog(null)} />
+        </>
       )}
     </div>
   );

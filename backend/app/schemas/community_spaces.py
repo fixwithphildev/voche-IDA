@@ -65,6 +65,7 @@ class SpaceDetails(SpaceSummary):
     community_id: UUID
     banner: Optional[str] = None  # a wide picture at the top of its page
     rules: Optional[str] = None
+    has_chat: bool  # one chat for everybody in it
     invited: bool  # opened with a working invitation link
     can_read: bool
     can_write: bool
@@ -75,7 +76,7 @@ class SpaceDetails(SpaceSummary):
     waiting_posts: int
     waiting_items: int  # events and resources
     waiting_shares: int  # what other communities want to share with this one
-    waiting_reports: int  # posts and replies that members reported
+    waiting_reports: int  # posts, replies and chat messages that members reported
     guest_until: Optional[date] = None  # this person's last day, if they are a guest with one
     muted_until: Optional[datetime] = None  # until then this person can't write here
     members_can_share: bool  # outside this community. Its admins always can
@@ -86,7 +87,7 @@ class SpaceDetails(SpaceSummary):
     invited_partners: List[Partner] = []  # for the admins of a joint space: who still has to answer
     top_name: Optional[str] = None  # for a working group in a committee: the community the committee is in
     outcome: Optional[str] = None  # what came out of a finished working group
-    chat_id: Optional[UUID] = None  # the chat of a working group, for the people in it
+    chat_id: Optional[UUID] = None  # its chat, for the people in it
 
 
 class InCommunity(BaseModel):
@@ -165,6 +166,7 @@ class SpaceSettings(BaseModel):
     # Empty: as it is
     members_can_share: Optional[bool] = None
     sections_off: Optional[Annotated[List[Section], AfterValidator(lambda sections: sorted(set(sections)))]] = None
+    has_chat: Optional[bool] = None
     language: Optional[Language] = None
 
 
@@ -315,14 +317,17 @@ class Mute(BaseModel):
 
 
 class ReportedPost(BaseModel):
-    post_id: UUID
+    """A post, a reply to one, or a message in the chat of the community."""
+    post_id: Optional[UUID] = None
     comment_id: Optional[UUID] = None  # a reply to that post
+    message_id: Optional[UUID] = None
     community_id: UUID
-    title: str
+    title: Optional[str] = None  # of the post
     content: str
     created_at: datetime
     is_out_of_sight: bool  # until someone decides
     files: List[MessageFile] = []
+    chat_id: Optional[UUID] = None  # where the files of a message open, for a moderator who is in the chat
     reports: int
     reported_at: datetime  # the first one
     reasons: List[str]

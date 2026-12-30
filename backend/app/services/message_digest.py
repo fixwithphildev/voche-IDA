@@ -5,6 +5,7 @@ Messages don't send an email each: the unread badge and live events cover people
 Someone who leaves messages unread for a while gets one short email, how often depending on their
 notification frequency: at most every hour ("instant"), once a day, or once a week. The email says how
 many messages and from whom, never what they say. People who turned email alerts off get none.
+Not about chats someone made quiet, nor about the chat of a whole community, where many people write.
 """
 import json
 import logging
@@ -25,7 +26,9 @@ _UNREAD = """
         SELECT m.user_id, dm.sender_id, dm.created_at
         FROM chat_members m
         JOIN direct_messages dm ON dm.channel_id = m.channel_id
-        WHERE NOT dm.is_deleted AND dm.sender_id IS DISTINCT FROM m.user_id
+        JOIN chat_channels c ON c.id = m.channel_id
+        LEFT JOIN communities g ON g.community_id = c.community_id
+        WHERE NOT m.is_quiet AND COALESCE(g.is_group, TRUE) AND NOT dm.is_deleted AND dm.sender_id IS DISTINCT FROM m.user_id
           AND dm.created_at > COALESCE(m.last_read_at, m.joined_at)
           AND dm.created_at <= NOW() - make_interval(mins => $1)
     )

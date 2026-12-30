@@ -53,7 +53,10 @@ async def say(client, user, chat_id, body="Who writes the first part?"):
 
 
 async def in_chat(client, user, chat_id) -> set:
-    return {m["person"]["id"] for m in (await chat(client, user, chat_id)).json()["members"]}
+    seen = (await chat(client, user, chat_id)).json()
+    people = {str(r["user_id"]) for r in await fetch("SELECT user_id FROM chat_members WHERE channel_id = $1", chat_id)}
+    assert seen["members"] == [] and seen["member_count"] == len(people)  # the page of the community has who they are
+    return people
 
 
 # ----------------------------------------------------------------------
@@ -265,7 +268,7 @@ async def test_the_chat_follows_the_group(client, people, ida):  # noqa: F811
     assert (await say(client, member, chat_id)).status_code == 201
     seen = (await chat(client, owner, chat_id)).json()
     assert (seen["channel_type"], seen["title"], seen["unread"]) == ("community_chat", "Position paper", 1)
-    assert seen["community"] == {"slug": GROUP, "name": "Position paper"} and seen["can_moderate"] and seen["can_send"]
+    assert seen["community"] == {"slug": GROUP, "name": "Position paper", "is_group": True} and seen["can_moderate"] and seen["can_send"]
     assert chat_id in [c["id"] for c in (await client.get(f"{BASE}/messaging/chats", headers=member["headers"])).json()]
 
     # Only its members: not those above it, nor the VOCHE Team, nor someone who only asked

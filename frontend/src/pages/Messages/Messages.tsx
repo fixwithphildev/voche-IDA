@@ -1,7 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Inbox, LogIn } from 'lucide-react';
+import { Inbox, LogIn, Plus } from 'lucide-react';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { Skeleton } from '../../components/ui/skeleton';
@@ -9,6 +9,7 @@ import { CompanyGateNotice } from '../../components/blocks/CompanyGateNotice';
 import { ChatList } from '../../components/messaging/ChatList';
 import { Conversation } from '../../components/messaging/Conversation';
 import { ConnectionsPanel } from '../../components/messaging/ConnectionsPanel';
+import { NewGroupChatDialog } from '../../components/messaging/GroupChatDialogs';
 import { useAuthContext } from '../../contexts/AuthContext';
 import { MESSAGING_KEY, useChats } from '../../hooks/useMessaging';
 import { messagingService } from '../../services/messagingService';
@@ -22,6 +23,7 @@ export default function Messages() {
   const [params, setParams] = useSearchParams();
   const tab: Tab = params.get('tab') === 'connections' ? 'connections' : 'chats';
   const chatId = params.get('chat');
+  const [starting, setStarting] = useState(false);
 
   // Coming from further down another page (a Request's answers, say): start at the top
   useEffect(() => {
@@ -56,6 +58,7 @@ export default function Messages() {
           <h1 className="text-3xl font-bold">Messages</h1>
           <p className="text-muted-foreground">Chats with your connections, your communities, and people from your Requests.</p>
         </div>
+        <Button variant="outline" className="cursor-pointer" onClick={() => setStarting(true)}><Plus /> New group chat</Button>
       </div>
       <CompanyGateNotice />
 
@@ -91,7 +94,7 @@ export default function Messages() {
               <div className="p-8 text-center space-y-2 text-sm text-muted-foreground">
                 <Inbox className="mx-auto" aria-hidden="true" />
                 <p className="font-semibold text-foreground">No chats yet</p>
-                <p>Message the people you meet through Requests, your organisations, your working groups and your connections.</p>
+                <p>Message the people you meet through Requests, your organisations, your communities and your connections.</p>
               </div>
             ) : (
               <ChatList chats={chats.data} selectedId={chatId} myId={user?.id} onSelect={select} />
@@ -106,6 +109,7 @@ export default function Messages() {
           </div>
         </Card>
       )}
+      <NewGroupChatDialog open={starting} onClose={() => setStarting(false)} onStarted={chat => { setStarting(false); select(chat.id); }} />
     </div>
   );
 }

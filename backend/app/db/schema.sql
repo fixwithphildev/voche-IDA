@@ -566,6 +566,7 @@ CREATE TABLE communities (
 
     members_can_share BOOLEAN NOT NULL DEFAULT FALSE, -- outside it, in community_shares. Its admins always can
     sections_off TEXT[] NOT NULL DEFAULT '{}',    -- discussions, events, resources, members: what it doesn't use (migration 051)
+    has_chat BOOLEAN NOT NULL DEFAULT FALSE,      -- one chat for everybody in it (migration 055). Working groups start with one
     language VARCHAR(2) NOT NULL DEFAULT 'en',    -- ISO code, as es
     hosting VARCHAR(20) NOT NULL DEFAULT 'own',   -- own: VOCHE's. member: of IDA, so it is free. fee: a yearly fee was agreed
     
@@ -2402,12 +2403,12 @@ CREATE TABLE IF NOT EXISTS chat_channels (
     channel_type VARCHAR(20) NOT NULL,
     request_id UUID REFERENCES requests(id) ON DELETE SET NULL,
     direct_key VARCHAR(80),                 -- direct chats: the two people's ids, in order
-    community_id UUID REFERENCES communities(community_id), -- the chat of a working group: its members follow the group
+    community_id UUID REFERENCES communities(community_id), -- the chat of a community or a working group: its members follow community_members
     title VARCHAR(150),
     created_by UUID REFERENCES users(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_message_at TIMESTAMPTZ,
-    CONSTRAINT check_channel_type CHECK (channel_type IN ('direct', 'group_chat', 'community_chat')),
+    CONSTRAINT check_channel_type CHECK (channel_type IN ('direct', 'group_chat', 'community_chat', 'member_group')), -- group_chat: of a Request. member_group: a member started it
     CONSTRAINT check_direct_key CHECK ((channel_type = 'direct') = (direct_key IS NOT NULL)),
     CONSTRAINT check_community_chat CHECK ((channel_type = 'community_chat') = (community_id IS NOT NULL))
 );
@@ -2418,6 +2419,7 @@ CREATE TABLE IF NOT EXISTS chat_members (
     role VARCHAR(20) NOT NULL DEFAULT 'member',  -- owner: runs a group chat
     joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     last_read_at TIMESTAMPTZ,
+    is_quiet BOOLEAN NOT NULL DEFAULT FALSE,     -- no pop-ups, no number in the menu, no email (migration 055)
     PRIMARY KEY (channel_id, user_id),
     CONSTRAINT check_chat_member_role CHECK (role IN ('owner', 'member'))
 );
