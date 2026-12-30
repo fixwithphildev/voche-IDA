@@ -1,4 +1,4 @@
-"""The search index kept by triggers, and the translation cache (migration 011)."""
+"""Search: the index kept by triggers (migration 011), GET /search, and the translation cache."""
 
 import asyncio
 import re
@@ -8,11 +8,13 @@ import pytest
 
 from app.db.migrate import MIGRATIONS_DIR
 from app.db.postgres import PostgresDB
+from app.models import search_model
 from app.models.guide_model import GuideModel
 from app.models.topic_model import TopicModel
 from app.services.ordering import Viewer
 from app.tests.test_clinical_phase2 import trial
-from app.tests.test_topics import event, link, run, topic
+from app.tests.test_reviews import member
+from app.tests.test_topics import event, link, open_request, run, topic
 
 MIGRATION = MIGRATIONS_DIR / "011_search_and_translations.sql"
 
@@ -387,3 +389,174 @@ async def test_translation_cache_holds_one_text_per_field_and_language(setup_tes
     await run(insert, source)
     with pytest.raises(asyncpg.UniqueViolationError):
         await run(insert, source)
+
+
+# ---------------------------------------------------------------- GET /search
+
+
+async def search(client, q=None, headers=None, **params):
+    if q is not None:
+        params["q"] = q
+    res = await client.get("/api/v1/search", params=params, headers=headers or {})
+    assert res.status_code == 200, res.text
+    return res.json()
+
+
+def group(body, block_type):
+    return next((g for g in body["groups"] if g["block_type"] == block_type), None)
+
+
+def found(body, block_type):
+    return [item["title"] for item in (group(body, block_type) or {}).get("items", [])]
+
+
+async def test_everyday_query_groups_results(client):
+    hiv = await topic("hiv", featured=True)
+    kenyan = await trial("HIV prevention injection", disease="HIV")
+    await trial("HIV prevention injection", disease="HIV", countries=("Uganda",))
+    await trial("Sleep habits in Kenya", disease="Sleep")
+    await link(hiv, "trial", kenyan)
+    body = await search(client, "  HIV pill trial Kenya ")
+    assert body["query"] == "HIV pill trial Kenya"
+    assert [g["block_type"] for g in body["groups"]] == ["topic", "trial"]
+    assert found(body, "topic") == ["HIV"]
+    trials = group(body, "trial")
+    assert (trials["label"], trials["total"], trials["see_all_url"]) == ("Trials", 2, None)
+    assert trials["items"][0] == {
+        "block_type": "trial", "id": kenyan, "title": "HIV prevention injection", "summary": None,
+        "url": f"/trials/{kenyan}", "topic_ids": [hiv], "place_codes": ["KE"], "language": "en",
+        "audience": "patient", "trust_label": "automated_feed",
+    }
+    assert body["suggestions"] == []
+
+
+async def test_blocks_matching_every_word_leave_out_partial_matches(client):
+    await trial("Sleeping under nets: what families in rural districts told us about malaria")
+    await trial("Malaria vaccine study")
+    assert found(await search(client, "malaria vaccine"), "trial") == ["Malaria vaccine study"]
+
+
+async def test_country_and_filler_words_do_not_narrow_the_matches(client):
+    await trial("Malaria trial in Kenya", countries=("Uganda",))
+    await trial("Malaria nets")
+    for q in ("malaria Kenya", "malaria trials in Kenya"):
+        assert found(await search(client, q), "trial") == ["Malaria nets", "Malaria trial in Kenya"]
+    # A query of only those words is still searched for
+    assert found(await search(client, "Kenya"), "trial") == ["Malaria trial in Kenya"]
+
+
+async def test_groups_keep_their_order_and_limit(client):
+    trial_id = await trial("Zika trial")
+    await trial("Zika follow-up")
+    await review(trial_id, text="The zika team explained every visit.")
+    await topic("zika")
+    await guide("zika", title="Zika basics")
+    await event("Zika evening")
+    await open_request(await topic("other"), "Zika speakers wanted")
+    body = await search(client, "zika", limit=1)
+    assert [(g["block_type"], g["label"], len(g["items"])) for g in body["groups"]] == [
+        ("topic", "Topics", 1), ("trial", "Trials", 1), ("guide", "Guides", 1),
+        ("experience_review", "Reviews", 1), ("request", "Requests", 1), ("event", "Events", 1),
+    ]
+    assert group(body, "trial")["total"] == 2
+    assert all(g["see_all_url"] is None for g in body["groups"])
+
+
+@pytest.mark.parametrize("trigram", [True, False])
+async def test_without_pg_trgm_titles_are_matched_by_ilike(client, monkeypatch, trigram):
+    monkeypatch.setattr(search_model, "_trigram", trigram)
+    await topic("malaria")
+    assert found(await search(client, "alari"), "topic") == ([] if trigram else ["MALARIA"])
+    assert found(await search(client, "malria"), "topic") == (["MALARIA"] if trigram else [])
+    assert found(await search(client, "m%a"), "topic") == []  # not a wildcard
+    assert found(await search(client, "m_laria"), "topic") == ([] if not trigram else ["MALARIA"])
+
+
+async def test_typo_still_matches(client):
+    await topic("malaria")
+    assert found(await search(client, "malria"), "topic") == ["MALARIA"]
+
+
+async def test_accents_ignored(client):
+    await guide("tb", title="Tuberculose")
+    await guide("vih", title="Vivre avec le vih")
+    assert found(await search(client, "tuberculose"), "guide") == ["Tuberculose"]
+    assert found(await search(client, "Tubérculosé"), "guide") == ["Tuberculose"]
+    assert found(await search(client, "VIH!!"), "guide") == ["Vivre avec le vih"]
+
+
+async def test_nothing_found_gives_suggestions(client):
+    await topic("asthma")
+    await topic("hiv", featured=True)
+    body = await search(client, "zzzzqqq")
+    assert body["groups"] == []
+    assert [t["slug"] for t in body["suggestions"]] == ["hiv"]
+
+
+async def test_suggestions_without_featured_topics(client):
+    await topic("asthma")
+    assert [t["slug"] for t in (await search(client, "zzzzqqq"))["suggestions"]] == ["asthma"]
+
+
+@pytest.mark.parametrize("q", [None, "", "  ", "!!", "é", "e\u0301", "a", "' OR 1=1 --", "a\x00", '"', "-zzzz", "x" * 5000])
+async def test_odd_input_is_safe(client, q):
+    await topic("hiv", featured=True)
+    await open_request(await topic("other"), "Help !! needed")
+    body = await search(client, q)
+    assert body["groups"] == []
+    assert len(body["suggestions"]) == 1
+    assert len(body["query"]) <= 200
+
+
+@pytest.mark.parametrize("limit", [0, 21, "many"])
+async def test_bad_limit_is_refused(client, limit):
+    assert (await client.get("/api/v1/search", params={"q": "hiv", "limit": limit})).status_code == 422
+
+
+async def test_drafts_and_past_events_are_not_found(client):
+    await trial("Dengue draft", status="Draft")
+    await guide("dengue", "draft", title="Dengue guide")
+    passed = await event("Dengue evening")
+    # The date passes without any write, so the index still holds the event
+    async with PostgresDB.get_pool().acquire() as conn:
+        await conn.execute("ALTER TABLE events DISABLE TRIGGER events_search")
+        await conn.execute("UPDATE events SET event_date = CURRENT_DATE - 1 WHERE event_id = $1", passed)
+        await conn.execute("ALTER TABLE events ENABLE TRIGGER events_search")
+    assert await entry(passed)
+    assert (await search(client, "dengue"))["groups"] == []
+
+
+async def test_place_language_and_audience_filter(client):
+    await trial("Cholera in Kenya")
+    await trial("Cholera in Uganda", countries=("Uganda",))
+    await guide("cholera", title="Cholera everywhere")
+    both = await search(client, "cholera", place=" ke ")
+    assert found(both, "trial") == ["Cholera in Kenya"]
+    assert found(both, "guide") == ["Cholera everywhere"]  # no place: for anywhere
+    assert (await search(client, "cholera", language="fr"))["groups"] == []
+    # Trials are for patients
+    await run("UPDATE guides SET audience = 'everyone'")
+    body = await search(client, "cholera", audience="researcher")
+    assert [g["block_type"] for g in body["groups"]] == ["guide"]
+
+
+async def test_signed_in_place_orders_but_does_not_filter(client):
+    await trial("Measles study", countries=("Uganda",))
+    await trial("Measles study", countries=("Kenya",))
+    headers, user_id = await member(client, "pat@example.com")
+    await run("UPDATE users SET country = 'Uganda' WHERE id = $1", user_id)
+    items = group(await search(client, "measles", headers=headers), "trial")["items"]
+    assert [item["place_codes"] for item in items] == [["UG"], ["KE"]]
+
+
+async def test_requests_group_respects_audience(client):
+    topic_id = await topic("hiv")
+    await open_request(topic_id, "Speakers for all")
+    await open_request(topic_id, "Speakers who are health workers", audience="health_worker")
+    assert found(await search(client, "speakers"), "request") == ["Speakers for all"]
+    # Asking for an audience never widens what a visitor may see
+    assert found(await search(client, "speakers", audience="health_worker"), "request") == ["Speakers for all"]
+    headers, _ = await member(client, "doc@example.com", "healthcare_professional")
+    body = await search(client, "speakers", headers=headers)
+    assert sorted(found(body, "request")) == ["Speakers for all", "Speakers who are health workers"]
+    assert group(body, "request")["items"][0]["url"].startswith("/requests/")

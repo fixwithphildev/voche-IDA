@@ -24,6 +24,7 @@ from app.api.v1.files import router as files_router
 from app.api.v1.requests import router as requests_router
 from app.api.v1.topics import router as topics_router
 from app.api.v1.guides import router as guides_router
+from app.api.v1.search import router as search_router
 from app.api.v1.connections import router as connections_router
 from app.api.v1.messaging import router as messaging_router
 from app.api.v1.clinical_observations import router as clinical_observations_router
@@ -130,6 +131,7 @@ app.include_router(files_router, prefix="/api/v1")
 app.include_router(requests_router, prefix="/api/v1")
 app.include_router(topics_router, prefix="/api/v1")
 app.include_router(guides_router, prefix="/api/v1")
+app.include_router(search_router, prefix="/api/v1")
 app.include_router(connections_router, prefix="/api/v1")
 app.include_router(messaging_router, prefix="/api/v1")
 app.include_router(clinical_observations_router, prefix="/api/v1")
