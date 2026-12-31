@@ -11,8 +11,9 @@ This file lists what the rest of the team needs to know before this branch is me
 | 1.1 | Topics, the 4 tags, Topic pages, shared block cards (migration 009) | Done |
 | 1.2 | Trial page in 5 layers, guides, experience reviews, link out to the trial team (migration 010) | Done |
 | 1.3 | Search index and translation cache (migration 011) | Done |
-| 1.3 | Search API `GET /api/v1/search` | Built, in review |
-| 1.3 | DeepL translation, brand styling, search box, Main Door home page, English/French/Spanish/Arabic with right-to-left Arabic | Still to do |
+| 1.3 | Search API `GET /api/v1/search` | Done |
+| 1.3 | DeepL translation `GET /api/v1/translate` | Done |
+| 1.3 | Brand styling, search box, Main Door home page, English/French/Spanish/Arabic with right-to-left Arabic | Still to do |
 | 1.4 | Queued until 1.1 to 1.3 are accepted | Not started |
 
 ## For the admin: database and hosting
@@ -40,7 +41,15 @@ This file lists what the rest of the team needs to know before this branch is me
 | `DEEPL_API_KEY` | The DeepL API key (free tier: 500,000 characters a month) | Pages show the original text; nothing breaks |
 | `DEEPL_API_URL` | `https://api-free.deepl.com/v2/translate` for the free tier, `https://api.deepl.com/v2/translate` for a paid plan | Defaults to the free-tier address |
 
-These arrive with the translation task; `backend/.env.example` will list them empty. No other new settings, and no new frontend settings.
+`backend/.env.example` lists both, empty. No other new settings, and no new frontend settings.
+
+After adding the key, open one translated guide and check that its links still work: DeepL was not reachable while this was built, so Markdown links were only tested against a stand-in.
+
+How translation behaves:
+- Only published content is translated, and each result is saved, so each text is sent to DeepL once per language (again only if the text is edited). There is no rate limit on the endpoint for that reason.
+- If DeepL is slow, out of quota or down, pages show the original text. The database connection is released while waiting for DeepL, so a slow DeepL does not slow the rest of the site.
+- Reviews are written without a language tag, so DeepL detects each review's language. Without a key, a review keeps the language saved with it, which is English by default.
+- Saved translations live in `translations_cache`. For reviews, `translated_text` starts with the detected language and a line break; read it through `translation_service.translate_fields`, not directly.
 
 ## For Philip: where this work touches Developer 2's code
 
