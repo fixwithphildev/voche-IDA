@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from app.core.config import settings
+from app.db.postgres import PostgresDB
 from app.tests.test_clinical_phase2 import trial, user
 from app.tests.test_topics import run, topic
 
@@ -19,17 +20,25 @@ class DeepL:
     def __init__(self):
         self.calls = []
         self.failure = None
+        self.body = None  # raw response text, sent instead of the usual answer
+        self.detected = "EN"  # what DeepL says the source language is
+        self.held = []  # database connections in use at the time of each call
 
     def answer(self, url, kwargs):
         self.calls.append(kwargs)
+        pool = PostgresDB.get_pool()
+        self.held.append(pool.get_size() - pool.get_idle_size())
         if isinstance(self.failure, Exception):
             raise self.failure
         request = httpx.Request("POST", url)
         if self.failure:
             return httpx.Response(self.failure, request=request)
+        if self.body is not None:
+            return httpx.Response(200, request=request, text=self.body)
         data = kwargs["data"]
         return httpx.Response(200, request=request, json={"translations": [
-            {"text": f"{data['target_lang']}:{text}"} for text in data["text"]
+            {"text": f"{data['target_lang']}:{text}", "detected_source_language": self.detected}
+            for text in data["text"]
         ]})
 
 
@@ -137,6 +146,28 @@ async def test_deepl_errors_fall_back(client, deepl, caplog, failure):
     assert await run("SELECT COUNT(*) FROM translations_cache") == 0
 
 
+async def test_no_database_connection_is_held_while_deepl_is_called(client, deepl):
+    await fields(client, "guides", await guide())
+    assert deepl.held == [0]
+
+
+@pytest.mark.parametrize("body", [
+    "<html>Bad gateway</html>",
+    '{"translations": [',
+    '{"translations": [{"text": "Only one"}]}',
+    '{"translations": [{"text": null}, {"text": "Two"}]}',
+    '{"translations": [{"text": 1}, {"text": "Two"}]}',
+])
+async def test_unusable_answers_fall_back_and_are_not_cached(client, deepl, body):
+    guide_id = await guide()
+    deepl.body = body
+    assert await fields(client, "guides", guide_id) == {
+        "title": original("Consent"), "body_markdown": original("Plain words."),
+    }
+    assert len(deepl.calls) == 1
+    assert await run("SELECT COUNT(*) FROM translations_cache") == 0
+
+
 # ---------------------------------------------------------------- each block, visible rows only
 
 async def test_topic_key_facts_come_back_as_a_list(client, deepl):
@@ -177,16 +208,49 @@ async def test_hidden_guide_is_404(client, deepl, status):
     assert not deepl.calls
 
 
-async def test_reviews_only_when_published_on_a_visible_trial(client, deepl):
+async def review(client, text="Kind staff."):
+    """A published review on a visible trial, tagged 'en' as the form leaves it."""
     _, author = await user(client, "member@example.com")
     trial_id = await trial("Study")
     consent = await run("INSERT INTO user_consents (user_id, consent_type, version, granted) "
                         "VALUES ($1, 'experience_review', 'v1', TRUE) RETURNING id", author)
-    review_id = str(await run(
+    return trial_id, str(await run(
         "INSERT INTO experience_reviews (trial_id, author_id, consent_id, overall_rating, review_text, "
-        "participation_date) VALUES ($1, $2, $3, 4, 'Kind staff.', '2025-03-01') RETURNING id",
-        trial_id, author, consent,
+        "participation_date) VALUES ($1, $2, $3, 4, $4, '2025-03-01') RETURNING id",
+        trial_id, author, consent, text,
     ))
+
+
+async def test_review_language_is_detected_not_read_from_its_tag(client, deepl):
+    _, review_id = await review(client, "Personnel aimable.")
+    deepl.detected = "FR"
+    # Tagged 'en', asked for in English: still sent, with no source language
+    expected = {"review_text": translated("EN-GB:Personnel aimable.", "fr")}
+    assert await fields(client, "experience_reviews", review_id, "en") == expected
+    assert deepl.calls[0]["data"] == {"text": ["Personnel aimable."], "target_lang": "EN-GB"}
+    # The cache remembers the detected language
+    assert await fields(client, "experience_reviews", review_id, "en") == expected
+    assert len(deepl.calls) == 1
+
+
+async def test_review_already_in_the_target_language_stays_original(client, deepl):
+    _, review_id = await review(client, "Personnel aimable.")
+    deepl.detected = "FR"
+    expected = {"review_text": original("Personnel aimable.", "fr")}
+    assert await fields(client, "experience_reviews", review_id) == expected
+    assert await fields(client, "experience_reviews", review_id) == expected
+    assert len(deepl.calls) == 1
+
+
+async def test_review_without_a_detected_language_is_not_cached(client, deepl):
+    _, review_id = await review(client)
+    deepl.body = '{"translations": [{"text": "Personnel aimable."}]}'
+    assert await fields(client, "experience_reviews", review_id) == {"review_text": original("Kind staff.")}
+    assert await run("SELECT COUNT(*) FROM translations_cache") == 0
+
+
+async def test_reviews_only_when_published_on_a_visible_trial(client, deepl):
+    trial_id, review_id = await review(client)
     assert await fields(client, "experience_reviews", review_id) == {"review_text": translated("FR:Kind staff.")}
 
     await run("UPDATE clinical_trials SET status = 'Draft' WHERE trial_id = $1", trial_id)

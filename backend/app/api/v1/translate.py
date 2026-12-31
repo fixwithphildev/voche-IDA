@@ -2,9 +2,9 @@
 from typing import Any, Dict, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query
 
-from app.api.dependencies.connections import get_connection
+from app.db.postgres import PostgresDB
 from app.models.clinical_model import ClinicalModel
 from app.models.guide_model import GuideModel
 from app.models.review_model import ReviewModel
@@ -44,10 +44,12 @@ async def translate(
     source_table: TranslatableTable,
     source_id: UUID,
     lang: str = Query(..., pattern="^(en|fr|es|ar)$"),
-    conn=Depends(get_connection),
 ):
     """The block's text in `lang`. Fields that could not be translated hold the original text."""
-    row = await _public_row(conn, source_table, source_id)
+    # Not get_connection: that would hold a connection for the whole request, DeepL call included
+    pool = PostgresDB.get_pool()
+    async with pool.acquire() as conn:
+        row = await _public_row(conn, source_table, source_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Not found")
 
@@ -63,7 +65,7 @@ async def translate(
         elif value:
             texts[name] = value
 
-    fields = await translate_fields(conn, source_table.value, source_id, texts, lang)
+    fields = await translate_fields(pool, source_table.value, source_id, texts, lang)
 
     for name, item_names in lists.items():
         items = [fields.pop(item_name) for item_name in item_names]
