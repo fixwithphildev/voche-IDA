@@ -47,7 +47,7 @@ Anti-goals (a failure even if it works):
 - Tailwind v4 does not load `tailwind.config.ts`; theme colours are used through `hsl(var(--…))` or the helper
   classes in `index.css`. The project's own tokens and components win over any reference.
 - Hosting: Vercel (frontend), Render (backend). Keys are added in hosting by the admin, never committed.
-- Commits are authored by Gideon Okanlawon and never mention AI.
+- Commits are authored by Gideon Okanlawon.
 
 ## 4. Approaches considered
 
