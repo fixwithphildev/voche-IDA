@@ -146,11 +146,13 @@ async def seed_db(conn):
     # ------------------------------------------------------------------
     # 2. SEED CLINICAL TRIALS
     # ------------------------------------------------------------------
+    # Invented, and they say so: real trials stand next to them
+    SAMPLE = "This is not a real trial. It is an example for trying out VOCHE. "
     trials_data = [
         {
             "nct_id": "NCT00000001", 
-            "title": "Breast Cancer Advanced Study", 
-            "summary": "This is a phase 3 study evaluating the efficacy of a new therapeutic agent for advanced breast cancer patients.", 
+            "title": "Sample: Breast Cancer Advanced Study", 
+            "summary": SAMPLE + "This is a phase 3 study evaluating the efficacy of a new therapeutic agent for advanced breast cancer patients.", 
             "disease_area": "Breast Cancer", 
             "phase": "Phase 3", 
             "status": "Recruiting", 
@@ -161,13 +163,12 @@ async def seed_db(conn):
             "estimated_completion": "2026-12-31",
             "enrollment": 150,
             "max_enrollment": 500,
-            "contact": "contact@globalhealth.com",
-            "metadata": {"tags": ["oncology", "women's health"]}
+            "metadata": {"sample": True, "tags": ["oncology", "women's health"]}
         },
         {
             "nct_id": "NCT00000002", 
-            "title": "Type 2 Diabetes Insulin Trial", 
-            "summary": "Research on new insulin delivery methods to improve glycemic control in Type 2 Diabetes.", 
+            "title": "Sample: Type 2 Diabetes Insulin Trial", 
+            "summary": SAMPLE + "Research on new insulin delivery methods to improve glycemic control in Type 2 Diabetes.", 
             "disease_area": "Diabetes", 
             "phase": "Phase 2", 
             "status": "Active", 
@@ -178,13 +179,12 @@ async def seed_db(conn):
             "estimated_completion": "2025-06-15",
             "enrollment": 80,
             "max_enrollment": 200,
-            "contact": "trials@biomed.org",
-            "metadata": {"tags": ["metabolic", "insulin"]}
+            "metadata": {"sample": True, "tags": ["metabolic", "insulin"]}
         },
         {
             "nct_id": "NCT00000003", 
-            "title": "Lung Cancer Early Detection", 
-            "summary": "Analyzing the effectiveness of new screening protocols for early stage lung cancer detection.", 
+            "title": "Sample: Lung Cancer Early Detection", 
+            "summary": SAMPLE + "Analyzing the effectiveness of new screening protocols for early stage lung cancer detection.", 
             "disease_area": "Lung Cancer", 
             "phase": "Phase 1", 
             "status": "Recruiting", 
@@ -195,13 +195,12 @@ async def seed_db(conn):
             "estimated_completion": "2025-03-01",
             "enrollment": 20,
             "max_enrollment": 100,
-            "contact": "recruit@oncologyinst.org",
-            "metadata": {"tags": ["oncology", "screening"]}
+            "metadata": {"sample": True, "tags": ["oncology", "screening"]}
         },
         {
             "nct_id": "NCT00000004", 
-            "title": "Alzheimer's Prevention Study", 
-            "summary": "Longitudinal observational study on cognitive health and lifestyle factors preventing Alzheimer's.", 
+            "title": "Sample: Alzheimer's Prevention Study", 
+            "summary": SAMPLE + "Longitudinal observational study on cognitive health and lifestyle factors preventing Alzheimer's.", 
             "disease_area": "Alzheimer's Disease", 
             "phase": "Phase 4", 
             "status": "Completed", 
@@ -212,13 +211,12 @@ async def seed_db(conn):
             "estimated_completion": "2024-01-01",
             "enrollment": 1000,
             "max_enrollment": 1000,
-            "contact": "info@neurosciences.com",
-            "metadata": {"tags": ["neurology", "aging"]}
+            "metadata": {"sample": True, "tags": ["neurology", "aging"]}
         },
         {
             "nct_id": "NCT00000005", 
-            "title": "Cardiovascular Risk Reduction", 
-            "summary": "Assessing statin efficacy in low-risk populations for long-term cardiovascular health.", 
+            "title": "Sample: Cardiovascular Risk Reduction", 
+            "summary": SAMPLE + "Assessing statin efficacy in low-risk populations for long-term cardiovascular health.", 
             "disease_area": "Cardiology", 
             "phase": "Phase 3", 
             "status": "Suspended", 
@@ -229,8 +227,7 @@ async def seed_db(conn):
             "estimated_completion": "2026-09-01",
             "enrollment": 300,
             "max_enrollment": 2000,
-            "contact": "study@heartgroup.org",
-            "metadata": {"tags": ["cardiology", "prevention"]}
+            "metadata": {"sample": True, "tags": ["cardiology", "prevention"]}
         }
     ]
 
@@ -241,16 +238,16 @@ async def seed_db(conn):
             INSERT INTO clinical_trials (
                 nct_id, title, summary, disease_area, phase, status, 
                 sponsor, countries, eligibility_criteria, start_date, 
-                estimated_completion, enrollment, max_enrollment, contact, metadata, eligibility_rules
+                estimated_completion, enrollment, max_enrollment, metadata, eligibility_rules
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, '["USA", "France", "UK"]'::jsonb, $8, $9, $10, $11, $12, $13, $14, $15)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, '["USA", "France", "UK"]'::jsonb, $8, $9, $10, $11, $12, $13, $14)
             ON CONFLICT (nct_id) DO UPDATE SET status = EXCLUDED.status
             RETURNING trial_id
         """, 
         t["nct_id"], t["title"], t["summary"], t["disease_area"], t["phase"], t["status"], 
         t["sponsor"], t["eligibility_criteria"], datetime.strptime(t["start_date"], "%Y-%m-%d").date(),
         datetime.strptime(t["estimated_completion"], "%Y-%m-%d").date(), t["enrollment"], t["max_enrollment"], 
-        t["contact"], json.dumps(t["metadata"]), json.dumps(t["eligibility_rules"])
+        json.dumps(t["metadata"]), json.dumps(t["eligibility_rules"])
         )
         if tid:
             trial_ids.append(tid)

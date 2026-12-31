@@ -65,3 +65,4 @@ Each `.sql` file here runs **once** per database, in number order, when the back
 | 054 | Philip (Warnings and mutes in a community, guests with a last day) |
 | 055 | Philip (Chat of a whole community, group chats of members, quiet chats) |
 | 056 | Philip (What the daily backup did) |
+| 057 | Philip (The invented trials of seed.py say that they are samples) |
