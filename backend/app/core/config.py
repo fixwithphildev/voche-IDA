@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3-flash-preview"
 
+    # Translation of block text (empty key = the original text is shown)
+    deepl_api_key: str = ""
+    deepl_api_url: str = "https://api-free.deepl.com/v2/translate"
+
     # ClinicalTrials.gov sync (off by default so local runs and tests never call the API)
     trial_sync_enabled: bool = False
     trial_sync_conditions: str = "HIV,Tuberculosis,Malaria"

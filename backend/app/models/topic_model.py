@@ -128,6 +128,10 @@ class TopicModel:
         row = await self.conn.fetchrow("SELECT * FROM topics WHERE slug = $1", slug)
         return _topic(row) if row else None
 
+    async def by_id(self, topic_id: Any) -> Optional[Dict[str, Any]]:
+        row = await self.conn.fetchrow("SELECT * FROM topics WHERE id = $1", topic_id)
+        return _topic(row) if row else None
+
     async def of_block(self, block_type: str, block_id: Any) -> List[Dict[str, Any]]:
         """The topics one block belongs to, by name."""
         rows = await self.conn.fetch(

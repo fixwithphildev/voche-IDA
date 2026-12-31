@@ -21,6 +21,9 @@ _PUBLIC = f"""
     FROM experience_reviews r LEFT JOIN users u ON u.id = r.author_id
 """
 
+# The reviews anyone may see (their trial must be visible too)
+_IS_PUBLISHED = "r.moderation_status = 'published'"
+
 
 class ReviewModel(DBModel):
     async def create(self, trial_id: Any, user: Dict[str, Any], review: ReviewCreate) -> str:
@@ -61,15 +64,22 @@ class ReviewModel(DBModel):
         row = await self.conn.fetchrow(f"{_PUBLIC} WHERE r.id = $2", viewer_id, review_id)
         return dict(row) if row else None
 
+    async def published_one(self, review_id: Any) -> Optional[Dict[str, Any]]:
+        row = await self.conn.fetchrow(
+            f"SELECT r.trial_id, r.review_text FROM experience_reviews r WHERE r.id = $1 AND {_IS_PUBLISHED}",
+            review_id,
+        )
+        return dict(row) if row else None
+
     async def published(self, trial_id: Any, limit: int, offset: int, viewer_id: Any = None) -> Dict[str, Any]:
         """A page of a trial's published reviews, newest first, with the count and averages of all of them."""
-        where = "WHERE r.trial_id = $1 AND r.moderation_status = 'published'"
+        where = f"WHERE r.trial_id = $1 AND {_IS_PUBLISHED}"
         averages = ", ".join(f"ROUND(AVG(r.{name}_rating), 1)::float8 AS {name}" for name in _DIMENSIONS)
         totals = dict(await self.conn.fetchrow(
             f"SELECT COUNT(*) AS count, {averages} FROM experience_reviews r {where}", trial_id,
         ))
         rows = await self.conn.fetch(
-            f"{_PUBLIC} WHERE r.trial_id = $2 AND r.moderation_status = 'published' "
+            f"{_PUBLIC} WHERE r.trial_id = $2 AND {_IS_PUBLISHED} "
             "ORDER BY r.created_at DESC, r.id LIMIT $3 OFFSET $4", viewer_id, trial_id, limit, offset,
         )
         return {"reviews": [dict(row) for row in rows], "count": totals.pop("count"), "averages": totals}
