@@ -75,6 +75,7 @@ export function useAuth() {
 
   const registerMutation = useMutation({
     mutationFn: (data: RegisterRequest) => authService.register(data),
+    onError: () => undefined, // the sign-up page shows what is wrong; without this the message comes twice
     onSuccess: async () => {
       // Invalidate and refetch immediately
       await queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });

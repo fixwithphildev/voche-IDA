@@ -23,8 +23,6 @@ export default function ResetPassword() {
   // Extract token from URL
   const token = searchParams.get('token');
 
-  const isFormValid = newPassword.length >= 8 && newPassword === confirmPassword;
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -34,12 +32,12 @@ export default function ResetPassword() {
     }
 
     if (newPassword.length < 8) {
-      toast.error('Password must be at least 8 characters long');
+      toast.error('Your password needs at least 8 characters.');
       return;
     }
 
     if (newPassword !== confirmPassword) {
-      toast.error('Passwords do not match');
+      toast.error('The two passwords are not the same.');
       return;
     }
 
@@ -96,10 +94,10 @@ export default function ResetPassword() {
                       id="newPassword"
                       autoComplete="new-password"
                       type={showPassword ? 'text' : 'password'}
-                      placeholder="••••••••"
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       className="pl-9 pr-10 h-11 bg-muted/30 focus:bg-background transition-all"
+                      aria-describedby="newPassword-hint"
                       required
                     />
                     <Button
@@ -113,6 +111,7 @@ export default function ResetPassword() {
                       {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                     </Button>
                   </div>
+                  <p id="newPassword-hint" className="text-xs text-muted-foreground">At least 8 characters</p>
                 </div>
 
                 <div className="space-y-2">
@@ -123,7 +122,6 @@ export default function ResetPassword() {
                       id="confirmPassword"
                       autoComplete="new-password"
                       type={showPassword ? 'text' : 'password'}
-                      placeholder="••••••••"
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       className="pl-9 h-11 bg-muted/30 focus:bg-background transition-all"
@@ -133,7 +131,7 @@ export default function ResetPassword() {
                 </div>
               </div>
 
-              <Button type="submit" className="w-full h-11 text-base font-semibold" disabled={isLoading || !isFormValid}>
+              <Button type="submit" className="w-full h-11 text-base font-semibold" disabled={isLoading}>
                 {isLoading ? (
                   <>
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />

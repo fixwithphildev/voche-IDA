@@ -132,6 +132,7 @@ export const CLINICAL = {
   REFERRAL_CONSENT: (id: string) => `${API_BASE}/referrals/${id}/consent`,
   ENROLL: (id: string) => `${API_BASE}/trials/${id}/enroll`,
   MANAGED_TRIALS: `${API_BASE}/trials/managed`,
+  TRIAL_OVERVIEW: `${API_BASE}/trials/overview`,
   TRIAL_STATUS: (id: string) => `${API_BASE}/trials/${id}/status`,
   OBSERVATIONS: `${API_BASE}/clinical-observations/`,
   RECENT_OBSERVATIONS: `${API_BASE}/clinical-observations/recent`,
@@ -354,7 +355,7 @@ export const RESOURCES = {
 };
 
 export const SYSTEM = {
-  HEALTH: `${API_BASE}/system/health`,
+  HEALTH: `${API_BASE}/health`,
   STATS: `${API_BASE}/system/stats`,
   FEEDBACK: `${API_BASE}/system/feedback`,
   FEEDBACK_LOCK: `${API_BASE}/system/feedback/lock`,

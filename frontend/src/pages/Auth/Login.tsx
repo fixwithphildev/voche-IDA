@@ -9,12 +9,15 @@ import { Checkbox } from '../../components/ui/checkbox';
 import { Eye, EyeOff, Loader2, KeyRound, Mail, ArrowRight } from 'lucide-react';
 import { GoogleSignInButton, isGoogleSignInEnabled } from '../../components/auth/GoogleSignInButton';
 import { VocheLogo } from '../../components/ui/VocheLogo';
+import { WakingUpNote } from '../../components/auth/WakingUpNote';
+import { useServerWakeUp } from '../../hooks/useServerWakeUp';
 
 export default function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const { login, loginWithGoogle, isLoading } = useAuth();
+  const isWakingUp = useServerWakeUp(isLoading);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -110,7 +113,6 @@ export default function Login() {
                     id="password"
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="current-password"
-                    placeholder="••••••••"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="pl-9 pr-10 h-11 bg-muted/30 focus:bg-background transition-all"
@@ -152,6 +154,7 @@ export default function Login() {
                 </>
               )}
             </Button>
+            <WakingUpNote show={isWakingUp} />
           </form>
 
           {isGoogleSignInEnabled && (

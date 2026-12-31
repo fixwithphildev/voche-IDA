@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { BrandArcs } from '../../components/ui/BrandArcs';
 import { Button } from '../../components/ui/button';
@@ -7,6 +7,7 @@ import { Label } from '../../components/ui/label';
 import { useAuth } from '../../contexts/AuthContext';
 import { Eye, EyeOff, Loader2, Mail, Lock, User, ArrowRight } from 'lucide-react';
 import { toast } from 'sonner';
+import { cn } from '../../lib/utils';
 import {
   Select,
   SelectContent,
@@ -17,10 +18,18 @@ import {
 import type { UserType } from '../../types/db';
 import { USER_TYPE_OPTIONS } from '../../utils/userTypes';
 import { GoogleSignInButton, isGoogleSignInEnabled } from '../../components/auth/GoogleSignInButton';
+import { WakingUpNote } from '../../components/auth/WakingUpNote';
 import { VocheLogo } from '../../components/ui/VocheLogo';
 
 import { useErrorHandler } from '../../hooks/useErrorHandler';
+import { useServerWakeUp } from '../../hooks/useServerWakeUp';
 import { CONDUCT_VERSION } from '../Legal/conduct';
+
+const EMAIL = /^\S+@\S+\.\S+$/;
+
+function FieldError({ id, children }: { id: string; children: ReactNode }) {
+  return children ? <p id={id} className="text-sm text-destructive">{children}</p> : null;
+}
 
 export default function Register() {
   const [firstName, setFirstName] = useState('');
@@ -31,47 +40,63 @@ export default function Register() {
   const [userType, setUserType] = useState<UserType>('patient');
   const [showPassword, setShowPassword] = useState(false);
   const [consent, setConsent] = useState(false);
+  const [hasTried, setHasTried] = useState(false);
+  const [takenEmail, setTakenEmail] = useState('');
   const { register, loginWithGoogle, isLoading } = useAuth();
   const { handleError } = useErrorHandler();
 
-  const isFormValid =
-    firstName.trim() !== '' &&
-    lastName.trim() !== '' &&
-    email.trim() !== '' &&
-    password.length >= 8 &&
-    password === confirmPassword &&
-    consent;
+  const isWakingUp = useServerWakeUp(isLoading);
+
+  // In the order of the page: the first one that is wrong gets the focus
+  const problems = {
+    firstName: firstName.trim() ? '' : 'Please enter your first name.',
+    lastName: lastName.trim() ? '' : 'Please enter your last name.',
+    email: EMAIL.test(email.trim()) ? '' : 'Please enter your full email address, like name@example.com.',
+    password: password.length >= 8 ? '' : 'Your password needs at least 8 characters.',
+    confirmPassword: confirmPassword && password === confirmPassword ? '' : confirmPassword
+      ? 'The two passwords are not the same.' : 'Please type your password again.',
+    consent: consent ? '' : 'Please tick this box to agree.',
+  };
+  type Field = keyof typeof problems;
+
+  const shown: Partial<Record<Field, ReactNode>> = hasTried ? { ...problems } : {};
+  if (confirmPassword.length >= password.length && confirmPassword !== '') shown.confirmPassword = problems.confirmPassword;
+  if (takenEmail && email.trim() === takenEmail) {
+    shown.email = (
+      <>
+        There is already an account with this email address.{' '}
+        <Link to="/login" className="font-semibold underline">Log in instead</Link>
+      </>
+    );
+  }
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    
-    if (password.length < 8) {
-      toast.error('Password must be at least 8 characters long');
-      return;
-    }
+    setHasTried(true);
 
-    if (password !== confirmPassword) {
-      toast.error('Passwords do not match');
-      return;
-    }
-
-    if (!consent) {
-      toast.error('Please agree to the Terms of Service, the Privacy Policy and the Code of Conduct');
+    const firstProblem = (Object.keys(problems) as Field[]).find((field) => problems[field]);
+    if (firstProblem) {
+      document.getElementById(firstProblem)?.focus();
       return;
     }
 
     try {
       await register({
-        email,
+        email: email.trim(),
         password,
-        first_name: firstName,
-        last_name: lastName,
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
         user_type: userType,
         conduct_version: CONDUCT_VERSION,
       });
       
       toast.success('Registration successful!');
     } catch (error: any) {
+      if (error?.status === 409) {
+        setTakenEmail(email.trim());
+        document.getElementById('email')?.focus();
+        return;
+      }
       console.error('Registration error:', error);
       handleError(error, 'Registration failed. Please try again.');
     }
@@ -117,18 +142,18 @@ export default function Register() {
       {/* SignUp Form Section */}
       <div className="flex-1 flex items-center justify-center p-8 bg-background relative overflow-y-auto">
         <div className="w-full max-w-md space-y-8 my-auto">
-          <div className="lg:hidden absolute top-8 left-8">
+          <div className="lg:hidden">
             <VocheLogo className="w-36 -ml-1.5" />
           </div>
 
-          <div className="space-y-2 text-center lg:text-left mt-8 lg:mt-0">
+          <div className="space-y-2 text-center lg:text-left">
             <h1 className="text-3xl font-bold tracking-tight">Create an account</h1>
             <p className="text-muted-foreground">
-              Join the Voche community today
+              Join the VOCHE community today
             </p>
           </div>
 
-          <form onSubmit={handleRegister} className="space-y-5">
+          <form onSubmit={handleRegister} className="space-y-5" noValidate>
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
@@ -142,9 +167,13 @@ export default function Register() {
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
                       className="pl-9 h-11 bg-muted/30 focus:bg-background transition-all"
+                      maxLength={100}
+                      aria-invalid={!!shown.firstName}
+                      aria-describedby="firstName-error"
                       required
                     />
                   </div>
+                  <FieldError id="firstName-error">{shown.firstName}</FieldError>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="lastName">Last Name</Label>
@@ -157,9 +186,13 @@ export default function Register() {
                       value={lastName}
                       onChange={(e) => setLastName(e.target.value)}
                       className="pl-9 h-11 bg-muted/30 focus:bg-background transition-all"
+                      maxLength={100}
+                      aria-invalid={!!shown.lastName}
+                      aria-describedby="lastName-error"
                       required
                     />
                   </div>
+                  <FieldError id="lastName-error">{shown.lastName}</FieldError>
                 </div>
               </div>
 
@@ -175,9 +208,13 @@ export default function Register() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="pl-9 h-11 bg-muted/30 focus:bg-background transition-all"
+                    maxLength={255}
+                    aria-invalid={!!shown.email}
+                    aria-describedby="email-error"
                     required
                   />
                 </div>
+                <FieldError id="email-error">{shown.email}</FieldError>
               </div>
 
               <div className="space-y-2">
@@ -203,10 +240,11 @@ export default function Register() {
                       id="password"
                       autoComplete="new-password"
                       type={showPassword ? 'text' : 'password'}
-                      placeholder="••••••••"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       className="pl-9 pr-10 h-11 bg-muted/30 focus:bg-background transition-all"
+                      aria-invalid={!!shown.password}
+                      aria-describedby="password-hint"
                       required
                     />
                     <Button
@@ -220,6 +258,9 @@ export default function Register() {
                       {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                     </Button>
                   </div>
+                  <p id="password-hint" className={cn('text-sm', shown.password ? 'text-destructive' : 'text-muted-foreground')}>
+                    {shown.password || 'At least 8 characters'}
+                  </p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="confirmPassword">Confirm</Label>
@@ -229,32 +270,39 @@ export default function Register() {
                       id="confirmPassword"
                       autoComplete="new-password"
                       type={showPassword ? 'text' : 'password'}
-                      placeholder="••••••••"
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
-                      className="pl-9 h-11 bg-muted/30 focus:bg-background transition-all cursor-pointer"
+                      className="pl-9 h-11 bg-muted/30 focus:bg-background transition-all"
+                      aria-invalid={!!shown.confirmPassword}
+                      aria-describedby="confirmPassword-error"
                       required
                     />
                   </div>
+                  <FieldError id="confirmPassword-error">{shown.confirmPassword}</FieldError>
                 </div>
               </div>
             </div>
 
-            <div className="flex items-start space-x-2 pt-2 pb-2">
-              <input
-                type="checkbox"
-                id="consent"
-                className="mt-1 h-4 w-4 rounded border-gray-300 text-primary-color focus:ring-primary cursor-pointer"
-                checked={consent}
-                onChange={(e) => setConsent(e.target.checked)}
-                required
-              />
-              <Label htmlFor="consent" className="text-sm font-normal text-muted-foreground leading-snug cursor-pointer">
-                I agree to the <Link to="/terms" target="_blank" rel="noreferrer" className="text-primary-color hover:underline">Terms of Service</Link>, the <Link to="/privacy" target="_blank" rel="noreferrer" className="text-primary-color hover:underline">Privacy Policy</Link> and the <Link to="/code-of-conduct" target="_blank" rel="noreferrer" className="text-primary-color hover:underline">Code of Conduct</Link>, and consent to data processing.
-              </Label>
+            <div className="space-y-2 pt-2 pb-2">
+              <div className="flex items-start space-x-2">
+                <input
+                  type="checkbox"
+                  id="consent"
+                  className="mt-1 h-4 w-4 rounded border-gray-300 text-primary-color focus:ring-primary cursor-pointer"
+                  checked={consent}
+                  onChange={(e) => setConsent(e.target.checked)}
+                  aria-invalid={!!shown.consent}
+                  aria-describedby="consent-error"
+                  required
+                />
+                <Label htmlFor="consent" className="text-sm font-normal text-muted-foreground leading-snug cursor-pointer">
+                  I agree to the <Link to="/terms" target="_blank" rel="noreferrer" className="text-primary-color hover:underline">Terms of Service</Link>, the <Link to="/privacy" target="_blank" rel="noreferrer" className="text-primary-color hover:underline">Privacy Policy</Link> and the <Link to="/code-of-conduct" target="_blank" rel="noreferrer" className="text-primary-color hover:underline">Code of Conduct</Link>, and consent to data processing.
+                </Label>
+              </div>
+              <FieldError id="consent-error">{shown.consent}</FieldError>
             </div>
 
-            <Button type="submit" className="w-full h-11 shadow-lg shadow-primary/20 text-base font-semibold cursor-pointer" disabled={isLoading || !isFormValid}>
+            <Button type="submit" className="w-full h-11 shadow-lg shadow-primary/20 text-base font-semibold cursor-pointer" disabled={isLoading}>
               {isLoading ? (
                 <>
                   <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -266,6 +314,7 @@ export default function Register() {
                 </>
               )}
             </Button>
+            <WakingUpNote show={isWakingUp} />
           </form>
 
           {isGoogleSignInEnabled && (

@@ -1,5 +1,5 @@
 import { apiClient } from "../lib/apiClient";
-import { AUTH, USERS } from "../lib/api";
+import { AUTH, SYSTEM, USERS } from "../lib/api";
 import Cookies from "universal-cookie";
 import type {
   User,
@@ -9,6 +9,10 @@ import type {
 } from "../types/db";
 
 const cookies = new Cookies();
+
+// The server sleeps when nobody visits and needs up to a minute to start. Giving up earlier shows an error
+// although the account is made a moment later, and the next try then says the email is taken
+const SERVER_START_LIMIT = { timeout: 90_000 };
 
 /**
  * Handle platform secure session storage for JWT using universal-cookie.
@@ -43,11 +47,18 @@ const platformSession = {
  */
 export const authService = {
   /**
+   * Starts a sleeping server before it is needed. Nobody waits for the answer.
+   */
+  wakeServer: (): void => {
+    apiClient.get(SYSTEM.HEALTH, SERVER_START_LIMIT).catch(() => undefined);
+  },
+
+  /**
    * Register a new user on VOCHE
    */
   register: async (data: RegisterRequest): Promise<LoginResponse> => {
     try {
-      const response = await apiClient.post<LoginResponse>(AUTH.REGISTER, data);
+      const response = await apiClient.post<LoginResponse>(AUTH.REGISTER, data, SERVER_START_LIMIT);
       if (response.data.access_token) {
         platformSession.setToken(response.data.access_token);
       }
@@ -63,7 +74,7 @@ export const authService = {
    */
   login: async (data: LoginRequest): Promise<LoginResponse> => {
     try {
-      const response = await apiClient.post<LoginResponse>(AUTH.LOGIN, data);
+      const response = await apiClient.post<LoginResponse>(AUTH.LOGIN, data, SERVER_START_LIMIT);
       if (response.data.access_token) {
         platformSession.setToken(response.data.access_token);
       }
@@ -77,7 +88,7 @@ export const authService = {
    * Sign in with the ID token from the "Sign in with Google" button.
    */
   loginWithGoogle: async (credential: string): Promise<LoginResponse> => {
-    const response = await apiClient.post<LoginResponse>(AUTH.GOOGLE, { credential });
+    const response = await apiClient.post<LoginResponse>(AUTH.GOOGLE, { credential }, SERVER_START_LIMIT);
     if (response.data.access_token) {
       platformSession.setToken(response.data.access_token);
     }
