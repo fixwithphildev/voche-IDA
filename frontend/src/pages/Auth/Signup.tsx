@@ -16,7 +16,7 @@ import {
 import type { UserType } from '../../types/db';
 import { USER_TYPE_OPTIONS } from '../../utils/userTypes';
 import { GoogleSignInButton, isGoogleSignInEnabled } from '../../components/auth/GoogleSignInButton';
-import idaLogo from '../../assets/ida.webp';
+import { BrandLogo } from '../../components/BrandLogo';
 
 import { useErrorHandler } from '../../hooks/useErrorHandler';
 
@@ -95,8 +95,7 @@ export default function Register() {
 
         <div className="z-10 relative">
           <div className="flex items-center gap-3 mb-6">
-            <img src={idaLogo} alt="Voche Logo" className="w-10 h-10 object-contain rounded-xl shadow-lg shadow-primary/20" />
-            <span className="font-bold text-2xl tracking-tight">Voche Platform</span>
+            <BrandLogo reversed />
           </div>
         </div>
 
@@ -122,8 +121,7 @@ export default function Register() {
       <div className="flex-1 flex items-center justify-center p-8 bg-background relative overflow-y-auto">
         <div className="w-full max-w-md space-y-8 my-auto">
           <div className="lg:hidden absolute top-8 left-8 flex items-center gap-2">
-            <img src={idaLogo} alt="Voche Logo" className="w-8 h-8 object-contain rounded-lg" />
-            <span className="font-bold text-xl">voche</span>
+            <BrandLogo />
           </div>
 
           <div className="space-y-2 text-center lg:text-left mt-8 lg:mt-0">

@@ -6,7 +6,7 @@ import { Label } from '../../components/ui/label';
 import { Mail, ArrowRight, Loader2, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { authService } from '../../services/authService';
-import idaLogo from '../../assets/ida.webp';
+import { BrandLogo } from '../../components/BrandLogo';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
 
 export default function ForgotPassword() {
@@ -38,8 +38,7 @@ export default function ForgotPassword() {
       <div className="w-full max-w-md space-y-8">
 
         <div className="flex items-center gap-2 mb-6">
-          <img src={idaLogo} alt="Voche Logo" className="w-8 h-8 object-contain rounded-lg" />
-          <span className="font-bold text-xl">Voche</span>
+          <BrandLogo />
         </div>
 
         {!submitted ? (

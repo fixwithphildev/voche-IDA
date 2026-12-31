@@ -15,12 +15,12 @@
 
   .select-item-active {
     background-color: hsl(var(--primary));
-    color: white;
+    color: hsl(var(--primary-foreground));
     border-radius: 0.5rem;
   }
 
   /* Badge variants */
-  .badge-default  { background-color: hsl(var(--primary)); color: white; }
+  .badge-default  { background-color: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
   .badge-outline  { border-color: hsl(var(--primary) / 0.3); color: hsl(var(--primary)); }
   .badge-soft     { background-color: hsl(var(--primary) / 0.1); color: hsl(var(--primary)); }
  
@@ -68,7 +68,7 @@
   .border-primary-soft { border-color: hsl(var(--primary) / 0.3); }
  
   /* Category card active states — one class per category dot color */
-  .category-active-primary { background-color: hsl(var(--primary)); color: white; }
+  .category-active-primary { background-color: hsl(var(--primary)); color: hsl(var(--primary-foreground)); }
   .category-active-teal    { background-color: hsl(var(--teal)); color: white; }
   .category-active-blue    { background-color: #3b82f6; color: white; }
   .category-active-green   { background-color: #22c55e; color: white; }
@@ -109,15 +109,18 @@
 
     --border: 220 13% 88%;
     --input: 220 13% 88%;
-    --ring: 142 71% 45%;
+    --ring: 205 100% 34%;
 
-    --primary: 142 70% 40%;
+    /* VOCHE blue, darkened from #0096FF so text and button fills pass 4.5:1 */
+    --primary: 205 100% 34%;
     --primary-foreground: 0 0% 100%;
-    --primary-muted: 142 40% 88%;
+    /* primary text on a white surface, in both modes */
+    --primary-on-white: 205 100% 34%;
+    --primary-muted: 205 40% 88%;
 
-    --secondary: 142 35% 94%;
-    --secondary-foreground: 142 60% 22%;
-    --secondary-muted: 142 25% 90%;
+    --secondary: 205 35% 94%;
+    --secondary-foreground: 205 60% 22%;
+    --secondary-muted: 205 25% 90%;
 
     --teal: 165 60% 35%;
     --teal-foreground: 0 0% 100%;
@@ -128,9 +131,9 @@
     --blue: 217 85% 55%;
     --blue-foreground: 0 0% 100%;
 
-    --accent: 142 35% 94%;
-    --accent-foreground: 142 60% 22%;
-    --accent-muted: 142 25% 90%;
+    --accent: 205 35% 94%;
+    --accent-foreground: 205 60% 22%;
+    --accent-muted: 205 25% 90%;
 
     --muted: 220 14% 96%;
     --muted-foreground: 215 16% 47%;
@@ -146,20 +149,20 @@
 
     --sidebar-background: 0 0% 100%;
     --sidebar-foreground: 222 47% 11%;
-    --sidebar-primary: 142 70% 40%;
+    --sidebar-primary: 205 100% 34%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 142 35% 94%;
-    --sidebar-accent-foreground: 142 60% 22%;
+    --sidebar-accent: 205 35% 94%;
+    --sidebar-accent-foreground: 205 60% 22%;
     --sidebar-border: 220 13% 88%;
-    --sidebar-ring: 142 71% 45%;
+    --sidebar-ring: 205 100% 34%;
 
     --gradient-primary: 135deg,
-      hsl(142 70% 40%),
-      hsl(165 60% 35%),
-      hsl(217 85% 55%);
+      hsl(205 100% 34%),
+      hsl(217 75% 45%),
+      hsl(222 60% 35%);
     --gradient-accent: 135deg,
       hsl(85 65% 75%),
-      hsl(142 50% 70%),
+      hsl(205 70% 75%),
       hsl(217 85% 55%);
   }
 
@@ -177,19 +180,19 @@
 
     --border: 217 33% 20%;
     --input: 217 33% 20%;
-    --ring: 142 71% 45%;
+    --ring: 205 100% 64%;
 
-    --primary: 142 70% 45%;
-    --primary-foreground: 0 0% 100%;
-    --primary-muted: 142 40% 20%;
+    --primary: 205 100% 64%;
+    --primary-foreground: 222 47% 8%;
+    --primary-muted: 205 40% 20%;
 
-    --secondary: 142 30% 15%;
-    --secondary-foreground: 142 50% 80%;
-    --secondary-muted: 142 20% 18%;
+    --secondary: 205 30% 15%;
+    --secondary-foreground: 205 50% 80%;
+    --secondary-muted: 205 20% 18%;
 
-    --accent: 142 30% 15%;
-    --accent-foreground: 142 50% 80%;
-    --accent-muted: 142 20% 18%;
+    --accent: 205 30% 15%;
+    --accent-foreground: 205 50% 80%;
+    --accent-muted: 205 20% 18%;
 
     --muted: 217 33% 14%;
     --muted-foreground: 215 20% 58%;
@@ -205,12 +208,12 @@
 
     --sidebar-background: 222 47% 10%;
     --sidebar-foreground: 210 40% 96%;
-    --sidebar-primary: 142 70% 45%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 142 30% 15%;
-    --sidebar-accent-foreground: 142 50% 80%;
+    --sidebar-primary: 205 100% 64%;
+    --sidebar-primary-foreground: 222 47% 8%;
+    --sidebar-accent: 205 30% 15%;
+    --sidebar-accent-foreground: 205 50% 80%;
     --sidebar-border: 217 33% 20%;
-    --sidebar-ring: 142 71% 45%;
+    --sidebar-ring: 205 100% 64%;
   }
 
   body {
@@ -219,6 +222,24 @@
     font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
+}
+
+/* Brand headings. Unlayered, so it wins over the font-weight utilities on headings. */
+h1, h2, h3 {
+  font-family: 'Montserrat', ui-sans-serif, system-ui, sans-serif;
+  font-weight: 800;
+}
+
+/* The dark-mode primary is a light blue: what sits on it takes the dark foreground, not white */
+.dark .bg-primary-color.text-white,
+.dark .bg-primary-color .text-white {
+  color: hsl(var(--primary-foreground));
+}
+
+/* White buttons with primary text stay readable in dark mode */
+.dark .btn-hero,
+.dark .bg-white.text-primary-color {
+  color: hsl(var(--primary-on-white));
 }
 
 /* App layout container */

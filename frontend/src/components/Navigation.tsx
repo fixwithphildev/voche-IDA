@@ -1,5 +1,5 @@
 import { NavLink, Link, useNavigate } from "react-router-dom";
-import idaLogo from "../assets/ida.webp";
+import { BrandLogo } from "./BrandLogo";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
 import {
@@ -16,7 +16,6 @@ import {
   User as UserIcon,
   BellRing,
   ChevronDown,
-  ShieldCheck,
   ShieldAlert,
   BellDot,
   ClipboardList,
@@ -98,27 +97,11 @@ export default function Navigation() {
     }`;
 
   return (
-    <header className="flex-shrink-0 flex items-center justify-between px-10 py-3 bg-background/80 backdrop-blur-3xl sticky top-0 z-50 transition-all duration-500 border-0">
+    <header className="flex-shrink-0 flex items-center justify-between gap-2 px-4 sm:px-10 py-3 bg-background/80 backdrop-blur-3xl sticky top-0 z-50 transition-all duration-500 border-0">
 
       {/* Logo */}
-      <Link to="/" className="flex items-center gap-4 active:scale-95 transition-transform group cursor-pointer">
-        <div className="relative">
-          <div className="absolute inset-0 bg-primary-color/30 rounded-2xl blur-xl group-hover:blur-3xl transition-all opacity-0 group-hover:opacity-100"></div>
-          <img
-            src={idaLogo}
-            alt="Voche Logo"
-            className="w-12 h-12 relative z-10 object-contain rounded-2xl shadow-2xl transition-all duration-500 border-0 group-hover:rotate-12"
-          />
-        </div>
-
-        <div className="hidden lg:block relative">
-          <div className="flex items-center gap-2">
-            <h1 className="font-black text-xl text-foreground tracking-tighter uppercase italic leading-none">
-              voche
-            </h1>
-            <ShieldCheck size={14} className="text-primary-color opacity-30 group-hover:opacity-100 transition-opacity" />
-          </div>
-        </div>
+      <Link to="/" className="flex items-center active:scale-95 transition-transform cursor-pointer">
+        <BrandLogo />
       </Link>
 
       {/* Navigation Links */}
@@ -290,11 +273,11 @@ export default function Navigation() {
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-1 sm:gap-4">
             <Button
               variant="ghost"
               asChild
-              className="font-black text-[11px] uppercase tracking-[0.2em] rounded-full h-11 px-8 hover:bg-muted/40 transition-all border-0 shadow-none cursor-pointer"
+              className="font-black text-[11px] uppercase tracking-[0.2em] rounded-full h-11 px-3 sm:px-8 hover:bg-muted/40 transition-all border-0 shadow-none cursor-pointer"
             >
               <Link to="/login">Sign In</Link>
             </Button>
@@ -302,7 +285,7 @@ export default function Navigation() {
             <Button
               variant="default"
               asChild
-              className="bg-primary-color text-primary-foreground font-black text-[11px] uppercase tracking-[0.2em] rounded-full h-11 px-10 shadow-2xl shadow-primary-color/20 hover:shadow-primary-color/50 hover:-translate-y-1 transition-all border-0 cursor-pointer active:scale-95"
+              className="bg-primary-color text-primary-foreground font-black text-[11px] uppercase tracking-[0.2em] rounded-full h-11 px-4 sm:px-10 shadow-2xl shadow-primary-color/20 hover:shadow-primary-color/50 hover:-translate-y-1 transition-all border-0 cursor-pointer active:scale-95"
             >
               <Link to="/signup">Join voche</Link>
             </Button>

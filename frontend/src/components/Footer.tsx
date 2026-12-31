@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Mail, Linkedin, Globe } from 'lucide-react';
-import idaLogo from '../assets/ida.webp';
+import { BrandLogo } from './BrandLogo';
 
 export default function Footer() {
   return (
@@ -13,23 +13,8 @@ export default function Footer() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-12 mb-8">
           {/* Brand Column */}
           <div className="md:col-span-1 space-y-4">
-            <Link to="/" className="flex items-center gap-3 active:scale-95 transition-transform duration-300 group w-fit cursor-pointer">
-              <div className="relative">
-                <div className="absolute inset-0 bg-primary-color/20 rounded-xl blur-md group-hover:blur-xl transition-all opacity-0 group-hover:opacity-100"></div>
-                <img
-                  src={idaLogo}
-                  alt="Voche Logo"
-                  className="w-10 h-10 relative z-10 object-contain rounded-xl shadow-md transition-transform group-hover:rotate-6 duration-300"
-                />
-              </div>
-              <div className="flex flex-col">
-                <span className="font-black text-lg tracking-tighter uppercase italic leading-none text-foreground group-hover:text-primary-color transition-colors">
-                  VOCHE
-                </span>
-                <span className="text-[9px] font-black tracking-widest text-muted-foreground uppercase mt-0.5">
-                  Platform
-                </span>
-              </div>
+            <Link to="/" className="block w-fit active:scale-95 transition-transform duration-300 cursor-pointer">
+              <BrandLogo />
             </Link>
             <p className="text-sm text-muted-foreground leading-relaxed max-w-xs">
               A comprehensive clinical trial match and health resource platform connecting patients, doctors, and organizations to advance medical research.

@@ -26,10 +26,13 @@ const COLORS_STORAGE_KEY = 'voce_theme_colors';
 const FONT_STORAGE_KEY = 'voce_theme_font';
 
 const DEFAULT_COLORS: ThemeColors = {
-  primary: '161 94% 30%', // Professional Emerald
+  primary: '205 100% 34%', // VOCHE blue (light mode; index.css holds the dark value)
   secondary: '215 25% 27%', // Slate Navy
   accent: '245 58% 51%', // Indigo Accent
 };
+
+/** The default before the VOCHE brand. Browsers that saved it never chose it. */
+const PREVIOUS_DEFAULT_PRIMARY = '161 94% 30%';
 
 const DEFAULT_FONT = 'Inter';
 
@@ -41,7 +44,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const [colors, setColors] = useState<ThemeColors>(() => {
     const stored = localStorage.getItem(COLORS_STORAGE_KEY);
-    return stored ? JSON.parse(stored) : DEFAULT_COLORS;
+    if (!stored) return DEFAULT_COLORS;
+    const saved: ThemeColors = JSON.parse(stored);
+    return saved.primary === PREVIOUS_DEFAULT_PRIMARY ? { ...saved, primary: DEFAULT_COLORS.primary } : saved;
   });
 
   const [font, setFont] = useState<string>(() => {
@@ -56,12 +61,21 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     localStorage.setItem(COLORS_STORAGE_KEY, JSON.stringify(colors));
     const root = document.documentElement;
-    root.style.setProperty('--primary', colors.primary);
     root.style.setProperty('--secondary', colors.secondary);
     root.style.setProperty('--accent', colors.accent);
 
-    // Also update rings and borders that use primary
-    root.style.setProperty('--ring', colors.primary);
+    // An inline value beats index.css in both modes, so the primary is only set
+    // when the member picked their own colour. Otherwise light and dark differ.
+    const custom: Record<string, string> = {
+      '--primary': colors.primary,
+      '--primary-on-white': colors.primary,
+      '--primary-foreground': '0 0% 100%',
+      '--ring': colors.primary,
+    };
+    for (const [name, value] of Object.entries(custom)) {
+      if (colors.primary === DEFAULT_COLORS.primary) root.style.removeProperty(name);
+      else root.style.setProperty(name, value);
+    }
   }, [colors]);
 
   useEffect(() => {
