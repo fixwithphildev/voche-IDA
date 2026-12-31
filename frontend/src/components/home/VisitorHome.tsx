@@ -8,12 +8,13 @@ import { eventDay, eventTime, isEventOver } from '../../utils/events';
 import { SharedFrom } from '../community/SharedFrom';
 import { SpaceCard } from '../community/SpaceCard';
 import { Badge } from '../ui/badge';
-import { BrandArcs } from '../ui/BrandArcs';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import { CardLink } from '../ui/CardLink';
 import { Skeleton } from '../ui/skeleton';
 import { LatestNews } from './LatestNews';
+import { OneDoorPicture } from './OneDoorPicture';
+import { Questions } from './Questions';
 import { Section } from './Section';
 
 const HOME = { path: '/', name: 'Home' };
@@ -85,6 +86,8 @@ export function VisitorHome() {
           </CountOn>
         </ul>
       </Section>
+
+      <Questions />
     </div>
   );
 }
@@ -92,20 +95,22 @@ export function VisitorHome() {
 function Welcome() {
   return (
     <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-brand-ink text-white shadow-md">
-      <BrandArcs className="-right-20 -top-20 h-48 w-48 opacity-30 md:-right-16 md:-top-16 md:h-96 md:w-96" />
-      <div className="relative z-10 max-w-3xl space-y-5 p-6 md:p-12">
-        <h1 className="text-4xl font-semibold tracking-tight md:text-5xl">One door to every health community</h1>
-        <p className="text-lg leading-relaxed text-white/90">
-          VOCHE is a neutral place where patients, caregivers, health workers, researchers and civil society meet, learn and act together for health equity.
-        </p>
-        <div className="flex flex-wrap gap-3">
-          <Button asChild variant="hero" size="lg"><Link to="/signup">Create an account</Link></Button>
-          <Button asChild variant="outline" size="lg" className="border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white"><Link to="/sign-in">Sign in</Link></Button>
+      <div className="relative z-10 grid grid-cols-1 items-center gap-8 p-6 md:p-12 lg:grid-cols-[minmax(0,1fr)_24rem] xl:grid-cols-[minmax(0,1fr)_28rem]">
+        <div className="max-w-3xl space-y-5">
+          <h1 className="text-4xl font-semibold tracking-tight md:text-5xl">One door to every health community</h1>
+          <p className="text-lg leading-relaxed text-white/90">
+            VOCHE is a neutral place where patients, caregivers, health workers, researchers and civil society meet, learn and act together for health equity.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <Button asChild variant="hero" size="lg"><Link to="/signup">Create an account</Link></Button>
+            <Button asChild variant="outline" size="lg" className="border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white"><Link to="/sign-in">Sign in</Link></Button>
+          </div>
+          <p className="text-sm text-white/80">
+            Voices of Community for Health Equity. Hosted by the{' '}
+            <a href="https://www.id-alliance.org/" target="_blank" rel="noreferrer" className="underline underline-offset-2">Infectious Disease Alliance</a>.
+          </p>
         </div>
-        <p className="text-sm text-white/80">
-          Voices of Community for Health Equity. Hosted by the{' '}
-          <a href="https://www.id-alliance.org/" target="_blank" rel="noreferrer" className="underline underline-offset-2">Infectious Disease Alliance</a>.
-        </p>
+        <OneDoorPicture className="mx-auto w-full max-w-sm lg:max-w-none" />
       </div>
     </div>
   );
