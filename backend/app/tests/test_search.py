@@ -441,8 +441,32 @@ async def test_country_and_filler_words_do_not_narrow_the_matches(client):
     await trial("Malaria nets")
     for q in ("malaria Kenya", "malaria trials in Kenya"):
         assert found(await search(client, q), "trial") == ["Malaria nets", "Malaria trial in Kenya"]
-    # A query of only those words is still searched for
-    assert found(await search(client, "Kenya"), "trial") == ["Malaria trial in Kenya"]
+    # A country alone finds what is there, then what mentions it
+    assert found(await search(client, "Kenya"), "trial") == ["Malaria nets", "Malaria trial in Kenya"]
+
+
+@pytest.mark.parametrize("q", ["trials in Kenya", "Kenya", "clinical trials near me in Kenya", "essais cliniques au Kenya"])
+async def test_a_country_alone_finds_the_blocks_placed_there(client, q):
+    await trial("HIV prevention", disease="HIV", countries=("Kenya", "Uganda"))
+    await trial("Diabetes in adults", countries=("Ghana",))
+    body = await search(client, q)
+    assert [g["block_type"] for g in body["groups"]] == ["trial"]
+    assert found(body, "trial") == ["HIV prevention"]
+
+
+@pytest.mark.parametrize("q", [
+    "studies near me", "how do I join a vaccine study", "where can I join a clinical trial?",
+    "comment puis-je participer à une étude", "¿Cómo puedo participar en un estudio?",
+])
+async def test_filler_and_question_words_match_nothing(client, q):
+    await topic("hiv", featured=True)
+    trial_id = await trial("How I can join: what to do near me")
+    await review(trial_id, text="I can tell you how the team near me does it, and where to join.")
+    await guide("join", title="Questions to ask where you can join")
+    await open_request(await topic("other"), "Studies near me")
+    body = await search(client, q)
+    assert body["groups"] == []
+    assert len(body["suggestions"]) == 1
 
 
 async def test_groups_keep_their_order_and_limit(client):
@@ -506,6 +530,10 @@ async def test_odd_input_is_safe(client, q):
     assert body["groups"] == []
     assert len(body["suggestions"]) == 1
     assert len(body["query"]) <= 200
+    for name in ("place", "language", "audience"):
+        for value in ("\x00", "k\x00e"):
+            res = await client.get("/api/v1/search", params={"q": "hiv", name: value})
+            assert res.status_code == 422, (name, value, res.text)
 
 
 @pytest.mark.parametrize("limit", [0, 21, "many"])

@@ -3,6 +3,7 @@ Reads global_search_index (migration 011). Requests are not in it: they come fro
 RequestModel.listed, so their visibility rules always apply.
 """
 import re
+import unicodedata
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from app.core.places import COUNTRY_CODES
@@ -19,10 +20,15 @@ GROUPS = (
     ("event", "Events"),
 )
 
-# Words that say little about what someone is looking for, ignored when matching word by word
+# Words that say little about what someone is looking for: never searched for. Written without
+# accents. English, then French, then Spanish.
 _FILLER = frozenset(
-    "an and are for in is me my near of on the to with about study studies trial trials "
-    "de des du el en la las le les los para pour un une".split()
+    "a an and are at can clinical do for how i in is join me my near of on the to what where with about "
+    "study studies trial trials "
+    "au aux avec clinique cliniques comment de des du en essai essais etude etudes faire je j l la le les "
+    "moi ou participer peux pour pres puis quoi rejoindre un une "
+    "cerca clinico clinicos como con del donde el ensayo ensayos estudio estudios hacer las los mi para "
+    "participar puedo que unirme yo".split()
 )
 
 _trigram: Optional[bool] = None  # whether pg_trgm is installed, asked once
@@ -35,21 +41,23 @@ async def _has_trigram(conn) -> bool:
     return _trigram
 
 
-def split_place(q: str) -> Tuple[Optional[str], str]:
-    """The code of the first country named in the query (longest names first), and the other words."""
+def _is_filler(word: str) -> bool:
+    plain = "".join(c for c in unicodedata.normalize("NFD", word.lower()) if not unicodedata.combining(c))
+    return plain in _FILLER
+
+
+def read_query(q: str) -> Tuple[Optional[str], str, str]:
+    """The code and the name of the first country in the query (longest names first), and the words
+    left without it and the filler words ("" if none)."""
+    code, country = None, ""
     for name in sorted(COUNTRY_CODES, key=len, reverse=True):
         pattern = rf"(?<!\w){re.escape(name)}(?!\w)"
         if re.search(pattern, q, re.IGNORECASE):
-            return COUNTRY_CODES[name], re.sub(pattern, " ", q, flags=re.IGNORECASE)
-    return None, q
-
-
-def without_filler(q: str) -> str:
-    """The query without its country name and filler words; the whole query if that leaves nothing."""
-    rest = re.sub(
-        r"\w+", lambda m: "" if m[0].lower() in _FILLER else m[0], split_place(q)[1],
-    )
-    return " ".join(rest.split()) if any(c.isalnum() for c in rest) else q
+            code, country = COUNTRY_CODES[name], name
+            q = re.sub(pattern, " ", q, flags=re.IGNORECASE)
+            break
+    rest = re.sub(r"\w+", lambda m: "" if _is_filler(m[0]) else m[0], q)
+    return code, country, " ".join(rest.split()) if any(c.isalnum() for c in rest) else ""
 
 
 def any_word(q: str) -> str:
@@ -69,13 +77,17 @@ class SearchModel:
         """The best matches of one block type and how many match. place, language and audience filter;
         the viewer only orders.
 
-        A country named in the query puts its blocks first; filler words ("trial", "the") are dropped.
+        A country named in the query puts its blocks first; filler words ("trial", "how") are dropped.
         Blocks with every remaining word (or a title close to them) come first. Only if there are
-        none, blocks with any of the words: "HIV pill trial Kenya" still finds the HIV trials."""
-        named_place = split_place(q)[0]
-        text = without_filler(q)
-        # A leading minus would mean "everything without this word"
-        for words in (re.sub(r"(?<!\S)-+", "", text), any_word(text)):
+        none, blocks with any of the words: "HIV pill trial Kenya" still finds the HIV trials.
+        With only a country left, the blocks placed there or naming it. With nothing left, none."""
+        named_place, country, text = read_query(q)
+        if text:
+            # A leading minus would mean "everything without this word"
+            passes = (re.sub(r"(?<!\S)-+", "", text), any_word(text))
+        else:
+            passes = (f'"{country}"',) if named_place else ()
+        for words in passes:
             if not words:
                 continue
             rows = await self._matching(
@@ -89,7 +101,9 @@ class SearchModel:
     async def _matching(
         self, block_type, words, text, named_place, viewer, limit, place, language, audience,
     ) -> Sequence[Any]:
-        if await _has_trigram(self.conn):
+        if not text:  # only a country: what is placed there counts as a match
+            title_match, similarity, title_arg = "($3::text IS NULL AND $7 = ANY(i.place_codes))", "0", None
+        elif await _has_trigram(self.conn):
             title_match, similarity, title_arg = "i.title % $3", "similarity(i.title, $3)", text
         else:
             title_match, similarity = "i.title ILIKE $3", "0"

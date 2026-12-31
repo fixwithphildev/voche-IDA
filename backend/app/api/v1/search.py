@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.api.dependencies.connections import get_connection
 from app.api.middleware.auth_middleware import auth_middleware_optional
-from app.models.search_model import GROUPS, SearchModel
+from app.models.search_model import GROUPS, SearchModel, read_query
 from app.models.topic_model import TopicModel
 from app.schemas.blocks import Audience, Language
 from app.schemas.search import SearchHit, SearchResults
@@ -36,7 +36,9 @@ def _hit(block_type: str, row: dict) -> SearchHit:
 @router.get("", response_model=SearchResults)
 async def search(
     q: str = Query("", description=f"Only the first {_MAX_QUERY} characters are used"),
-    place: Optional[str] = Query(None, max_length=20, description="A place code, such as KE or EAST_AFRICA"),
+    place: Optional[str] = Query(
+        None, max_length=20, pattern=r"^[A-Za-z0-9_\- ]*$", description="A place code, such as KE or EAST_AFRICA",
+    ),
     language: Optional[Language] = None,
     audience: Optional[Audience] = None,
     limit: int = Query(5, ge=1, le=20, description="Items in each group"),
@@ -47,8 +49,9 @@ async def search(
     q = _clean(q)
     place = (place or "").strip().upper() or None
     groups = []
-    # A single character or bare punctuation is not searched for
-    if len(q) >= 2 and any(c.isalnum() for c in q):
+    # A single character, bare punctuation or only filler words ("studies near me") are not searched for
+    named_place, _, words = read_query(q)
+    if len(q) >= 2 and (named_place or words):
         model = SearchModel(conn)
         viewer = await viewer_of(conn, current_user, place, language, audience)
         filters = {"place": place, "language": language.value if language else None}
