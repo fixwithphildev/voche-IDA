@@ -13,7 +13,8 @@ This file lists what the rest of the team needs to know before this branch is me
 | 1.3 | Search index and translation cache (migration 011) | Done |
 | 1.3 | Search API `GET /api/v1/search` | Done |
 | 1.3 | DeepL translation `GET /api/v1/translate` | Done |
-| 1.3 | Brand styling, search box, Main Door home page, English/French/Spanish/Arabic with right-to-left Arabic | Still to do |
+| 1.3 | VOCHE brand: logo, favicon, blue primary colour, Montserrat headings | Done |
+| 1.3 | Search box, Main Door home page, English/French/Spanish/Arabic with right-to-left Arabic | Still to do |
 | 1.4 | Queued until 1.1 to 1.3 are accepted | Not started |
 
 ## For the admin: database and hosting
@@ -62,7 +63,9 @@ Every change below is an addition; nothing of yours was removed or reworked.
 - **Audit log (`admin_service.py`, `system.py`, `AuditPanel.tsx`, `adminService.ts`).** New categories `topic` and `guide`. Every new staff route records its action and is listed in `RECORDED_AS`, so `test_acceptance_dev2::test_a_new_staff_route_must_say_what_it_records` passes.
 - **Requests page (`Requests.tsx`).** Reads `?topic_id=` from the address and passes it to the existing list call, so "See all" on a Topic page opens the filtered list. It also returns to page 1 when the topic changes.
 - **Requests in search and on Topic pages** are read only through `RequestModel(conn).listed(...)` with `audiences_for(user)`; visitors see `everyone` requests only.
-- **Coming with the brand task:** the site-wide primary colour changes to the VOCHE blue (a darker, readable shade for text and buttons; `#0096FF` only for the logo and large accents). Every page that uses the theme colour will change with it.
+- **Brand colour, site-wide (`index.css`, `ThemeContext.tsx`).** The primary colour is now the VOCHE blue on every page, yours included. Text and buttons use a darker blue (6.06:1 on white; 8.16:1 in dark mode); `#0096FF` is kept for the logo and large accents. `ThemeContext` used to set an emerald `--primary` inline for everyone, which hid `index.css`; it now sets colours inline only for a member who picked their own, so custom colours still work. `--secondary` and `--accent` are still set inline for everyone, so editing them in `index.css` has no effect.
+- **Logo.** `Navigation.tsx` shows `frontend/src/assets/brand/` logos (full colour in light mode, reversed in dark), and the old `ida.webp` logo is no longer used.
+- **Seen on your pages, not changed:** the "Post a Request" button on the Requests banner is slate on blue and hard to read, and the Messages page has very tight side padding on phones.
 
 ## Test baseline
 
