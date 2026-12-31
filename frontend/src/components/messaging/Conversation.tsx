@@ -44,18 +44,18 @@ function Bubble({ message, showSender, canDelete, onDelete, deleting }: {
       {showSender && !mine && (
         <span className="text-xs text-muted-foreground mb-0.5 px-1">{message.sender?.display_name ?? 'A member'}</span>
       )}
-      <div className="flex max-w-full items-center gap-1.5">
+      <div className={cn('flex max-w-full items-center gap-1.5', confirming && 'flex-wrap', confirming && mine && 'justify-end')}>
         {canDelete && !message.is_deleted && (
           confirming ? (
             <span className={cn('flex items-center gap-1 text-xs', !mine && 'order-last')}>
               <span>Delete?</span>
-              <button type="button" className="font-semibold text-destructive cursor-pointer hover:underline" disabled={deleting}
+              <button type="button" className="[@media(hover:none)]:p-2 font-semibold text-destructive cursor-pointer hover:underline" disabled={deleting}
                       onClick={() => { onDelete(); setConfirming(false); }}>Yes</button>
-              <button type="button" className="cursor-pointer hover:underline" onClick={() => setConfirming(false)}>No</button>
+              <button type="button" className="[@media(hover:none)]:p-2 cursor-pointer hover:underline" onClick={() => setConfirming(false)}>No</button>
             </span>
           ) : (
             <button type="button" aria-label="Delete this message" onClick={() => setConfirming(true)}
-                    className={cn('p-1 rounded text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:text-destructive cursor-pointer', !mine && 'order-last')}>
+                    className={cn('p-1 rounded text-muted-foreground opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 [@media(hover:none)]:p-2 hover:text-destructive cursor-pointer', !mine && 'order-last')}>
               <Trash2 size={14} />
             </button>
           )
@@ -70,7 +70,7 @@ function Bubble({ message, showSender, canDelete, onDelete, deleting }: {
           {missing > 0 && <p className="italic">{count(missing, 'file')} deleted with the account of who sent {missing === 1 ? 'it' : 'them'}</p>}
         </div>
         {!mine && !message.is_deleted && (
-          <span className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+          <span className="opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity">
             <ReportButton type="message" id={message.id} iconOnly />
           </span>
         )}
@@ -266,7 +266,7 @@ export function Conversation({ chatId, myId, onBack }: ConversationProps) {
           </button>
         )}
         <div className="min-w-[min(140px,100%)] flex-1 pr-2">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <h2 className="min-w-0 line-clamp-2 break-words font-semibold">{chatName(data, myId)}</h2>
             {other && <TrustBadge label={other.trust_label} />}
           </div>
