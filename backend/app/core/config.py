@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     # ClinicalTrials.gov sync (off by default so local runs and tests never call the API)
     trial_sync_enabled: bool = False
     trial_sync_conditions: str = "HIV,Tuberculosis,Malaria"
-    trial_sync_max_per_condition: int = 100
+    trial_sync_max_per_condition: int = 1000
 
     model_config = SettingsConfigDict(
         env_file=".env",

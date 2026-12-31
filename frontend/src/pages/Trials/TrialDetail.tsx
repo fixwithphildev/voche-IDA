@@ -17,10 +17,12 @@ import {
   ShieldCheck,
   Activity,
   FlaskConical,
+  ExternalLink,
 } from "lucide-react";
 import { trialService } from "../../services/trialService";
 import { useTrialById } from "../../hooks/useTrialById";
 import { useTrials } from "../../hooks/useTrials";
+import { countriesOf, sourceOf } from "../../utils/trials";
 import { EligibilityScreenerModal } from "../../components/trials/EligibilityScreenerModal";
 import { ReferPatientModal } from "../../components/trials/ReferPatientModal";
 import { DigitalConsentModal } from "../../components/trials/DigitalConsentModal";
@@ -39,7 +41,7 @@ export default function TrialDetail() {
 
   const { data: trial, isLoading, error } = useTrialById(id);
   usePageTitle(trial?.title);
-  const { data: allTrials = [] } = useTrials();
+  const { data: sameDisease = [] } = useTrials({ disease: trial?.disease_area, limit: 3 }, !!trial);
 
   const { toggleSave, isSaved: getIsSaved } = useSaveTrial();
   const isSaved = getIsSaved(id ?? "");
@@ -133,13 +135,16 @@ export default function TrialDetail() {
     );
   }
 
-  const relatedTrials = allTrials
-    .filter(
-      (t) =>
-        t.trial_id !== trial.trial_id &&
-        t.disease_area === trial.disease_area
-    )
-    .slice(0, 2);
+  const relatedTrials = sameDisease.filter((t) => t.trial_id !== trial.trial_id).slice(0, 2);
+
+  const source = sourceOf(trial);
+  // Nobody on VOCHE gets the requests of an imported trial, so people go to its own page, with the contacts
+  const outsidePage = trial.on_voche === false ? source?.url : undefined;
+  const isLongSummary = (trial.summary?.length ?? 0) > 300;
+  const citiesIn = (country: string) => {
+    const cities = [...new Set((trial.sites ?? []).filter((site) => site.country === country).map((site) => site.city))];
+    return cities.slice(0, 8).join(", ") + (cities.length > 8 ? ` and ${cities.length - 8} more` : "");
+  };
 
   return (
     <div className="container mx-auto p-4 md:p-8 space-y-6 animate-in fade-in duration-500">
@@ -156,30 +161,36 @@ export default function TrialDetail() {
 
       <PageHeader
         title={trial.title}
-        description={trial.summary || ""} 
+        description={isLongSummary ? "" : trial.summary || ""}
         badgeText={`${trial.disease_area} • ${trial.phase}`} 
         className="mb-8"
         action={
           <div className="flex flex-col sm:flex-row gap-3 min-w-[200px] justify-center sm:justify-end">
-            {isVerifiedHcp && ["Recruiting", "Not yet recruiting"].includes(trial.status) && (
+            {isVerifiedHcp && !outsidePage && ["Recruiting", "Not yet recruiting"].includes(trial.status) && (
               <ReferPatientModal trialId={trial.trial_id ?? id!}>
                 <Button variant="hero" className="font-semibold h-12 px-6 cursor-pointer">
                   Refer a Patient
                 </Button>
               </ReferPatientModal>
             )}
-            <Button
-              variant="hero"
-              className="font-semibold h-12 px-6 cursor-pointer"
-              onClick={handleConnect}
-              disabled={isConnected || isConnecting}
-            >
-              {isConnected ? (
-                <><CheckCircle2 size={18} className="mr-2" /> Request Pending</>
-              ) : (
-                "Connect with Trial"
-              )}
-            </Button>
+            {outsidePage ? (
+              <Button asChild variant="hero" className="font-semibold h-12 px-6">
+                <a href={outsidePage} target="_blank" rel="noreferrer">See how to join <ExternalLink size={18} className="ml-2" aria-hidden /></a>
+              </Button>
+            ) : (
+              <Button
+                variant="hero"
+                className="font-semibold h-12 px-6 cursor-pointer"
+                onClick={handleConnect}
+                disabled={isConnected || isConnecting}
+              >
+                {isConnected ? (
+                  <><CheckCircle2 size={18} className="mr-2" /> Request Pending</>
+                ) : (
+                  "Connect with Trial"
+                )}
+              </Button>
+            )}
             <Button
               variant="outline"
               className={`h-12 px-4 rounded-xl border transition-colors cursor-pointer ${
@@ -213,6 +224,7 @@ export default function TrialDetail() {
               <Activity size={20} className="text-primary-color" />
               Overview
             </h2>
+            {isLongSummary && <p className="mb-6 leading-relaxed text-foreground/90 whitespace-pre-line break-words">{trial.summary}</p>}
             <div className="grid sm:grid-cols-2 gap-6">
               <div className="flex items-start gap-4 p-4 bg-muted/30 rounded-xl border border-transparent hover:border-primary/20 transition-colors">
                 <Building className="text-primary-color mt-1" size={20} />
@@ -225,7 +237,7 @@ export default function TrialDetail() {
                 <MapPin className="text-primary-color mt-1" size={20} />
                 <div>
                   <div className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-1">Location</div>
-                  <div className="font-medium">{trial.countries?.[0] || "Not specified"}</div>
+                  <div className="font-medium">{countriesOf(trial) || "Not specified"}</div>
                 </div>
               </div>
               <div className="flex items-start gap-4 p-4 bg-muted/30 rounded-xl border border-transparent hover:border-primary/20 transition-colors">
@@ -252,8 +264,12 @@ export default function TrialDetail() {
               </div>
             </div>
 
-            {/* Enrollment Progress */}
-            {(() => {
+            {/* Enrollment Progress. The register an imported trial comes from doesn't say how many people joined */}
+            {source ? (!!trial.max_enrollment && (
+              <p className="mt-8 pt-6 border-t border-dashed text-sm text-muted-foreground">
+                This trial is looking for <span className="font-bold text-primary-color">{trial.max_enrollment.toLocaleString("en")}</span> people in total.
+              </p>
+            )) : (() => {
               const currentEnrollment = trial.enrollment_count ?? trial.enrollment ?? 0;
               return (
                 <div className="mt-8 pt-6 border-t border-dashed">
@@ -286,7 +302,7 @@ export default function TrialDetail() {
                 Eligibility Criteria
               </h2>
               <div className="p-4 bg-muted/20 rounded-xl border border-muted">
-                <p className="text-foreground/90 leading-relaxed whitespace-pre-line">
+                <p className="text-foreground/90 leading-relaxed whitespace-pre-line break-words">
                   {trial.eligibility_criteria}
                 </p>
               </div>
@@ -307,8 +323,8 @@ export default function TrialDetail() {
                 <p className="text-muted-foreground mb-8 max-w-md mx-auto">
                   Answer a few questions to see if you might be a good fit for this clinical trial.
                 </p>
-                <EligibilityScreenerModal trialId={trial.trial_id ?? id!} rules={rules} onConnect={handleConnect}
-                  onEnroll={trial.status === "Recruiting" && (!user || user.user_type === "patient") ? handleEnroll : undefined}>
+                <EligibilityScreenerModal trialId={trial.trial_id ?? id!} rules={rules} onConnect={handleConnect} outsidePage={outsidePage}
+                  onEnroll={!outsidePage && trial.status === "Recruiting" && (!user || user.user_type === "patient") ? handleEnroll : undefined}>
                   <Button
                     size="lg"
                     className="shadow-md rounded-xl px-8 cursor-pointer"
@@ -343,7 +359,7 @@ export default function TrialDetail() {
                     </div>
                     <div>
                       <div className="font-bold text-lg">{country}</div>
-                      <div className="text-sm text-muted-foreground">Research Site</div>
+                      <div className="text-sm text-muted-foreground">{citiesIn(country) || "Research Site"}</div>
                     </div>
                   </div>
                   <Badge className="bg-success text-success-foreground hover:bg-success/90 h-7 px-3">
@@ -363,22 +379,38 @@ export default function TrialDetail() {
               <div className="space-y-1">
                 <div className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Primary Contact</div>
                 {/* ── UPDATED: trial.contact may be null in API */}
-                <div className="font-medium">{trial.contact || "Contact via trial coordinator"}</div>
+                <div className="font-medium">
+                  {trial.contact || (outsidePage ? `The names and phone numbers are on ${source?.name}.` : "Contact via trial coordinator")}
+                </div>
               </div>
             </div>
-            <Button 
-              className="w-full font-bold h-11 rounded-xl shadow-sm cursor-pointer" 
-              onClick={() => {
-                if (!isAuthenticated) {
-                  openAuthModal("Sign in to your Voche account to contact the trial team.");
-                  return;
-                }
-                handleConnect();
-              }} 
-              disabled={isConnected}
-            >
-              {isConnected ? "Request Sent" : "Contact Trial Team"}
-            </Button>
+            {outsidePage ? (
+              <Button asChild className="w-full font-bold h-11 rounded-xl shadow-sm">
+                <a href={outsidePage} target="_blank" rel="noreferrer">See the contacts <ExternalLink size={16} className="ml-2" aria-hidden /></a>
+              </Button>
+            ) : (
+              <Button 
+                className="w-full font-bold h-11 rounded-xl shadow-sm cursor-pointer" 
+                onClick={() => {
+                  if (!isAuthenticated) {
+                    openAuthModal("Sign in to your Voche account to contact the trial team.");
+                    return;
+                  }
+                  handleConnect();
+                }} 
+                disabled={isConnected}
+              >
+                {isConnected ? "Request Sent" : "Contact Trial Team"}
+              </Button>
+            )}
+            {source && (
+              <p className="mt-4 text-sm text-muted-foreground">
+                Source: {source.url ? <a href={source.url} target="_blank" rel="noreferrer" className="text-primary-color hover:underline">{source.name}</a> : source.name}
+                {trial.nct_id && `, study ${trial.nct_id}`}
+                {trial.last_synced_at && `, last checked on ${new Date(trial.last_synced_at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`}.
+                {" "}VOCHE does not run or check this trial. Talk to your doctor before you join one.
+              </p>
+            )}
           </Card>
 
           {/* Related Trials */}
@@ -397,7 +429,7 @@ export default function TrialDetail() {
                       </Badge>
                       <ChevronRight size={16} className="text-muted-foreground group-hover:text-primary-color transition-colors group-hover:translate-x-1 duration-200" />
                     </div>
-                    <div className="font-bold text-sm line-clamp-2 leading-snug group-hover:text-primary-color transition-colors">
+                    <div className="font-bold text-sm line-clamp-2 break-words leading-snug group-hover:text-primary-color transition-colors">
                       {relatedTrial.title}
                     </div>
                   </Link>

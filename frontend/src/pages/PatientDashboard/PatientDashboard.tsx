@@ -71,8 +71,7 @@ export default function PatientDashboard() {
   const { user, isAuthenticated, isLoading, isProfileComplete } = useAuth();
 
   const { savedTrialIds } = useSavedTrials();
-  // shortcut: saved trials are matched against the first 100 trials; use the saved-trials endpoint's details when lists grow past that
-  const { data: allTrials = [] } = useTrials({ limit: 100 });
+  const { data: myTrials = [] } = useTrials({ saved: true, limit: 100 }, savedTrialIds.length > 0);
   const { toggleSave } = useSaveTrial();
 
   const queryClient = useQueryClient();
@@ -149,7 +148,7 @@ export default function PatientDashboard() {
   });
 
   // Derived state for saved trials
-  const savedTrials = allTrials.filter(trial => savedTrialIds.includes(trial.trial_id));
+  const savedTrials = myTrials.filter(trial => savedTrialIds.includes(trial.trial_id)); // one that was just taken off goes at once
 
   const handleSave = async () => {
     try {

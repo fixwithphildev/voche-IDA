@@ -25,7 +25,7 @@ export function PageHeader({ title, description, badgeText, action, className }:
                             {badgeText}
                         </div>
                     )}
-                    <h1 className="text-3xl md:text-4xl font-semibold tracking-tight text-white">{title}</h1>
+                    <h1 className="text-3xl md:text-4xl font-semibold tracking-tight break-words text-white">{title}</h1>
                     <p className="text-white/90 text-lg leading-relaxed">
                         {description}
                     </p>

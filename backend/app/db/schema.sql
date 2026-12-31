@@ -323,7 +323,7 @@ CREATE TABLE clinical_trials (
     trial_id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     
     -- Trial Identifiers
-    nct_id VARCHAR(50) UNIQUE,                    -- ClinicalTrials.gov NCT ID
+    nct_id VARCHAR(50) UNIQUE,                    -- study number in the register, such as NCT01234567
     
     -- Trial Description  
     title VARCHAR(500) NOT NULL,
@@ -343,7 +343,7 @@ CREATE TABLE clinical_trials (
     eligibility_rules JSONB NOT NULL DEFAULT '{}', -- min_age, max_age, gender, conditions, inclusion_list, exclusion_list
 
     -- Sync
-    sync_source VARCHAR(50) NOT NULL DEFAULT 'manual', -- manual, clinicaltrials_gov
+    sync_source VARCHAR(50) NOT NULL DEFAULT 'manual', -- manual, or the name of a TrialSource such as clinicaltrials_gov
     last_synced_at TIMESTAMPTZ,
     managed_by_id UUID REFERENCES users(id) ON DELETE SET NULL, -- verified HCP who runs the trial (migration 007)
     

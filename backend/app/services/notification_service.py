@@ -241,14 +241,23 @@ class NotificationService:
         CENTRAL COPY: Map enum key to title/message.
         Everything user-facing is defined HERE.
         """
+        trial_count = data.get("count", 1)
         m = {
             # Clinical
             NotificationType.TRIAL_MATCH: {
+                "title": "New trials for you 🔬",
+                "message": f"{trial_count} new trials match your profile. You can see them on the trials page.",
+                "link": "/trials",
+            } if trial_count > 1 else {
                 "title": "New Trial Match Found 🔬",
                 "message": f"Good news! A new trial matches your profile: {data.get('trial_title')}",
                 "link": f"/trials/{data.get('trial_id')}",
             },
             NotificationType.TRIAL_ALERT: {
+                "title": "Clinical Trial Alert",
+                "message": f"{trial_count} new trials match your trial alerts. You can see them on the trials page.",
+                "link": "/trials",
+            } if trial_count > 1 else {
                 "title": "Clinical Trial Alert",
                 "message": f"Update for trial {data.get('trial_title')}: {data.get('reason')}",
                 "link": f"/trials/{data.get('trial_id')}",

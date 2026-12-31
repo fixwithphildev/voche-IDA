@@ -1,18 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
-import { trialService } from '../services/trialService';
-
-interface TrialFilters {
-  search?: string;
-  disease?: string;
-  phase?: string;
-  status?: string;
-  location?: string;
-  sponsor?: string;
-  page?: number;
-  limit?: number;
-  sort_by?: string;
-  eligibleForMe?: boolean;
-}
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { trialService, type TrialFilters } from '../services/trialService';
 
 export function useTrials(filters: TrialFilters = {}, enabled = true) {
   return useQuery({
@@ -21,4 +8,18 @@ export function useTrials(filters: TrialFilters = {}, enabled = true) {
     enabled,
     retry: false
   });
+}
+
+/** One page of the search, with the number of all trials found. The old page stays until the next one is there. */
+export function useTrialPage(filters: TrialFilters) {
+  return useQuery({
+    queryKey: ['trials', 'page', filters],
+    queryFn: () => trialService.getTrialPage(filters),
+    placeholderData: keepPreviousData,
+    retry: false,
+  });
+}
+
+export function useTrialOverview() {
+  return useQuery({ queryKey: ['trials', 'overview'], queryFn: trialService.getOverview });
 }

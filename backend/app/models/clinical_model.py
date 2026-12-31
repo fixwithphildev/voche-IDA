@@ -3,6 +3,34 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from app.models.base_model import DBModel
 
+# Short and other names people type for a country, and the name the trial register uses
+COUNTRY_NAMES = {
+    "us": "United States", "usa": "United States", "u.s.": "United States", "america": "United States",
+    "united states of america": "United States",
+    "uk": "United Kingdom", "u.k.": "United Kingdom", "great britain": "United Kingdom", "england": "United Kingdom",
+    "ivory coast": "Côte d’Ivoire", "cote d'ivoire": "Côte d’Ivoire", "côte d'ivoire": "Côte d’Ivoire",
+    "drc": "Democratic Republic of the Congo", "dr congo": "Democratic Republic of the Congo",
+    "swaziland": "Eswatini", "burma": "Myanmar", "korea": "South Korea", "holland": "Netherlands", "czechia": "Czech Republic",
+}
+
+# Everything the search box looks through, so that "malaria Kenya" finds the malaria trials in Kenya
+SEARCH_TEXT = """to_tsvector('english', concat_ws(' ', t.title, t.summary, t.disease_area, t.metadata->'areas',
+    t.eligibility_rules->'conditions', t.sponsor, t.nct_id, t.countries,
+    (SELECT string_agg(DISTINCT s.city, ' ') FROM trial_sites s WHERE s.trial_id = t.trial_id)))"""
+
+# Someone on VOCHE gets the requests of this trial. An imported trial has nobody here until an admin assigns a manager
+ON_VOCHE = "(t.managed_by_id IS NOT NULL OR t.sync_source = 'manual')"
+
+
+def area_matches(text: str) -> str:
+    """
+    SQL: does the trial t concern this disease? Both ways round, because a profile says "HIV/AIDS" where the
+    trial says "HIV", and an alert says "Cancer" where the trial says "Breast Cancer".
+    """
+    return f"""(EXISTS (
+        SELECT 1 FROM jsonb_array_elements_text(COALESCE(t.metadata->'areas', '[]'::jsonb) || jsonb_build_array(t.disease_area)) AS a_(area)
+        WHERE area ILIKE '%' || NULLIF({text}, '') || '%' OR {text} ILIKE '%' || NULLIF(area, '') || '%'))"""
+
 
 class ClinicalModel(DBModel):
     """
@@ -30,6 +58,8 @@ class ClinicalModel(DBModel):
         include_drafts: bool = False,
         match_conditions: Optional[List[str]] = None,
         match_country: Optional[str] = None,
+        saved: bool = False,
+        on_voche: bool = False,
     ) -> Dict[str, Any]:
         params = []
         def add_param(value: Any) -> str:
@@ -41,13 +71,14 @@ class ClinicalModel(DBModel):
 
         if keyword_val:
             kw_ph = add_param(keyword_val)
+            name_ph = add_param(COUNTRY_NAMES.get(keyword_val.lower(), keyword_val))
             where_conditions.append(
-                f"to_tsvector('english', t.title || ' ' || COALESCE(t.summary, '')) @@ plainto_tsquery('english', {kw_ph})"
+                f"{SEARCH_TEXT} @@ (plainto_tsquery('english', {kw_ph}) || plainto_tsquery('english', {name_ph}))"
             )
 
         if disease_areas:
             da_ph = add_param(disease_areas)
-            where_conditions.append(f"t.disease_area = ANY({da_ph})")
+            where_conditions.append(f"EXISTS (SELECT 1 FROM unnest({da_ph}::text[]) wanted WHERE {area_matches('wanted')})")
 
         if phases:
             ph_ph = add_param(phases)
@@ -58,14 +89,14 @@ class ClinicalModel(DBModel):
             where_conditions.append(f"t.status = ANY({st_ph})")
 
         if location:
-            loc_val = f"%{location}%"
-            loc_ph = add_param(loc_val)
+            place = location.strip()
+            full_name = COUNTRY_NAMES.get(place.lower())
+            # "US" is also a part of "Russia" and "Australia", so a short name counts only as a whole
+            loc_ph = add_param([full_name, place] if full_name else [f"%{place}%"])
             where_conditions.append(
-                f"""EXISTS (
-                    SELECT 1 FROM trial_sites ts
-                    WHERE ts.trial_id = t.trial_id
-                    AND (ts.country ILIKE {loc_ph} OR ts.city ILIKE {loc_ph})
-                )"""
+                f"""(EXISTS (SELECT 1 FROM jsonb_array_elements_text(COALESCE(t.countries, '[]'::jsonb)) AS c(country) WHERE country ILIKE ANY({loc_ph}))
+                     OR EXISTS (SELECT 1 FROM trial_sites ts WHERE ts.trial_id = t.trial_id
+                                AND (ts.country ILIKE ANY({loc_ph}) OR ts.city ILIKE ANY({loc_ph}))))"""
             )
 
         if sponsor:
@@ -75,16 +106,23 @@ class ClinicalModel(DBModel):
         if not include_drafts:
             where_conditions.append("t.status <> 'Draft'")
 
+        if saved:
+            where_conditions.append(
+                f"EXISTS (SELECT 1 FROM trial_saves mine WHERE mine.trial_id = t.trial_id AND mine.user_id = {add_param(user_id)})"
+            )
+        if on_voche:
+            where_conditions.append(ON_VOCHE)
+
         # "Eligible for me": trial condition matches the patient's condition/interests,
         # and the trial runs in the patient's country.
         if match_conditions:
-            mc_ph = add_param([f"%{c}%" for c in match_conditions])
-            where_conditions.append(f"t.disease_area ILIKE ANY({mc_ph})")
+            mc_ph = add_param(match_conditions)
+            where_conditions.append(f"EXISTS (SELECT 1 FROM unnest({mc_ph}::text[]) mine WHERE {area_matches('mine')})")
         if match_country:
-            ctry_ph = add_param(match_country)
+            ctry_ph = add_param([match_country, COUNTRY_NAMES.get(match_country.strip().lower(), match_country)])
             where_conditions.append(
-                f"""(t.countries ? {ctry_ph} OR EXISTS (
-                    SELECT 1 FROM trial_sites ts WHERE ts.trial_id = t.trial_id AND ts.country ILIKE {ctry_ph}
+                f"""(t.countries ?| {ctry_ph}::text[] OR EXISTS (
+                    SELECT 1 FROM trial_sites ts WHERE ts.trial_id = t.trial_id AND ts.country ILIKE ANY({ctry_ph})
                 ))"""
             )
 
@@ -115,12 +153,11 @@ class ClinicalModel(DBModel):
 
         if sort_by == "relevance" and keyword_val:
             order_by = "ORDER BY rank DESC, t.created_at DESC"
-        elif sort_by == "newest":
-            order_by = "ORDER BY t.created_at DESC"
         elif sort_by == "enrollment":
             order_by = "ORDER BY t.enrollment DESC NULLS LAST"
         else:
             order_by = "ORDER BY t.created_at DESC"
+        order_by += ", t.trial_id"  # a fixed order, or a trial could be on two pages and another on none
 
         offset = (page - 1) * limit
         offset_ph = add_param(offset)
@@ -142,6 +179,11 @@ class ClinicalModel(DBModel):
                 t.phase,
                 t.status,
                 t.disease_area,
+                t.sponsor,
+                LEFT(t.summary, 600) AS summary,
+                t.start_date,
+                t.estimated_completion,
+                t.sync_source,
                 ARRAY(SELECT jsonb_array_elements_text(t.countries)) AS countries,
                 {location_agg},
                 t.enrollment AS enrollment_count,
@@ -171,6 +213,27 @@ class ClinicalModel(DBModel):
             "limit": limit,
             "pages": pages,
         }
+
+    async def get_overview(self) -> Dict[str, Any]:
+        """The numbers above the search, and the diseases to choose from."""
+        areas = await self.conn.fetch(
+            """
+            SELECT area AS name, COUNT(*) AS trials
+            FROM clinical_trials t
+            CROSS JOIN LATERAL jsonb_array_elements_text(COALESCE(t.metadata->'areas', jsonb_build_array(t.disease_area))) AS a_(area)
+            WHERE t.status <> 'Draft'
+            GROUP BY area ORDER BY trials DESC, name LIMIT 100
+            """
+        )
+        numbers = await self.conn.fetchrow(
+            """
+            SELECT COUNT(DISTINCT t.trial_id) AS trials, COUNT(DISTINCT country) AS countries
+            FROM clinical_trials t
+            LEFT JOIN LATERAL jsonb_array_elements_text(COALESCE(t.countries, '[]'::jsonb)) AS c(country) ON TRUE
+            WHERE t.status <> 'Draft'
+            """
+        )
+        return {**dict(numbers), "areas": [dict(r) for r in areas]}
 
     # ------------------------------------------------------------------
     # 2. GET TRIAL BY ID
@@ -205,6 +268,9 @@ class ClinicalModel(DBModel):
                 t.estimated_completion,
                 t.contact,
                 t.metadata,
+                t.sync_source,
+                t.last_synced_at,
+                {ON_VOCHE} AS on_voche,
                 t.created_at,
                 t.last_updated AS updated_at,
                 {saved_expr} AS is_saved,

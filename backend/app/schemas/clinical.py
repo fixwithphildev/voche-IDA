@@ -39,6 +39,12 @@ class TrialSummary(BaseModel):
     id: UUID = Field(..., alias="trial_id")
     countries: List[str] = []
     title: str
+    summary: Optional[str] = None  # the first part
+    disease_area: Optional[str] = None
+    sponsor: Optional[str] = None
+    start_date: Optional[date] = None
+    estimated_completion: Optional[date] = None
+    sync_source: str = "manual"
     phase: Optional[str]
     status: Optional[str]
     location: Optional[str]             
@@ -69,12 +75,27 @@ class TrialDetail(BaseModel):
     contact: Optional[str] = None
     metadata: Dict[str, Any] = {}
     sites: List[TrialSite] = []
-    
+    sync_source: str = "manual"  # manual, or the register it was imported from
+    last_synced_at: Optional[datetime] = None
+    on_voche: bool = True  # someone on VOCHE gets the requests of this trial
+
     # Computed / Derived
     location: Optional[str] = None
     is_saved: bool = False  # If user is authenticated
 
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+
+class TrialArea(BaseModel):
+    name: str
+    trials: int
+
+
+class TrialOverview(BaseModel):
+    """GET /trials/overview"""
+    trials: int
+    countries: int
+    areas: List[TrialArea]  # most trials first
 
 
 class SavedTrialItem(BaseModel):

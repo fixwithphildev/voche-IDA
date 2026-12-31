@@ -5,6 +5,7 @@ import { useSpaces } from '../../hooks/useCommunitySpaces';
 import { useCalendar, useFeed } from '../../hooks/useHome';
 import { useNotificationFeed } from '../../hooks/useNotifications';
 import { useTrials } from '../../hooks/useTrials';
+import { countriesOf } from '../../utils/trials';
 import type { CalendarEvent } from '../../services/homeService';
 import type { ClinicalTrial, User } from '../../types/db';
 import { dashboardPathFor } from '../../utils/dashboard';
@@ -208,7 +209,7 @@ function LatestNotifications() {
   );
 }
 
-const placeOf = (trial: ClinicalTrial) => trial.location || trial.countries?.slice(0, 2).join(', ');
+const placeOf = (trial: ClinicalTrial) => countriesOf(trial) || trial.location;
 
 /** Nothing at all while there is none. */
 function LatestTrials() {

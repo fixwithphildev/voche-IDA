@@ -12,23 +12,32 @@ import type {
   PaginatedResponse,
   ScreeningAnswers,
   ScreeningResult,
+  TrialOverview,
   TrialPhase,
 } from '../types/db';
 
+export interface TrialFilters {
+  search?: string;
+  disease?: string;
+  phase?: string;
+  status?: string;
+  location?: string;
+  sponsor?: string;
+  page?: number;
+  limit?: number;
+  sort_by?: string;
+  eligibleForMe?: boolean;
+  saved?: boolean;
+  onVoche?: boolean; // only trials whose team is on VOCHE, not the imported ones
+}
+
 export const trialService = {
 
-  async getTrials(filters: { 
-    search?: string; 
-    disease?: string; 
-    phase?: string;
-    status?: string;
-    location?: string;
-    sponsor?: string;
-    page?: number;
-    limit?: number;
-    sort_by?: string;
-    eligibleForMe?: boolean;
-  } = {}): Promise<ClinicalTrial[]> {
+  async getTrials(filters: TrialFilters = {}): Promise<ClinicalTrial[]> {
+    return (await trialService.getTrialPage(filters)).items ?? [];
+  },
+
+  async getTrialPage(filters: TrialFilters = {}): Promise<PaginatedResponse<ClinicalTrial>> {
     const urlParams = new URLSearchParams();
     
     if (filters.search) urlParams.append('keyword', filters.search);
@@ -42,12 +51,18 @@ export const trialService = {
     if (filters.limit) urlParams.append('limit', String(filters.limit));
     if (filters.sort_by) urlParams.append('sort_by', filters.sort_by);
     if (filters.eligibleForMe) urlParams.append('eligible_for_me', 'true');
+    if (filters.saved) urlParams.append('saved', 'true');
+    if (filters.onVoche) urlParams.append('on_voche', 'true');
 
     const response = await apiClient.get<PaginatedResponse<ClinicalTrial>>(
       CLINICAL.TRIALS,
       { params: urlParams }
     );
-    return response.data?.items ?? [];
+    return response.data;
+  },
+
+  async getOverview(): Promise<TrialOverview> {
+    return (await apiClient.get<TrialOverview>(CLINICAL.TRIAL_OVERVIEW)).data;
   },
 
   async getById(id: string): Promise<ClinicalTrial> {

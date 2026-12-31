@@ -22,7 +22,8 @@ import {
   SelectValue,
 } from "../../components/ui/select";
 
-import { useTrials } from "../../hooks/useTrials";
+import { useTrialOverview, useTrialPage } from "../../hooks/useTrials";
+import { countriesOf } from "../../utils/trials";
 import { useSaveTrial } from "../../hooks/useSaveTrial";
 
 import {
@@ -38,11 +39,6 @@ import {
   Clock,
   BellPlus,
 } from "lucide-react";
-
-const DISEASE_OPTIONS = [
-  "all", "HIV", "Cancer", "Diabetes",
-  "Cardiovascular", "Alzheimer's", "Lung Cancer", "Breast Cancer",
-];
 
 const PHASE_OPTIONS = [
   "all", "Phase 1", "Phase 2", "Phase 3", "Phase 4", "Post-Market",
@@ -67,7 +63,7 @@ export default function Trials() {
   const [sponsorQuery, setSponsorQuery] = useState("");
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 5;
+  const itemsPerPage = 10;
 
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
   const [debouncedLocationQuery, setDebouncedLocationQuery] = useState("");
@@ -94,11 +90,8 @@ export default function Trials() {
     return () => clearTimeout(handler);
   }, [sponsorQuery]);
 
-  const {
-    data: trials = [],
-    isLoading,
-    error,
-  } = useTrials({
+  const { data: overview } = useTrialOverview();
+  const { data: found, isLoading, error } = useTrialPage({
     search: debouncedSearchQuery,
     disease: selectedDisease,
     phase: selectedPhase,
@@ -106,16 +99,12 @@ export default function Trials() {
     location: debouncedLocationQuery,
     sponsor: debouncedSponsorQuery,
     eligibleForMe: isAuthenticated && eligibleForMe,
-    // shortcut: one request of up to 100 trials, paged in the browser; switch to server paging when lists grow past that
-    limit: 100,
+    page: currentPage,
+    limit: itemsPerPage,
   });
-  const countryCount = new Set(trials.flatMap((t) => t.countries ?? [])).size;
-
-  const totalPages = Math.ceil(trials.length / itemsPerPage);
-  const paginatedTrials = trials.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage,
-  );
+  const trials = found?.items ?? [];
+  const total = found?.total ?? 0;
+  const totalPages = found?.pages ?? 0;
 
   const handlePageChange = (page: number) => {
     if (page > 0 && page <= totalPages) {
@@ -129,7 +118,7 @@ export default function Trials() {
       <PageHeader
         title="Clinical Trial Navigator"
         description="Discover clinical trials that match your profile."
-        badgeText={`${trials.length} Active Trials`}
+        badgeText={overview && `${overview.trials} ${overview.trials === 1 ? 'trial' : 'trials'}`}
         action={
           <div className="hidden md:block">
             <div className="w-20 h-20 bg-white/20 rounded-full flex items-center justify-center backdrop-blur-md shadow-lg">
@@ -146,7 +135,7 @@ export default function Trials() {
             <Search className="absolute left-4 top-3.5 h-4 w-4 text-muted-foreground" />
             <Input
               aria-label="Search trials"
-              placeholder="Search trials by disease, title, or location..."
+              placeholder="Search by disease, title or place, for example: malaria Kenya"
               value={searchQuery}
               onChange={(e) => {
                 setSearchQuery(e.target.value);
@@ -168,10 +157,9 @@ export default function Trials() {
                 <SelectValue placeholder="Disease Area" />
               </SelectTrigger>
               <SelectContent>
-                {DISEASE_OPTIONS.map((disease) => (
-                  <SelectItem key={disease} value={disease}>
-                    {disease === "all" ? "All Diseases" : disease}
-                  </SelectItem>
+                <SelectItem value="all">All Diseases</SelectItem>
+                {overview?.areas.map(({ name, trials: count }) => (
+                  <SelectItem key={name} value={name}>{name} ({count})</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -299,9 +287,9 @@ export default function Trials() {
       {/* Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
-          { label: "Total Trials", value: trials.length, color: "text-foreground" },
-          { label: "Disease Areas", value: DISEASE_OPTIONS.length - 1, color: "text-teal-color" },
-          { label: "Countries", value: countryCount, color: "text-purple-color" },
+          { label: "Trials Found", value: total, color: "text-foreground" },
+          { label: "Disease Areas", value: overview?.areas.length ?? 0, color: "text-teal-color" },
+          { label: "Countries", value: overview?.countries ?? 0, color: "text-purple-color" },
           { label: "Saved Trials", value: savedTrials.length, color: "text-coral-text" },
         ].map((stat, i) => (
           <Card key={i} className="p-5 text-center rounded-xl border-0">
@@ -311,7 +299,7 @@ export default function Trials() {
         ))}
       </div>
 
-      <p role="status" className="sr-only">{isLoading || error ? "" : `${trials.length} ${trials.length === 1 ? 'trial' : 'trials'} found`}</p>
+      <p role="status" className="sr-only">{isLoading || error ? "" : `${total} ${total === 1 ? 'trial' : 'trials'} found`}</p>
 
       {/* Loading state */}
       {isLoading ? (
@@ -365,7 +353,7 @@ export default function Trials() {
         </Card>
       ) : (
         <div className="space-y-4">
-          {paginatedTrials.map((trial) => (
+          {trials.map((trial) => (
             <Card
               key={trial.trial_id} 
               className="group p-6 hover:shadow-xl transition-all duration-300 cursor-pointer border-transparent hover:border-primary/20"
@@ -405,10 +393,10 @@ export default function Trials() {
                   </div>
 
                   <div>
-                    <h2 className="text-xl font-bold mb-2 group-hover:text-primary transition-colors">
+                    <h2 className="text-xl font-bold mb-2 break-words group-hover:text-primary transition-colors">
                       <CardLink to={`/trials/${trial.trial_id}`}>{trial.title}</CardLink>
                     </h2>
-                    <p className="text-muted-foreground leading-relaxed">
+                    <p className="text-muted-foreground leading-relaxed line-clamp-3">
                       {trial.summary || "No description available."} 
                     </p>
                   </div>
@@ -427,7 +415,7 @@ export default function Trials() {
                         <div>
                           <span className="text-xs font-semibold text-muted-foreground uppercase block">Location</span>
                           <span className="font-medium">
-                            {trial.countries?.[0] || "Not specified"} 
+                            {countriesOf(trial) || "Not specified"}
                           </span>
                         </div>
                       </div>
@@ -493,7 +481,12 @@ export default function Trials() {
                     <FileText size={16} />
                     Eligibility Quiz
                   </Button>
-                  {(() => {
+                  {/* An imported trial has a goal, but the register doesn't say how many people joined */}
+                  {trial.sync_source !== "manual" ? (!!trial.max_enrollment && (
+                    <p className="pt-2 text-xs text-muted-foreground">
+                      Looking for <span className="font-bold text-primary">{trial.max_enrollment.toLocaleString("en")}</span> people in total
+                    </p>
+                  )) : (() => {
                     const currentEnrollment = trial.enrollment_count ?? trial.enrollment ?? 0;
                     return (
                       <div className="pt-2">
@@ -524,7 +517,7 @@ export default function Trials() {
       )}
 
       {/* Pagination */}
-      {!isLoading && !error && trials.length > itemsPerPage && (
+      {!isLoading && !error && totalPages > 1 && (
         <div className="flex justify-center items-center gap-4 py-8">
           <Button
             variant="outline"

@@ -46,7 +46,7 @@ export function ReferPatientModal({ trialId, children }: ReferPatientModalProps)
     const [loading, setLoading] = useState(false);
 
     // Only fetched when the HCP has to pick a trial.
-    const { data: trials = [] } = useTrials({ status: 'Recruiting', limit: 100 }, open && !trialId);
+    const { data: trials = [] } = useTrials({ status: 'Recruiting', limit: 100, onVoche: true }, open && !trialId);
 
     const isFormValid = !!selectedTrial && EMAIL_PATTERN.test(email.trim());
 

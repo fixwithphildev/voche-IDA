@@ -80,6 +80,7 @@ export function useSaveTrial() {
 
     onSettled: (_data, _err, { trialId }) => {
       queryClient.invalidateQueries({ queryKey: ["savedTrials"] });
+      queryClient.invalidateQueries({ queryKey: ["trials", { saved: true }] });
       queryClient.invalidateQueries({ queryKey: ["trial", trialId] });
     },
   });

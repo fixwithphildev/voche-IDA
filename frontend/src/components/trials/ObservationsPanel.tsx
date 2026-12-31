@@ -28,8 +28,8 @@ export function ObservationsPanel() {
   const [severity, setSeverity] = useState<SeverityLevel>('low');
   const [summary, setSummary] = useState('');
 
-  // shortcut: first 100 trials only; switch to a search box when trial counts grow
-  const { data: trials = [] } = useTrials({ limit: 100 });
+  // shortcut: first 100 trials run on VOCHE; switch to a search box when there are more
+  const { data: trials = [] } = useTrials({ limit: 100, onVoche: true });
   const { data: observations = [], isLoading } = useQuery({
     queryKey: ['observations', 'recent'],
     queryFn: trialService.getRecentObservations,

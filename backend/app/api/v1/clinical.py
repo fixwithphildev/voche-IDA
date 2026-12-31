@@ -14,6 +14,7 @@ from app.schemas.clinical import (
     TrialSearchParams,
     PaginatedResponse,
     TrialDetail,
+    TrialOverview,
     TrialSaveRequest,
     SavedTrialItem,
     ExpressInterestRequest,
@@ -62,6 +63,8 @@ async def search_trials(
     limit: int = Query(20, ge=1, le=100),
     sort_by: str = Query("relevance"),
     eligible_for_me: bool = Query(False, description="Only trials matching my profile's condition and country"),
+    saved: bool = Query(False, description="Only trials I saved"),
+    on_voche: bool = Query(False, description="Only trials whose team is on VOCHE, not the imported ones"),
     conn=Depends(get_connection),
     current_user: Optional[dict] = Depends(auth_middleware_optional),
 ):
@@ -70,6 +73,9 @@ async def search_trials(
     """
     model = ClinicalModel(conn)
     user_id = current_user["id"] if current_user else None
+
+    if saved and not current_user:
+        raise HTTPException(status_code=401, detail="Sign in to see the trials you saved")
 
     match = {"conditions": None, "country": None}
     if eligible_for_me:
@@ -94,8 +100,16 @@ async def search_trials(
         include_drafts=is_admin(current_user),
         match_conditions=match["conditions"],
         match_country=match["country"],
+        saved=saved,
+        on_voche=on_voche,
     )
     return results
+
+
+@router.get("/trials/overview", response_model=TrialOverview)
+async def get_trial_overview(conn=Depends(get_connection)):
+    """How many trials VOCHE lists, in how many countries, and for which diseases."""
+    return await ClinicalModel(conn).get_overview()
 
 
 @router.get("/trials/managed", response_model=List[ManagedTrial])
@@ -313,7 +327,7 @@ async def change_trial_status(
         metadata={"from": current, "to": request.status},
     )
     if request.status == "Recruiting":
-        await trial_sync_service.notify_matches(conn, trial_id)
+        await trial_sync_service.notify_matches(conn, [trial_id])
     return {"trial_id": trial_id, "previous_status": current, "status": request.status}
 
 

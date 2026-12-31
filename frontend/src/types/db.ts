@@ -197,9 +197,19 @@ export interface ClinicalTrial {
   location?: string | null; // first site, in list results
   contact?: string;
   metadata: Record<string, any>;
+  sites?: TrialSite[]; // only on the page of one trial
+  sync_source?: string; // 'manual', or the register it was imported from
+  last_synced_at?: string | null;
+  on_voche?: boolean; // someone on VOCHE gets the requests of this trial
   last_updated: string;
   created_at: string;
   is_saved?: boolean; // UI Convenience
+}
+
+export interface TrialOverview {
+  trials: number;
+  countries: number;
+  areas: { name: string; trials: number }[]; // most trials first
 }
 
 export interface TrialSite {

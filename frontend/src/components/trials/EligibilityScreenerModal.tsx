@@ -28,6 +28,7 @@ interface EligibilityScreenerModalProps {
     trialId: string;
     rules: EligibilityRules;
     onConnect: () => void;
+    outsidePage?: string;    // nobody on VOCHE gets requests for this trial: its own page has the contacts
     onEnroll?: () => void;   // given for recruiting trials: eligible patients go straight to digital consent
     children: React.ReactNode;
 }
@@ -66,7 +67,7 @@ function YesNo({ id, value, onChange }: { id: string; value: boolean | undefined
     );
 }
 
-export function EligibilityScreenerModal({ trialId, rules, onConnect, onEnroll, children }: EligibilityScreenerModalProps) {
+export function EligibilityScreenerModal({ trialId, rules, onConnect, outsidePage, onEnroll, children }: EligibilityScreenerModalProps) {
     const [open, setOpen] = useState(false);
     const { theme } = useTheme();
     const isDark = theme === 'dark';
@@ -166,11 +167,15 @@ export function EligibilityScreenerModal({ trialId, rules, onConnect, onEnroll, 
                             <Button type="button" variant="ghost" onClick={() => setResult(null)} className={`cursor-pointer ${!isDark ? 'text-zinc-500 hover:text-zinc-900 hover:bg-zinc-100' : 'text-zinc-400 hover:text-white hover:bg-zinc-800'}`}>
                                 Change answers
                             </Button>
-                            {result.result !== 'not_eligible' && (
+                            {result.result !== 'not_eligible' && (outsidePage ? (
+                                <Button asChild className="gap-2 shadow-md">
+                                    <a href={outsidePage} target="_blank" rel="noreferrer">See how to join</a>
+                                </Button>
+                            ) : (
                                 <Button type="button" className="gap-2 shadow-md cursor-pointer" onClick={() => { setOpen(false); reset(); (onEnroll ?? onConnect)(); }}>
                                     {onEnroll ? 'Start Enrollment' : 'Connect with Trial'}
                                 </Button>
-                            )}
+                            ))}
                         </DialogFooter>
                     </div>
                 ) : (

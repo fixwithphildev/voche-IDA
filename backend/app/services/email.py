@@ -106,13 +106,16 @@ class EmailService:
         return await EmailService.send(email, subject, page(subject, text_block(text), link, action, choice), f"{text}\n\n{action}: {link}\n\n{choice}")
 
     @staticmethod
-    async def send_trial_alert(email: str, trial_title: str, trial_id: str):
-        """Instant trial alert: a new or newly recruiting trial matches one of the user's alerts."""
+    async def send_trial_alert(email: str, trial_title: str, trial_id: str, count: int = 1):
+        """Instant trial alert: new or newly recruiting trials match one of the user's alerts. The title is of the first one."""
         link = f"{settings.frontend_url.rstrip('/')}/trials/{trial_id}"
         text = f"A clinical trial matching your alert is now open: {trial_title}."
+        if count > 1:
+            link = f"{settings.frontend_url.rstrip('/')}/trials"
+            text = f"{count} clinical trials matching your alert are now open. One of them: {trial_title}."
         choice = "You can change or stop trial alerts in your VOCHE account settings."
-        subject = "New trial matching your alert"
-        return await EmailService.send(email, subject, page(subject, text_block(text), link, "View the trial", choice), f"{text}\n\n{link}\n\n{choice}")
+        subject = "New trial matching your alert" if count == 1 else "New trials matching your alert"
+        return await EmailService.send(email, subject, page(subject, text_block(text), link, "View the trial" if count == 1 else "View the trials", choice), f"{text}\n\n{link}\n\n{choice}")
 
     @staticmethod
     async def send(to: str, subject: str, html_content: str, text_content: str) -> bool:
