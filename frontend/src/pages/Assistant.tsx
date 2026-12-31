@@ -220,7 +220,7 @@ export default function Assistant() {
                       <div
                         className={`p-4 rounded-2xl shadow-md inline-block text-left ${
                           isUser
-                            ? 'bg-primary-color !text-white rounded-tr-none border border-primary-color/50'
+                            ? 'bg-primary-color text-primary-foreground rounded-tr-none border border-primary-color/50'
                             : message.safety_flagged
                               ? 'bg-red-700 !text-white border border-red-700 rounded-tl-none'
                               : 'bg-slate-600 dark:bg-secondary-color !text-white border border-slate-600 dark:border-secondary-color/50 rounded-tl-none'
@@ -234,7 +234,7 @@ export default function Assistant() {
                               li: ({ node, ...props }) => <li className="mb-1" {...props} />,
                               p: ({ node, ...props }) => <p className="mb-2 last:mb-0 whitespace-pre-wrap" {...props} />,
                               strong: ({ node, ...props }) => <strong className="font-semibold" {...props} />,
-                              a: ({ node, ...props }) => <a className="text-blue-500 hover:underline" {...props} />,
+                              a: ({ node, ...props }) => <a className={isUser ? 'underline' : 'text-blue-500 hover:underline'} {...props} />,
                             }}
                           >
                             {message.content}

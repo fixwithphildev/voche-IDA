@@ -77,8 +77,9 @@
   .category-active-red     { background-color: #ef4444; color: white; }
   .category-active-blue-bg     { background-color: #236f93; color: white; }
 
+  /* Sits on the dark sign-in panel in both modes, so it starts at the dark-mode blue */
   .gradient-text-login {
-    background-image: linear-gradient(to right, hsl(var(--primary)), hsl(var(--lime)));
+    background-image: linear-gradient(to right, hsl(205 100% 64%), hsl(var(--lime)));
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
