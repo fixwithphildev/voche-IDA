@@ -29,7 +29,7 @@ export default function ResetPassword() {
     e.preventDefault();
 
     if (!token) {
-      toast.error('Invalid or missing reset token. Please request a new reset link.');
+      toast.error('This link does not work any more. Please ask for a new one.');
       return;
     }
 

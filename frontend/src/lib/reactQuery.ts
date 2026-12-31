@@ -36,7 +36,7 @@ export const queryClient = new QueryClient({
  * Used for standardized UI feedback based on HTTP failures.
  */
 export const handleGlobalError = (error: any) => {
-  const message = error.message || 'An unexpected error occurred';
+  const message = error.message || 'Something went wrong. Please try again later.';
   
   // Show toast notification via Sonner
   toast.error(message);

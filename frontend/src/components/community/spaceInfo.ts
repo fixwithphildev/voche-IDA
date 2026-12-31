@@ -61,6 +61,3 @@ export const progressOf = (space: { due_on?: string | null; finished_at?: string
 
 /** Today where the reader is: YYYY-MM-DD */
 export const today = () => new Date().toLocaleDateString('en-CA');
-
-/** "1 member", "12 members" */
-export const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;

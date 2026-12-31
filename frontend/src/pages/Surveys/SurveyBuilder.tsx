@@ -16,6 +16,7 @@ import { AssignSurveyModal } from '../../components/surveys/AssignSurveyModal';
 import { useAuthContext } from '../../contexts/AuthContext';
 import { useChangeSurveyStatus, useCreateSurvey, useManagedSurveys } from '../../hooks/useSurvey';
 import type { ManagedSurvey, NewSurvey, QuestionType, SurveyStatus } from '../../services/surveyService';
+import { count } from '../../utils/count';
 import { canManageSurveys } from './Surveys';
 import Forbidden from '../Error/Forbidden';
 
@@ -267,7 +268,7 @@ export default function SurveyBuilder() {
                       <Badge className={`${STATUS_STYLES[s.status]} border-0 capitalize`}>{s.status}</Badge>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      {s.question_count} questions · {s.responses} responses · {s.assigned} assigned · created {new Date(s.created_at).toLocaleDateString()}
+                      {count(s.question_count, 'question')} · {count(s.responses, 'response')} · {s.assigned} assigned · created {new Date(s.created_at).toLocaleDateString()}
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2 shrink-0">

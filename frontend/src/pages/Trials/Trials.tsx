@@ -311,7 +311,7 @@ export default function Trials() {
         ))}
       </div>
 
-      <p role="status" className="sr-only">{isLoading || error ? "" : `${trials.length} trials found`}</p>
+      <p role="status" className="sr-only">{isLoading || error ? "" : `${trials.length} ${trials.length === 1 ? 'trial' : 'trials'} found`}</p>
 
       {/* Loading state */}
       {isLoading ? (

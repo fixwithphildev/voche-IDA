@@ -28,9 +28,7 @@ export function DangerZone() {
 
     const handleDelete = async () => {
         if (confirmText !== 'DELETE') {
-            toast.error("Validation failed", {
-                description: "Please type DELETE exactly to confirm."
-            });
+            toast.error("Please type DELETE in capital letters");
             return;
         }
 
@@ -44,8 +42,8 @@ export function DangerZone() {
             setIsDialogOpen(false);
             setConfirmText('');
         } catch (error: any) {
-            toast.error("Failed to schedule account deletion", {
-                description: error.response?.data?.detail || "Please try again later."
+            toast.error("Your account could not be deleted", {
+                description: error?.message || "Please try again later."
             });
         } finally {
             setIsDeleting(false);

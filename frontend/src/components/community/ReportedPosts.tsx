@@ -11,7 +11,8 @@ import { messagingService } from '../../services/messagingService';
 import { PrivateFile } from '../files/PrivateFile';
 import { PostFiles } from './PostFiles';
 import { reasonLabel } from './ReportModal';
-import { count, ROLES } from './spaceInfo';
+import { count } from '../../utils/count';
+import { ROLES } from './spaceInfo';
 import { MeasureSelect, measureHint, type Measure } from './WarnOrMute';
 
 const idOf = (item: ReportedPost) => (item.message_id ?? item.comment_id ?? item.post_id)!;

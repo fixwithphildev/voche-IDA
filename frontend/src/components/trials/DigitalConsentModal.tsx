@@ -48,7 +48,7 @@ export function DigitalConsentModal({ referralId, children, open: openProp, onOp
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!form || !isFormValid) {
-            toast.error('Missing Information', { description: 'Tick the box and type your full name to sign.' });
+            toast.error('Something is missing', { description: 'Tick the box and type your full name to sign.' });
             return;
         }
         setLoading(true);

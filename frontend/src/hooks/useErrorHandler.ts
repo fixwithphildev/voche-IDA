@@ -5,7 +5,7 @@ import { useCallback } from 'react';
 export function useErrorHandler() {
   const { openAuthModal } = useAuthContext();
 
-  const handleError = useCallback((error: any, fallbackMessage: string = 'An unexpected error occurred.') => {
+  const handleError = useCallback((error: any, fallbackMessage: string = 'Please try again later.') => {
     const status = error?.status;
     let message = error?.message || fallbackMessage;
 
@@ -20,14 +20,15 @@ export function useErrorHandler() {
         description = message;
       }
       
-      toast.error("Validation Error", {
-        description: description || "Please verify your input and try again.",
+      toast.error(status === 422 ? "Please check what you entered" : "That didn't work", {
+        description: description || "Something is missing or not filled in correctly.",
       });
       return;
     }
 
     if (status === 401) {
-      openAuthModal(message || "Authentication required. Please sign in to continue.");
+      // "Token expired", "Invalid token or inactive user"
+      openAuthModal(/token/i.test(String(message)) ? "You are no longer signed in. Please sign in again." : message);
       return;
     }
 
@@ -35,21 +36,28 @@ export function useErrorHandler() {
     if (error?.code === 'conduct_required') return;
 
     if (status === 403) {
-      toast.error("Access Forbidden", {
-        description: message || "You do not have permission to perform this action.",
+      toast.error("You can't do this", {
+        description: message,
+      });
+      return;
+    }
+
+    if (error?.unreachable) {
+      toast.error("VOCHE could not be reached", {
+        description: "Please check your internet connection and try again.",
       });
       return;
     }
 
     if (status >= 500) {
-      toast.error("Server Error", {
-        description: "A server error occurred. Please try again later.",
+      toast.error("Something went wrong", {
+        description: "The problem is on our side. Please try again later.",
       });
       return;
     }
 
     // Fallback error
-    toast.error("Error", {
+    toast.error("That didn't work", {
       description: typeof message === 'string' ? message : fallbackMessage,
     });
   }, [openAuthModal]);

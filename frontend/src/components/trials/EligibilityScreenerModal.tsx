@@ -97,7 +97,7 @@ export function EligibilityScreenerModal({ trialId, rules, onConnect, onEnroll, 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!isAgeValid) {
-            toast.error('Invalid age', { description: 'Please enter an age between 0 and 120.' });
+            toast.error('Please check the age', { description: 'Please enter an age between 0 and 120.' });
             return;
         }
         setLoading(true);
@@ -110,7 +110,7 @@ export function EligibilityScreenerModal({ trialId, rules, onConnect, onEnroll, 
                 exclusion_answers: exclusion,
             }));
         } catch (err: any) {
-            toast.error('Eligibility check failed', { description: err.message || 'Please try again.' });
+            toast.error('The check did not work', { description: err.message || 'Please try again.' });
         } finally {
             setLoading(false);
         }

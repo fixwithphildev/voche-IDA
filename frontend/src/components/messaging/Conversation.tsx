@@ -18,7 +18,7 @@ import { MAX_MESSAGE, type Message } from '../../types/messaging';
 import { MAX_FILES, WITH_OFFICE, withChosen } from '../../utils/attachments';
 import { formatTime } from '../../utils/date';
 import { cn } from '../../lib/utils';
-import { count } from '../community/spaceInfo';
+import { count } from '../../utils/count';
 import { chatName } from './ChatList';
 import { ConnectButton } from './ConnectButton';
 import { AddPeopleDialog, RenameChatDialog } from './GroupChatDialogs';

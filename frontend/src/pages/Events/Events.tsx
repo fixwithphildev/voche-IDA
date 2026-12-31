@@ -354,7 +354,7 @@ export default function Events() {
         {view === 'upcoming' && filteredEvents.length > 0 && (
           <p className="text-sm text-muted-foreground">When you register for an event, the people who run it can see your name.</p>
         )}
-        <p role="status" className="sr-only">{isLoading ? '' : `${filteredEvents.length} events found`}</p>
+        <p role="status" className="sr-only">{isLoading ? '' : `${filteredEvents.length} ${filteredEvents.length === 1 ? 'event' : 'events'} found`}</p>
         <div className="space-y-4">
           {isLoading ? (
             [...Array(3)].map((_, i) => (

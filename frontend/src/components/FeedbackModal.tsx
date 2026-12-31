@@ -81,11 +81,11 @@ export default function FeedbackModal() {
     e.preventDefault();
     if (!isFormValid) {
       if (formData.rating === 0) {
-        toast.error("Validation Error", { description: "Please select a star rating." });
+        toast.error("Please choose how many stars you give");
       } else if (formData.category === '') {
-        toast.error("Validation Error", { description: "Please select a category." });
+        toast.error("Please choose a category");
       } else if (formData.message.trim().length < 10) {
-        toast.error("Validation Error", { description: "Feedback message must be at least 10 characters long." });
+        toast.error("Please write at least 10 characters");
       }
       return;
     }

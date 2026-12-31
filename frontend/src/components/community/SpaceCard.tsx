@@ -1,11 +1,12 @@
 import { useNavigate } from 'react-router-dom';
 import { CalendarClock, CircleCheck, Languages, UserPlus, Users } from 'lucide-react';
 import type { SpaceSummary } from '../../services/communitySpaceService';
+import { count } from '../../utils/count';
 import { languageName } from '../../utils/places';
 import { Badge } from '../ui/badge';
 import { Card } from '../ui/card';
 import { CardLink } from '../ui/CardLink';
-import { count, JOINING, namesAbove, progressOf, ROLES, VISIBILITIES } from './spaceInfo';
+import { JOINING, namesAbove, progressOf, ROLES, VISIBILITIES } from './spaceInfo';
 import { SpaceLogo } from './SpaceLogo';
 
 /** One community in the list: who it is, who can read it, and whether you are in it or how you can join. */

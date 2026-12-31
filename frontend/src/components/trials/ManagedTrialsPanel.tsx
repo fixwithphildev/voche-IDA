@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { trialService } from '../../services/trialService';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
 import type { ManagedTrial, TrialStatus } from '../../types/db';
+import { count } from '../../utils/count';
 import { CardLink } from '../ui/CardLink';
 
 const FINAL: TrialStatus[] = ['Completed', 'Terminated'];
@@ -41,7 +42,7 @@ function TrialRow({ trial }: { trial: ManagedTrial }) {
           <p className="text-xs text-muted-foreground">
             {[trial.phase, trial.disease_area].filter(Boolean).join(' · ')}
             {trial.max_enrollment ? ` · ${trial.enrollment ?? 0}/${trial.max_enrollment} enrolled on site` : ''}
-            {` · ${trial.referrals} referrals, ${trial.enrolled} enrolled through Voche`}
+            {` · ${count(trial.referrals, 'referral')}, ${trial.enrolled} enrolled through Voche`}
           </p>
         </div>
         {trial.next_statuses.length > 0 ? (

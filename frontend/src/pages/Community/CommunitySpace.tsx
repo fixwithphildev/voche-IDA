@@ -6,7 +6,7 @@ import { JoinPanel } from '../../components/community/JoinPanel';
 import { NewPostDialog } from '../../components/community/NewPostDialog';
 import { PostCard } from '../../components/community/PostCard';
 import { ReportModal, type ReportTarget } from '../../components/community/ReportModal';
-import { aboveOf, count, dayText, kindOf, progressOf, ROLES, VISIBILITIES, whoSees } from '../../components/community/spaceInfo';
+import { aboveOf, dayText, kindOf, progressOf, ROLES, VISIBILITIES, whoSees } from '../../components/community/spaceInfo';
 import { SpaceCommittees } from '../../components/community/SpaceCommittees';
 import { SpaceEvents } from '../../components/community/SpaceEvents';
 import { SpaceJoint } from '../../components/community/SpaceJoint';
@@ -26,6 +26,7 @@ import { useLeaveSpace, usePinPost, useSpace } from '../../hooks/useCommunitySpa
 import { useChats } from '../../hooks/useMessaging';
 import type { Space, SpaceSection } from '../../services/communitySpaceService';
 import { usePageTitle } from '../../utils/pageTitle';
+import { count } from '../../utils/count';
 import { languageName } from '../../utils/places';
 import ViewSwitch, { type View } from '../Staff/ViewSwitch';
 

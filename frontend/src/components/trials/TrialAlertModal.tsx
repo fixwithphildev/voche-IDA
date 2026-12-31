@@ -49,7 +49,7 @@ export function TrialAlertModal({ children }: { children: React.ReactNode }) {
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!isFormValid) {
-            toast.error('Missing Information', { description: 'Choose at least a condition, location or phase.' });
+            toast.error('Something is missing', { description: 'Choose at least a condition, location or phase.' });
             return;
         }
         setLoading(true);

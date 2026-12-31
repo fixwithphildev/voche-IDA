@@ -2,7 +2,7 @@ import { BellOff, Users } from 'lucide-react';
 import type { Chat } from '../../types/messaging';
 import { formatDistanceToNow } from '../../utils/date';
 import { cn } from '../../lib/utils';
-import { count } from '../community/spaceInfo';
+import { count } from '../../utils/count';
 
 /** What a chat is called: the other person for a direct chat, its title for a group. */
 export function chatName(chat: Chat, myId?: string): string {

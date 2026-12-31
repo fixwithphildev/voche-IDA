@@ -13,6 +13,7 @@ import { useErrorHandler } from '../../hooks/useErrorHandler';
 import {
   adminService, type AdminOverview, type AuditCategory, type AuditFilters, type AuditLogEntry,
 } from '../../services/adminService';
+import { count } from '../../utils/count';
 import { EmptyState, LoadingCards, Pager, ToneBadge } from './AdminParts';
 import { formatBytes, formatDate, formatDuration, USER_TYPE_LABELS, type Tone } from './adminUtils';
 
@@ -330,14 +331,14 @@ function AuditRow({ entry }: { entry: AuditLogEntry }) {
     text(meta.shared_with) && `"${meta.post ?? meta.event ?? meta.resource}" · Shared with: ${meta.shared_with}`,
     text(meta.request_title) && `"${meta.request_title}"`,
     text(meta.license_number) && `Licence ${meta.license_number}`,
-    typeof meta.duration_hours === 'number' && `${meta.duration_hours} hours`,
+    typeof meta.duration_hours === 'number' && count(meta.duration_hours, 'hour'),
     typeof escalation === 'string' && `Tag: ${escalation}`,
     escalation && typeof escalation === 'object' && `Tag: ${escalation.before ?? 'none'} → ${escalation.after ?? 'none'}`,
     text(meta.file) && `File: ${FILE_KINDS[meta.file] ?? meta.file}`,
     Array.isArray(meta.fields) && meta.fields.length > 0 && `Changed: ${meta.fields.map(f => String(f).replace(/_id$/, '').replace(/_/g, ' ')).join(', ')}`,
-    text(meta.scope) && `To: ${meta.scope}${typeof meta.sent_count === 'number' ? ` (${meta.sent_count} people)` : ''}`,
-    typeof meta.rows === 'number' && `${meta.rows} rows`,
-    typeof meta.people === 'number' && `${meta.people} people`,
+    text(meta.scope) && `To: ${meta.scope}${typeof meta.sent_count === 'number' ? ` (${count(meta.sent_count, 'person', 'people')})` : ''}`,
+    typeof meta.rows === 'number' && count(meta.rows, 'row'),
+    typeof meta.people === 'number' && count(meta.people, 'person', 'people'),
     text(meta.body) && `Body: ${meta.body}`,
     text(meta.department) && `Department: ${meta.department}`,
     text(meta.role) && `Role: ${meta.role}`,
@@ -403,10 +404,10 @@ function Overview({ overview, isAdmin }: { overview: AdminOverview; isAdmin: boo
         <Card className="p-5">
           <p className="text-sm font-semibold mb-3">Members by role</p>
           <ul className="space-y-1.5 text-sm">
-            {Object.entries(users.by_type).map(([type, count]) => (
+            {Object.entries(users.by_type).map(([type, total]) => (
               <li key={type} className="flex justify-between">
                 <span className="text-muted-foreground">{USER_TYPE_LABELS[type] ?? type}</span>
-                <span className="font-medium">{count}</span>
+                <span className="font-medium">{total}</span>
               </li>
             ))}
             <li className="flex justify-between border-t border-[hsl(var(--border))] pt-1.5 mt-1.5">

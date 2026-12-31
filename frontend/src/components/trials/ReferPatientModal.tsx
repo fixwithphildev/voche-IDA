@@ -53,7 +53,7 @@ export function ReferPatientModal({ trialId, children }: ReferPatientModalProps)
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!isFormValid) {
-            toast.error('Missing Information', { description: 'Choose a trial and enter the patient\'s email.' });
+            toast.error('Something is missing', { description: 'Choose a trial and enter the patient\'s email.' });
             return;
         }
         setLoading(true);

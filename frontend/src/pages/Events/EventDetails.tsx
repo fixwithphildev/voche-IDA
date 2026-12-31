@@ -258,7 +258,7 @@ export default function EventDetail() {
               {event.language && <Fact icon={Languages} tone="text-muted-foreground" name="Language">{languageName(event.language)}</Fact>}
               {!!event.max_participants && !over && !cancelled && (
                 <Fact icon={Users} tone="text-muted-foreground" name="Places">
-                  {full ? `All ${event.max_participants} places are taken` : `${event.max_participants - event.participants} of ${event.max_participants} left`}
+                  {full ? (event.max_participants === 1 ? 'The only place is taken' : `All ${event.max_participants} places are taken`) : `${event.max_participants - event.participants} of ${event.max_participants} left`}
                 </Fact>
               )}
             </div>

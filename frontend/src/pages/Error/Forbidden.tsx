@@ -23,10 +23,10 @@ export default function Forbidden() {
             403
           </h1>
           <h2 className="text-2xl font-bold tracking-tight text-foreground">
-            Access Forbidden
+            You can't open this page
           </h2>
           <p className="text-muted-foreground max-w-md mx-auto text-sm leading-relaxed">
-            You do not have permission to access this resource or page. If you believe this is an error, please sign in with an authorized account or contact support.
+            Your account doesn't have access to it. If you think this is a mistake, sign in with another account or contact us.
           </p>
         </div>
 

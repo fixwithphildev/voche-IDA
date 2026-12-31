@@ -13,7 +13,8 @@ import { pictureUrl } from '../../utils/pictureUrl';
 import { ConfirmDialog } from './ConfirmDialog';
 import { GuestLastDay } from './GuestLastDay';
 import { VerifiedHcpBadge } from './ModerationBadges';
-import { count, dayText, ROLES } from './spaceInfo';
+import { count } from '../../utils/count';
+import { dayText, ROLES } from './spaceInfo';
 import { WarnOrMute } from './WarnOrMute';
 
 export const initials = (name: string) => name.split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase();

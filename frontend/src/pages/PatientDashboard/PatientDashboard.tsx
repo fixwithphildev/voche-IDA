@@ -168,11 +168,11 @@ export default function PatientDashboard() {
         description: "Your changes have been saved successfully.",
       });
     } catch (error: any) {
-      toast.error("Update Failed", {
+      toast.error("Your changes could not be saved", {
         description:
           error?.response?.data?.detail ||
           error?.message ||
-          "Could not save changes. Please try again.",
+          "Please try again.",
       });
     }
   };

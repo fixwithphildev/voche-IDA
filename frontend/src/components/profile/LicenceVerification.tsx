@@ -93,11 +93,11 @@ export function LicenceVerification({ submitLabel = 'Submit for review', onSubmi
     e.target.value = '';
     if (!selected) return;
     if (!ALLOWED_TYPES.includes(selected.type)) {
-      toast.error('Invalid file type', { description: 'Please upload a PDF, JPG, PNG or WEBP file.' });
+      toast.error('This kind of file can\'t be used', { description: 'Please upload a PDF, JPG, PNG or WEBP file.' });
       return;
     }
     if (selected.size > MAX_SIZE) {
-      toast.error('File too large', { description: 'Your document must be 5 MB or smaller.' });
+      toast.error('This file is too large', { description: 'Your document must be 5 MB or smaller.' });
       return;
     }
     setFile(selected);

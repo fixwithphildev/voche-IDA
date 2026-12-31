@@ -83,9 +83,10 @@ apiClient.interceptors.response.use(
       // Guard against non-standard error structures
       const normalizedError = {
         status: error.response?.status || 500,
+        unreachable: !error.response,
         message: detail?.message || detail?.error?.message || data?.detail || data?.message
           || (!error.response && 'VOCHE could not be reached. Please check your internet connection and try again.')
-          || error.message || 'An unexpected error occurred',
+          || error.message || 'Something went wrong. Please try again later.',
         code: detail?.code ?? detail?.error?.code,
         details: detail,
         originalError: error,

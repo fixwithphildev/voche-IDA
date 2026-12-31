@@ -21,11 +21,11 @@ export function useAvatarUpload() {
     if (!file) return;
 
     if (!ALLOWED_TYPES.includes(file.type)) {
-      toast.error('Invalid format', { description: 'Allowed formats: PNG, JPEG, JPG, WEBP.' });
+      toast.error('This kind of file can\'t be used', { description: 'Please choose a PNG, JPG or WEBP picture.' });
       return;
     }
     if (file.size > MAX_SIZE) {
-      toast.error('File too large', { description: 'File size must be less than 2MB.' });
+      toast.error('This picture is too large', { description: 'It must be 2 MB or smaller.' });
       return;
     }
 
@@ -43,8 +43,8 @@ export function useAvatarUpload() {
         description: response.message || 'Your new profile photo has been uploaded successfully.',
       });
     } catch (error: any) {
-      toast.error('Upload Failed', {
-        description: error?.message || 'Could not upload avatar. Please try again.',
+      toast.error('Your picture could not be saved', {
+        description: error?.message || 'Please try again.',
       });
     } finally {
       setIsAvatarLoading(false);
@@ -59,8 +59,8 @@ export function useAvatarUpload() {
         description: response.message || 'Your profile photo has been deleted.',
       });
     } catch (error: any) {
-      toast.error('Delete Failed', {
-        description: error?.message || 'Could not delete avatar. Please try again.',
+      toast.error('Your picture could not be removed', {
+        description: error?.message || 'Please try again.',
       });
     }
   };

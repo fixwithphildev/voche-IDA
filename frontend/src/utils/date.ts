@@ -3,6 +3,7 @@
  * 
  * Standardized date formatting and time transformation helpers.
  */
+import { count } from './count';
 
 /**
  * Formats a date string according to Agrovia messaging standards:
@@ -25,10 +26,10 @@ export function formatMessageDate(dateString: string | Date | number): string {
   if (diffInMin < 60) return `${diffInMin} min ago`;
   
   const diffInHours = Math.floor(diffInMin / 60);
-  if (diffInHours < 24) return `${diffInHours} hours ago`;
+  if (diffInHours < 24) return `${count(diffInHours, 'hour')} ago`;
   
   const diffInDays = Math.floor(diffInHours / 24);
-  if (diffInDays < 30) return `${diffInDays} days ago`;
+  if (diffInDays < 30) return `${count(diffInDays, 'day')} ago`;
 
   // Full date for older messages: e.g. 22/03/2026 01:05 PM
   return date.toLocaleString('en-GB', {

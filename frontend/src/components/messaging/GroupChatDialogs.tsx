@@ -9,7 +9,7 @@ import { messagingService } from '../../services/messagingService';
 import { MAX_CHAT_NAME, MAX_GROUP, type Chat } from '../../types/messaging';
 import { userTypeLabel } from '../../utils/userTypes';
 import { TrustBadge } from '../blocks/TrustBadge';
-import { count } from '../community/spaceInfo';
+import { count } from '../../utils/count';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Input } from '../ui/input';

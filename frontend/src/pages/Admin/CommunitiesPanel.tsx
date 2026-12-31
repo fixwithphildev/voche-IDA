@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { CheckCircle2, Loader2, Plus, UsersRound, XCircle } from 'lucide-react';
 import { LanguageSelect } from '../../components/community/LanguageSelect';
 import { SpaceAccessFields } from '../../components/community/SpaceAccessFields';
-import { count, VISIBILITIES } from '../../components/community/spaceInfo';
+import { VISIBILITIES } from '../../components/community/spaceInfo';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
@@ -15,6 +15,7 @@ import {
   useCommunityHosting, useDecideCommunityRequest, useOpenCommunityAgain, useSetHosting, useStartCommunity,
 } from '../../hooks/useCommunityHosting';
 import type { HostedCommunity, Hosting, NewCommunity, WaitingCommunityRequest } from '../../services/communityHostingService';
+import { count } from '../../utils/count';
 import { languageName } from '../../utils/places';
 import { DecisionDialog, EmptyState, LoadingCards, ToneBadge, type DecisionConfig } from './AdminParts';
 import { timeAgo } from './adminUtils';
