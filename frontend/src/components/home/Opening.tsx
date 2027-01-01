@@ -1,14 +1,11 @@
-import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { BookOpen, Calendar, MessagesSquare, Search, Signpost, type LucideIcon } from 'lucide-react';
-import { useTopics } from '../../hooks/useTopics';
-import { useTrialOverview } from '../../hooks/useTrials';
+import { Link } from 'react-router-dom';
+import { BookOpen, Calendar, MessagesSquare, Signpost } from 'lucide-react';
 import { Button } from '../ui/button';
-import { Input } from '../ui/input';
 import { FRAME } from './Band';
 import { OneDoorPicture } from './OneDoorPicture';
+import { StartPanel, type StartLink } from './StartPanel';
 
-const OPEN: { to: string; title: string; text: string; icon: LucideIcon; colour: string }[] = [
+const OPEN: StartLink[] = [
   { to: '/events', title: 'Events', text: 'Webinars and conferences', icon: Calendar, colour: 'trust-teal' },
   { to: '/guides', title: 'Guides', text: 'Clinical trials in plain words', icon: Signpost, colour: 'trust-blue' },
   { to: '/resources', title: 'Resources', text: 'Toolkits, reports and videos', icon: BookOpen, colour: 'trust-purple' },
@@ -40,69 +37,7 @@ export function Opening() {
           <OneDoorPicture className="mx-auto w-full max-w-sm lg:max-w-none" />
         </div>
       </div>
-      <LookAround />
+      <StartPanel title="Look around first" text="You need no account for this." links={OPEN} />
     </>
-  );
-}
-
-/** Half on the dark opening and half on the page: a search for trials, and the other pages that are open to everyone. */
-function LookAround() {
-  const navigate = useNavigate();
-  const [words, setWords] = useState('');
-  const { data: overview } = useTrialOverview();
-  const { data: topics = [] } = useTopics({ featured: true });
-
-  const search = (e: FormEvent) => {
-    e.preventDefault();
-    navigate(words.trim() ? `/trials?${new URLSearchParams({ search: words.trim() })}` : '/trials');
-  };
-
-  return (
-    <section aria-labelledby="look-around" className={`${FRAME} relative z-10 -mt-20 md:-mt-24`}>
-      <div className="grid grid-cols-1 gap-8 rounded-2xl border border-border bg-card p-5 shadow-lg md:p-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-12">
-        <div className="space-y-5">
-          <div className="space-y-1">
-            <h2 id="look-around" className="text-2xl font-semibold tracking-tight">Look around first</h2>
-            <p className="text-muted-foreground">You need no account for this.</p>
-          </div>
-          <form role="search" onSubmit={search} className="space-y-2">
-            <label htmlFor="trial-search" className="block font-medium">
-              {overview?.trials ? `Search ${overview.trials.toLocaleString()} clinical trials in ${overview.countries.toLocaleString()} countries` : 'Search for a clinical trial'}
-            </label>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <div className="relative flex-1">
-                <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-                <Input id="trial-search" type="search" maxLength={100} value={words} onChange={e => setWords(e.target.value)} placeholder="For example: malaria Kenya" className="h-12 pl-10 md:text-base" />
-              </div>
-              <Button type="submit" className="h-12 px-6 text-base">Search</Button>
-            </div>
-          </form>
-          {topics.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="mr-1 text-sm text-muted-foreground">Or start with a topic:</span>
-              {topics.slice(0, 4).map(topic => (
-                <Link key={topic.id} to={`/topics/${topic.slug}`} className="inline-flex min-h-11 items-center rounded-full border border-input px-4 text-sm font-medium hover:border-primary-color hover:bg-primary-muted hover:text-primary-color md:min-h-9">
-                  {topic.name}
-                </Link>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <ul className="grid grid-cols-1 content-center gap-2 sm:grid-cols-2 lg:border-l lg:border-border lg:pl-12">
-          {OPEN.map(({ to, title, text, icon: Icon, colour }) => (
-            <li key={to}>
-              <Link to={to} className="group flex h-full items-center gap-3 rounded-xl p-2 hover:bg-muted lg:flex-col lg:items-start lg:p-3">
-                <span className={`${colour} flex h-11 w-11 shrink-0 items-center justify-center rounded-xl`}><Icon size={22} aria-hidden="true" /></span>
-                <span>
-                  <span className="block font-semibold group-hover:text-primary-color">{title}</span>
-                  <span className="block text-sm text-muted-foreground">{text}</span>
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
   );
 }

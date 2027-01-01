@@ -8,9 +8,9 @@ const Skeletons = () => (
   <div className="app-container space-y-8"><Skeleton className="h-40" /><Skeleton className="h-64" /></div>
 );
 
-/** The only page that is as wide as the screen: its parts for visitors have a background of their own. */
+/** The only page that is as wide as the screen: its parts have a background of their own. */
 export default function Home() {
   const { user, isChecking } = useAuthContext();
   if (!user) return isChecking ? <Skeletons /> : <VisitorHome />;
-  return <div className="app-container"><MemberHome user={user} /></div>;
+  return <MemberHome user={user} />;
 }

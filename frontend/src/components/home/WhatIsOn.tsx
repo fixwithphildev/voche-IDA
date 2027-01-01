@@ -9,6 +9,7 @@ import { SharedFrom } from '../community/SharedFrom';
 import { Badge } from '../ui/badge';
 import { Skeleton } from '../ui/skeleton';
 import { BandTitle, FRAME } from './Band';
+import { DayLeaf } from './DayLeaf';
 
 const HOME = { path: '/', name: 'Home' };
 const BOX = 'rounded-2xl border border-border bg-card';
@@ -40,16 +41,10 @@ function ComingEvents() {
   );
 }
 
-/** An event with its day like a leaf of a calendar. */
 function EventRow({ event }: { event: Event }) {
-  const day = eventDay(event);
   return (
     <Link to={`/events/${event.event_id}`} state={{ back: HOME }} className={`${BOX} group flex items-center gap-4 p-4 transition-shadow hover:shadow-md sm:gap-6 sm:p-5`}>
-      <span className="w-[4.5rem] shrink-0 self-start overflow-hidden rounded-xl border border-border text-center sm:w-20">
-        <span className="block bg-brand-coral py-1 text-sm font-semibold text-brand-ink">{day.toLocaleDateString(undefined, { month: 'short' })}</span>
-        <span className="block pt-1.5 text-3xl font-semibold leading-none">{day.getDate()}</span>
-        <span className="block pb-1.5 pt-1 text-xs text-muted-foreground">{day.toLocaleDateString(undefined, { weekday: 'short' })}</span>
-      </span>
+      <DayLeaf day={eventDay(event)} />
       <div className="min-w-0 flex-1 space-y-2">
         <div className="flex flex-wrap items-center gap-2"><Badge variant="secondary" className="capitalize">{event.type}</Badge><SharedFrom item={event} /></div>
         <h3 className="break-words text-lg font-semibold leading-snug group-hover:text-primary-color">{event.title}</h3>

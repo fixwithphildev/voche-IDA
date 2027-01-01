@@ -1,11 +1,12 @@
 import { useNavigate } from 'react-router-dom';
 import { BookOpen, Calendar, Megaphone, MessagesSquare, type LucideIcon } from 'lucide-react';
 import type { FeedItem } from '../../services/homeService';
-import { shortDay } from '../../utils/days';
+import { dateOf, shortDay } from '../../utils/days';
 import { dayForMe, timeHere } from '../../utils/events';
 import { SpaceLogo } from '../community/SpaceLogo';
 import { Card } from '../ui/card';
 import { CardLink } from '../ui/CardLink';
+import { DayLeaf } from './DayLeaf';
 
 const HOME = { path: '/', name: 'Home' };
 const KINDS: Record<FeedItem['kind'] | 'announcement', { label: string; icon: LucideIcon; tone: string }> = {
@@ -26,7 +27,7 @@ export function FeedCard({ item }: { item: FeedItem }) {
   const event = event_date && event_time ? { event_date, event_time, timezone: timezone ?? '', starts_at } : null;
   const day = new Date(item.published_at).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
   return (
-    <Card className="group cursor-pointer space-y-3 p-5 transition-shadow hover:shadow-md" onClick={() => navigate(address, { state: { back: HOME } })}>
+    <Card className="group cursor-pointer space-y-3 rounded-2xl p-5 transition-shadow hover:shadow-md md:p-6" onClick={() => navigate(address, { state: { back: HOME } })}>
       <div className="flex flex-wrap items-start gap-3">
         <SpaceLogo
           className="h-10 w-10 text-[10px]"
@@ -38,9 +39,14 @@ export function FeedCard({ item }: { item: FeedItem }) {
         </p>
         <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${tone}`}><Icon size={13} aria-hidden="true" />{label}</span>
       </div>
-      <h3 className="break-words font-semibold leading-snug group-hover:text-primary-color"><CardLink to={address} back={HOME}>{item.title}</CardLink></h3>
-      {event && <p className="text-sm font-medium">{shortDay(dayForMe(event))} · {timeHere(event)}</p>}
-      {item.text && <p className="line-clamp-2 break-words text-sm text-muted-foreground">{item.text}</p>}
+      <div className="flex items-start gap-4">
+        {event && <DayLeaf day={dateOf(dayForMe(event))} small />}
+        <div className="min-w-0 space-y-1.5">
+          <h3 className="break-words text-lg font-semibold leading-snug group-hover:text-primary-color"><CardLink to={address} back={HOME}>{item.title}</CardLink></h3>
+          {event && <p className="text-sm font-medium">{shortDay(dayForMe(event))} · {timeHere(event)}</p>}
+          {item.text && <p className="line-clamp-2 break-words text-sm text-muted-foreground">{item.text}</p>}
+        </div>
+      </div>
       {item.author_name && <p className="break-words text-xs text-muted-foreground">By {item.author_name}</p>}
     </Card>
   );
