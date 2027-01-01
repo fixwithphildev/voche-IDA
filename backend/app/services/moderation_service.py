@@ -209,6 +209,13 @@ CONTENT_STATUS_FOR_ACTION = {
 }
 VISIBLE = "approved"
 
+# The same decisions on other content a moderator can take down, in that table's own words.
+# Approving never changes a guide: the team that writes guides also archives them.
+OTHER_CONTENT_STATUS = {
+    "experience_review": {"approve_content": "published", "hide_content": "hidden", "delete_content": "removed"},
+    "guide": {"hide_content": "archived", "delete_content": "archived"},
+}
+
 # Reports that can't wait their turn in the queue
 REPORT_PRIORITY = {"self_harm": "critical", "side_effect": "high"}
 
@@ -393,19 +400,25 @@ class ModerationService:
             target = await self.model.get_target(report["target_type"], str(report["target_id"]))
             content_target = target is not None and report["target_type"] in ("post", "comment")
             message = target if report["target_type"] == "message" else None  # can be removed, not hidden
+            # The status each decision gives this content; None when it can't be taken down
+            statuses = None
+            if content_target:
+                statuses = CONTENT_STATUS_FOR_ACTION
+            elif target is not None:
+                statuses = OTHER_CONTENT_STATUS.get(report["target_type"])
             if report["target_type"] == "user":
                 author_id = str(report["target_id"])
             else:
                 author_id = str(target["author_id"]) if target and target.get("author_id") else None
 
             removes_message = bool(message) and (action == "delete_content" or remove_content)
-            if action in CONTENT_STATUS_FOR_ACTION and action != "approve_content" and not (content_target or removes_message):
+            if action in CONTENT_STATUS_FOR_ACTION and action != "approve_content" and not (statuses or removes_message):
                 raise ModerationError(400, "NO_CONTENT", "This report has no post or comment to act on")
             if message and action == "delete_content" and not message["visible"]:
                 raise ModerationError(400, "NO_CONTENT", "This message is already deleted. Resolve the report instead")
             if action == "resolve_report" and content_target:
                 raise ModerationError(400, "NOT_ALLOWED", "Approve, hide or delete a post or comment instead")
-            if remove_content and not (content_target or message):
+            if remove_content and not (statuses or message):
                 raise ModerationError(400, "NO_CONTENT", "This report has no post or comment to remove")
 
             author = await self.model.get_user(author_id) if author_id else None
@@ -420,13 +433,15 @@ class ModerationService:
                     raise ModerationError(400, "TEAM_ACCOUNT", "Only admins can act on a VOCHE Team account")
 
             # 1. The content
-            old_status = target["moderation_status"] if content_target else None
+            old_status = None
+            if statuses:
+                old_status = target["moderation_status" if content_target else "status"]
             new_status = old_status
-            if content_target:
-                if action in CONTENT_STATUS_FOR_ACTION:
-                    new_status = CONTENT_STATUS_FOR_ACTION[action]
+            if statuses:
+                if action in statuses:
+                    new_status = statuses[action]
                 elif remove_content:
-                    new_status = "removed"
+                    new_status = statuses["delete_content"]
                 if new_status != old_status:
                     await self.model.set_content_status(
                         report["target_type"], str(report["target_id"]), new_status,
@@ -434,7 +449,7 @@ class ModerationService:
                     )
                     if report["target_type"] == "comment":
                         await self.model.recount_replies(str(target["post_id"]))
-                    else:
+                    elif content_target:
                         await self.model.recount_posts(str(target["post_id"]))
             elif message:
                 old_status = new_status = VISIBLE if message["visible"] else "removed"
@@ -546,11 +561,14 @@ class ModerationService:
         suspended_until: Optional[datetime],
     ) -> Optional[Dict[str, str]]:
         """What the author is told. Nothing when a report about visible content is dismissed."""
-        thing = {"comment": "reply", "message": "message"}.get(target_type, "post")
+        thing = {
+            "comment": "reply", "message": "message", "experience_review": "review", "guide": "guide",
+        }.get(target_type, "post")
         because = f" Reason: {reason}" if reason else ""
 
         if action == "approve_content":
-            if old_status and old_status != VISIBLE and new_status == VISIBLE:
+            visible = OTHER_CONTENT_STATUS.get(target_type, CONTENT_STATUS_FOR_ACTION).get("approve_content")
+            if old_status and old_status != visible and new_status == visible:
                 return {
                     "title": f"Your {thing} is now visible",
                     "message": f"A moderator reviewed your {thing} and published it.",
@@ -564,7 +582,8 @@ class ModerationService:
         if action == "hide_content":
             return {
                 "title": f"Your {thing} was hidden",
-                "message": f"A moderator hid your {thing} from the community.{because}",
+                "message": f"A moderator hid your {thing} from "
+                           f"{'the site' if target_type in OTHER_CONTENT_STATUS else 'the community'}.{because}",
             }
         if action == "delete_content":
             return {
@@ -572,7 +591,8 @@ class ModerationService:
                 "message": f"A moderator removed your {thing} for breaking the Code of Conduct.{because}",
             }
 
-        removed = f" Your {thing} was also removed." if new_status != old_status and new_status == "removed" else ""
+        taken_down = OTHER_CONTENT_STATUS.get(target_type, CONTENT_STATUS_FOR_ACTION)["delete_content"]
+        removed = f" Your {thing} was also removed." if new_status != old_status and new_status == taken_down else ""
         if action == "warn_user":
             return {
                 "title": "Warning from the moderators",

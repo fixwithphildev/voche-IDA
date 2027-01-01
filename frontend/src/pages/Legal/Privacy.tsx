@@ -33,7 +33,7 @@ const SECTIONS: LegalSection[] = [
           <li><strong>What you write and share:</strong> posts, comments, reviews, Requests, answers to Requests, messages, reactions, the discussions you follow, the files you attach to posts, answers and messages, surveys, reports and feedback.</li>
           <li><strong>Your profile in the people directory,</strong> if you ask to be in it: your role, country, languages, topics, a link and what you write about yourself.</li>
           <li><strong>A request for a community,</strong> if you ask for one for your organisation: what you write about the organisation, the community and who will run it.</li>
-          <li><strong>What you do with trials and events:</strong> trials you save, alerts you set, trials you say you are interested in, referrals from your doctor, consent forms you sign and events you register for.</li>
+          <li><strong>What you do with trials and events:</strong> trials you save, alerts you set, topics you follow, trials you say you are interested in, your reviews of trials you took part in and your agreement to publish them, referrals from your doctor, consent forms you sign and events you register for.</li>
           <li><strong>Questions you ask the VOCHE Assistant,</strong> and its answers.</li>
           <li><strong>What you agreed to:</strong> which version of the <Link to="/code-of-conduct">Code of Conduct</Link> you accepted, and when.</li>
           <li><strong>Technical information:</strong> when you last signed in, when you downloaded your data, and the internet address and browser used when you send feedback or when a member of our team takes an action.</li>
@@ -48,7 +48,7 @@ const SECTIONS: LegalSection[] = [
       <>
         <p>
           VOCHE is about health, so some of what you share can show something about your own health: a condition
-          or interest on your profile, a post, a saved trial, a survey answer, a question to the assistant or a
+          or interest on your profile, a topic you follow, a post, a saved trial, a review of a trial, a survey answer, a question to the assistant or a
           referral from your doctor. This is sensitive information, and you choose whether to give it. We use it
           only to provide the part of VOCHE you are using.
         </p>
@@ -121,6 +121,7 @@ const SECTIONS: LegalSection[] = [
     body: (
       <ul>
         <li><strong>Everyone:</strong> your posts and comments in the open forum and in public communities, and a post that you share with everyone, with your display name, your picture and the files you attached. We show how many people reacted to a post, but not who. If you are a member of an organisation or working group on VOCHE, its member list shows your display name, your role and when you joined, but not your email address. You can leave these lists under "Privacy & Security" on your dashboard.</li>
+        <li><strong>Everyone, if you review a trial:</strong> your ratings, what you wrote and when you took part, with your display name. You can choose to be shown as "Anonymous participant" instead. The VOCHE Team can still see who wrote it.</li>
         <li><strong>The members of a community, committee, working group or joint space you join:</strong> your display name, picture and role there, when you joined, whether you are a verified health worker, and what you write in it, with the files you attached. Its moderators also see your name on the events and resources you send in. Its admins also see what you write to them when you ask to join. In a committee or working group that isn't hidden, the admins of the community and the committee it is in can see all this too, and in a joint space the admins of each community that runs it. So can the VOCHE Team, everywhere.</li>
         <li><strong>The moderators of a community:</strong> the posts, replies and chat messages that were reported there, with the reason and what the person who reported it wrote, but not who that was. They also see how often someone was warned in that community, whether someone is muted, and the last day of a guest. The VOCHE Team sees this too.</li>
         <li><strong>The people who run an event you register for:</strong> your display name. These are the VOCHE Team and, for an event of a community, its moderators. Other people only see how many registered.</li>
@@ -259,8 +260,8 @@ const SECTIONS: LegalSection[] = [
         </p>
         <p>When your account is deleted:</p>
         <ul>
-          <li><strong>Removed:</strong> your name, email address, country, picture, profile, your place in the people directory, licence details and documents, files you attached to posts or sent in chats, saved trials, alerts, notifications, your requests for a community, memberships of organisations, working groups and communities, and the link to your Google account.</li>
-          <li><strong>Kept, shown as "Deleted User":</strong> your posts, comments, messages, Requests and answers, so that conversations with other people still make sense.</li>
+          <li><strong>Removed:</strong> your name, email address, country, picture, profile, your place in the people directory, licence details and documents, files you attached to posts or sent in chats, saved trials, topics you follow, alerts, notifications, your requests for a community, memberships of organisations, working groups and communities, and the link to your Google account.</li>
+          <li><strong>Kept, shown as "Deleted User":</strong> your posts, comments, reviews, messages, Requests and answers, so that conversations with other people still make sense.</li>
           <li><strong>Kept, but not shown to other members:</strong> assistant chats you did not delete, your connections and the people you blocked, survey answers, event registrations, trial referrals and signed consent forms, which include the name you signed with, and the record of actions taken on VOCHE.</li>
         </ul>
         <p>

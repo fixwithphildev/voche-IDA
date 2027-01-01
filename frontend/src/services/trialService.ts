@@ -14,7 +14,9 @@ import type {
   ScreeningResult,
   TrialOverview,
   TrialPhase,
+  TrialPage,
 } from '../types/db';
+import type { ExperienceReview, ReviewInput, ReviewList, TrialRelated } from '../types/blocks';
 
 export interface TrialFilters {
   search?: string;
@@ -28,6 +30,7 @@ export interface TrialFilters {
   sort_by?: string;
   eligibleForMe?: boolean;
   saved?: boolean;
+  topic?: string; // the slug of a topic
   onVoche?: boolean; // only trials whose team is on VOCHE, not the imported ones
 }
 
@@ -53,6 +56,7 @@ export const trialService = {
     if (filters.eligibleForMe) urlParams.append('eligible_for_me', 'true');
     if (filters.saved) urlParams.append('saved', 'true');
     if (filters.onVoche) urlParams.append('on_voche', 'true');
+    if (filters.topic) urlParams.append('topic', filters.topic);
 
     const response = await apiClient.get<PaginatedResponse<ClinicalTrial>>(
       CLINICAL.TRIALS,
@@ -65,9 +69,21 @@ export const trialService = {
     return (await apiClient.get<TrialOverview>(CLINICAL.TRIAL_OVERVIEW)).data;
   },
 
-  async getById(id: string): Promise<ClinicalTrial> {
-    const response = await apiClient.get<ClinicalTrial>(CLINICAL.TRIAL_BY_ID(id));
+  async getById(id: string): Promise<TrialPage> {
+    const response = await apiClient.get<TrialPage>(CLINICAL.TRIAL_BY_ID(id));
     return response.data;
+  },
+
+  async getRelated(trialId: string): Promise<TrialRelated> {
+    return (await apiClient.get<TrialRelated>(CLINICAL.TRIAL_RELATED(trialId))).data;
+  },
+
+  async getReviews(trialId: string, limit: number, offset: number): Promise<ReviewList> {
+    return (await apiClient.get<ReviewList>(CLINICAL.TRIAL_REVIEWS(trialId), { params: { limit, offset } })).data;
+  },
+
+  async createReview(trialId: string, review: ReviewInput): Promise<ExperienceReview> {
+    return (await apiClient.post<ExperienceReview>(CLINICAL.TRIAL_REVIEWS(trialId), review)).data;
   },
 
   async screenEligibility(trialId: string, answers: ScreeningAnswers): Promise<ScreeningResult> {

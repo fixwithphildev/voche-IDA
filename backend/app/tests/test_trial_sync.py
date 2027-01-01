@@ -137,6 +137,31 @@ async def test_sync_inserts_updates_logs_and_notifies_once(client, conditions, e
         assert await conn.fetchval("SELECT count(*) FROM trial_sync_logs") == 2
 
 
+async def test_sync_records_the_registry_on_new_and_updated_trials(client, conditions):
+    sources = [register({"Malaria": [study("NCT90000001")]})]
+    registry = "SELECT registry_source FROM clinical_trials WHERE nct_id = 'NCT90000001'"
+    async with PostgresDB.get_pool().acquire() as conn:
+        await sync.run_sync(conn, sources)
+        assert await conn.fetchval(registry) == "clinicaltrials_gov"
+        await conn.execute("UPDATE clinical_trials SET registry_source = 'manual'")
+        await sync.run_sync(conn, sources)
+        assert await conn.fetchval(registry) == "clinicaltrials_gov"
+
+
+async def test_new_trials_get_their_topics_once(client, conditions):
+    linked = "SELECT t.slug FROM block_topics b JOIN topics t ON t.id = b.topic_id JOIN clinical_trials c ON c.trial_id = b.block_id WHERE c.nct_id = $1 ORDER BY t.slug"
+    both, one = study("NCT90000001"), study("NCT90000002")
+    async with PostgresDB.get_pool().acquire() as conn:
+        await conn.execute("INSERT INTO topics (name, slug, topic_type, plain_summary) VALUES ('HIV', 'hiv', 'condition', 's'), ('Malaria', 'malaria', 'condition', 's')")
+        await sync.run_sync(conn, [register({"Malaria": [both, one], "HIV": [both]})])
+        assert [r["slug"] for r in await conn.fetch(linked, "NCT90000001")] == ["hiv", "malaria"]
+        assert [r["slug"] for r in await conn.fetch(linked, "NCT90000002")] == ["malaria"]
+        # What an admin takes off stays off
+        await conn.execute("DELETE FROM block_topics WHERE topic_id = (SELECT id FROM topics WHERE slug = 'hiv')")
+        await sync.run_sync(conn, [register({"Malaria": [both, one], "HIV": [both]})])
+        assert [r["slug"] for r in await conn.fetch(linked, "NCT90000001")] == ["malaria"]
+
+
 async def test_failed_fetch_is_logged(client, conditions):
     async def broken(condition):
         raise RuntimeError("ClinicalTrials.gov unreachable")
@@ -236,19 +261,19 @@ async def test_a_second_source_adds_trials_but_never_doubles_one(client, conditi
         official = register({"Malaria": [study("NCT93000001")]})
         other = study("NCT93000001")
         other["protocolSection"]["identificationModule"]["briefTitle"] = "Another title"
-        partner = register({"Malaria": [other, study("NCT93000002")]}, name="partner")
+        partner = register({"Malaria": [other, study("NCT93000002")]}, name="esperity")
         await sync.run_sync(conn, [official, partner])
         rows = await conn.fetch("SELECT nct_id, title, sync_source FROM clinical_trials ORDER BY nct_id")
         assert [tuple(r) for r in rows] == [
             ("NCT93000001", "Malaria study NCT93000001", "clinicaltrials_gov"),
-            ("NCT93000002", "Malaria study NCT93000002", "partner"),
+            ("NCT93000002", "Malaria study NCT93000002", "esperity"),
         ]
 
         # The register is down and the partner still lists a trial of the register: it stays with the register,
         # and the partner's new trial comes in all the same
         async def broken(condition):
             raise RuntimeError("no answer")
-        partner = register({"Malaria": [other, study("NCT93000002"), study("NCT93000003")]}, name="partner")
+        partner = register({"Malaria": [other, study("NCT93000002"), study("NCT93000003")]}, name="esperity")
         log = await sync.run_sync(conn, [sync.TrialSource("clinicaltrials_gov", broken, broken), partner])
         assert (log["status"], log["error_details"], log["records_inserted"]) == ("failed", "clinicaltrials_gov: no answer", 1)
         assert await conn.fetchval("SELECT sync_source FROM clinical_trials WHERE nct_id = 'NCT93000001'") == "clinicaltrials_gov"

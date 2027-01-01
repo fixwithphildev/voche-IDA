@@ -61,7 +61,7 @@ class TrialSource:
     Somewhere VOCHE reads trials from. Both functions return the record that normalize() describes, or None
     for a study that does not fit. When two sources have the same study number, the first source is used.
     """
-    name: str  # stored in clinical_trials.sync_source
+    name: str  # stored in clinical_trials.sync_source and registry_source. The database knows the names (check_trial_registry_source)
     open_trials: Callable[[str], Awaitable[List[Optional[Record]]]]  # for one condition, such as "HIV"
     by_ids: Callable[[List[str]], Awaitable[List[Optional[Record]]]]  # study numbers, whatever their status
 
@@ -211,10 +211,10 @@ async def upsert_trial(conn, t: Record, source: str) -> Dict[str, Any]:
             INSERT INTO clinical_trials (
                 nct_id, title, summary, disease_area, phase, status, sponsor, countries,
                 eligibility_criteria, eligibility_rules, start_date, estimated_completion,
-                max_enrollment, metadata, sync_source, last_synced_at, last_updated
+                max_enrollment, metadata, sync_source, registry_source, last_synced_at, last_updated
             )
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, $10::jsonb, $11, $12, $13, $14::jsonb,
-                    $15, NOW(), NOW())
+                    $15, $15, NOW(), NOW())
             ON CONFLICT (nct_id) DO UPDATE SET
                 title = EXCLUDED.title, summary = EXCLUDED.summary, disease_area = EXCLUDED.disease_area,
                 phase = EXCLUDED.phase, status = EXCLUDED.status, sponsor = EXCLUDED.sponsor,
@@ -222,7 +222,8 @@ async def upsert_trial(conn, t: Record, source: str) -> Dict[str, Any]:
                 eligibility_rules = EXCLUDED.eligibility_rules, start_date = EXCLUDED.start_date,
                 estimated_completion = EXCLUDED.estimated_completion, max_enrollment = EXCLUDED.max_enrollment,
                 metadata = clinical_trials.metadata || EXCLUDED.metadata,
-                sync_source = EXCLUDED.sync_source, last_synced_at = NOW(), last_updated = NOW()
+                sync_source = EXCLUDED.sync_source, registry_source = EXCLUDED.registry_source,
+                last_synced_at = NOW(), last_updated = NOW()
             RETURNING trial_id
             """,
             t["nct_id"], t["title"], t["summary"], t["disease_area"], t["phase"], t["status"], t["sponsor"],
@@ -236,6 +237,12 @@ async def upsert_trial(conn, t: Record, source: str) -> Dict[str, Any]:
             await conn.executemany(
                 "INSERT INTO trial_sites (trial_id, site_name, city, country, is_recruiting) VALUES ($1, $2, $3, $4, $5)",
                 [(trial_id, s["site_name"], s["city"], s["country"], s["is_recruiting"]) for s in t["sites"]],
+            )
+        if previous is None:  # only once, so that a topic an admin takes off stays off
+            await conn.execute(
+                "INSERT INTO block_topics (block_type, block_id, topic_id) "
+                "SELECT 'trial', $1, id FROM topics WHERE lower(name) = ANY($2::text[]) ON CONFLICT DO NOTHING",
+                trial_id, [area.lower() for area in (t["disease_area"], *t["metadata"].get("areas", []))],
             )
     return {
         "trial_id": trial_id,

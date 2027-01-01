@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { PageHeader } from '../../components/ui/PageHeader';
 
 // Change this whenever the wording of the privacy policy or the terms changes.
-export const LEGAL_UPDATED = '30 December 2026';
+export const LEGAL_UPDATED = '31 December 2026';
 export const LEGAL_EMAIL = 'info@id-alliance.org';
 
 export interface LegalSection {

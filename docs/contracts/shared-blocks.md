@@ -52,7 +52,7 @@ It has the icon, text and colours for light and dark mode. Please don't restyle 
 |---|---|---|
 | Topic | `block_topics` (`block_type`, `block_id`, `topic_id`), `topic_ids` in the API | Rows of `topics` |
 | Place | `place_codes TEXT[]` | ISO 3166 codes or regions: `KE`, `US-CA`, `EAST_AFRICA`. Empty means anywhere |
-| Language | `language VARCHAR(10)` | `en`, `fr`, `es`, `ar` |
+| Language | `language VARCHAR(10)` | `en`, `fr`, `es`, `ar`. An event can be in any language, or in none that somebody told us |
 | Audience | `audience VARCHAR(20)` | `patient` (with caregivers), `health_worker`, `researcher`, `corporate`, `everyone` |
 
 Requests call their audience column `target_audience`, as in the database design; the API still calls it `audience`.
@@ -103,19 +103,19 @@ audience VARCHAR(20) NOT NULL DEFAULT 'everyone'
 
 **Reasons:** `misinformation`, `harassment`, `spam`, `medical_advice`, `side_effect`, `self_harm`, `inappropriate_content`, `other`. Self-harm goes to the top of the queue and alerts the VOCHE Team; side effects come next and alert it too. Side effects and medical advice get an escalation tag (section 7).
 
-**Types that work now:** `post`, `comment`, `resource`, `user`, `organisation`, `trial`, `event`, `request`, `message`.
+**Types that work now:** `post`, `comment`, `resource`, `user`, `organisation`, `trial`, `event`, `request`, `message`, `guide`, `experience_review`.
 
-**Types reserved for later:** `treatment`, `guide`, `output`, `story`, `experience_review`, `question`, `answer`, `course`, `funding_call`, `group`.
+**Types reserved for later:** `treatment`, `output`, `story`, `question`, `answer`, `course`, `funding_call`, `group`.
 
 When you create one of those tables, add one entry to `REPORTABLE` in `backend/app/models/moderation_model.py`. That is all the API needs. To filter the admin queue by it, also add a line to `CONTENT_FILTERS` in `frontend/src/pages/Admin/ModerationQueue.tsx`.
 
 ```python
-"guide": Reportable(
+"story": Reportable(
     """
-    SELECT id AS target_id, created_by AS author_id, title, body_markdown AS content, TRUE AS visible
-    FROM guides WHERE id = ANY($1::uuid[])
+    SELECT id AS target_id, author_id, title, body AS content, status = 'published' AS visible
+    FROM stories WHERE id = ANY($1::uuid[])
     """,
-    link="/guides/{id}",
+    link="/stories/{id}",
 ),
 ```
 

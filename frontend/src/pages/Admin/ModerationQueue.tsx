@@ -127,7 +127,8 @@ const DECISIONS: Record<ModerationAction, DecisionConfig> = {
   },
 };
 
-// Posts and replies can be hidden or deleted here, and a message can be deleted; other content is only reviewed
+// Posts and replies can be approved, hidden or deleted here, reviews and guides hidden or deleted, and messages
+// deleted; other content is only reviewed
 const DISMISS: DecisionConfig = {
   title: 'Dismiss this report?',
   description: 'Nothing is wrong with the content. Every open report on it is closed.',
@@ -160,19 +161,36 @@ const DELETE_MESSAGE: DecisionConfig = {
 
 const canBeRemoved = (item: QueueItem) => item.target_type === 'post' || item.target_type === 'comment';
 const isMessage = (item: QueueItem) => item.target_type === 'message' && !item.content_deleted;
+const canBeHidden = (item: QueueItem) =>
+  canBeRemoved(item) || item.target_type === 'experience_review' || item.target_type === 'guide';
+
+/** What a decision is called once it is made. Deleting a guide only archives it. */
+const decisionLabel = (item: QueueItem, action: string) =>
+  item.source === 'approval' && action === 'approve_content' ? 'Published'
+  : item.source === 'approval' && action === 'delete_content' ? 'Not published'
+  : item.target_type === 'guide' && action === 'delete_content' ? 'Archived' : DECISION_LABELS[action];
 
 function decisionConfig(item: QueueItem, action: ModerationAction): DecisionConfig {
   if (item.source === 'approval' && APPROVAL[action]) return APPROVAL[action];
   if (canBeRemoved(item)) return DECISIONS[action];
   if (action === 'approve_content') return DISMISS;
-  if (action === 'delete_content') return DELETE_MESSAGE;
-  return { ...DECISIONS[action], offerRemoveContent: DECISIONS[action].offerRemoveContent && isMessage(item) };
+  if (isMessage(item) && action === 'delete_content') return DELETE_MESSAGE;
+  const config = { ...DECISIONS[action], offerRemoveContent: DECISIONS[action].offerRemoveContent && isMessage(item) };
+  if (item.target_type === 'guide' && action === 'delete_content') {
+    config.title = 'Archive this guide?';
+    config.description = 'It is archived: hidden from everyone, and an admin can restore it. The author is told why.';
+  }
+  // Nobody to tell
+  if (!item.author_id) config.description = config.description.replace(' The author is told why.', '');
+  return config;
 }
 
 const CONTENT_FILTERS: { value: ReportTargetType; label: string }[] = [
   { value: 'post', label: 'Posts' },
   { value: 'comment', label: 'Replies' },
   { value: 'trial', label: 'Trials' },
+  { value: 'guide', label: 'Guides' },
+  { value: 'experience_review', label: 'Reviews' },
   { value: 'event', label: 'Events' },
   { value: 'resource', label: 'Resources' },
   { value: 'request', label: 'Requests' },
@@ -245,10 +263,11 @@ export default function ModerationQueue({ source, escalations = false }: {
       ...(removeContent && { remove_content: true }),
     }),
     onSuccess: (_, { item, action }) => {
-      const authorTold = canBeRemoved(item) || ['delete_content', 'warn_user', 'suspend_user', 'ban_user'].includes(action);
-      const done = item.source === 'approval' && action === 'approve_content' ? 'Published'
-        : item.source === 'approval' && action === 'delete_content' ? 'Not published' : DECISION_LABELS[action];
-      toast.success(authorTold ? `${done}. The author has been notified.` : 'Report closed.');
+      const takenDown = ['hide_content', 'delete_content'].includes(action);
+      const authorTold = !!item.author_id
+        && (canBeRemoved(item) || takenDown || ['warn_user', 'suspend_user', 'ban_user'].includes(action));
+      const label = decisionLabel(item, action);
+      toast.success(authorTold ? `${label}. The author has been notified.` : takenDown ? `${label}.` : 'Report closed.');
       setPendingDecision(null);
       queryClient.invalidateQueries({ queryKey: ['admin'] });
     },
@@ -480,7 +499,12 @@ function ReportCard({ item, isAdmin, tagging, onDecide, onTag, onPassOn }: {
             <Button size="sm" variant="outline" className="gap-1.5 text-destructive" onClick={() => onDecide('delete_content')}>
               <XCircle size={14} /> Don't publish
             </Button>
-          ) : canBeRemoved(item) ? (
+          ) : !canBeRemoved(item) && (
+            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => onDecide('resolve_report')}>
+              <CheckCheck size={14} /> Resolve
+            </Button>
+          )}
+          {!waits && canBeHidden(item) && (
             <>
               <Button size="sm" variant="outline" className="gap-1.5" onClick={() => onDecide('hide_content')}>
                 <EyeOff size={14} /> Hide
@@ -489,17 +513,11 @@ function ReportCard({ item, isAdmin, tagging, onDecide, onTag, onPassOn }: {
                 <Trash2 size={14} /> Delete
               </Button>
             </>
-          ) : (
-            <>
-              <Button size="sm" variant="outline" className="gap-1.5" onClick={() => onDecide('resolve_report')}>
-                <CheckCheck size={14} /> Resolve
-              </Button>
-              {isMessage(item) && (
-                <Button size="sm" variant="outline" className="gap-1.5 text-destructive" onClick={() => onDecide('delete_content')}>
-                  <Trash2 size={14} /> Delete
-                </Button>
-              )}
-            </>
+          )}
+          {isMessage(item) && (
+            <Button size="sm" variant="outline" className="gap-1.5 text-destructive" onClick={() => onDecide('delete_content')}>
+              <Trash2 size={14} /> Delete
+            </Button>
           )}
           {canActOnAuthor && (
             <>
@@ -520,7 +538,7 @@ function ReportCard({ item, isAdmin, tagging, onDecide, onTag, onPassOn }: {
         </div>
       ) : (
         <p className="text-sm text-muted-foreground border-t border-[hsl(var(--border))] pt-3">
-          <span className="font-medium text-foreground">{item.action_taken === 'approve_content' && !canBeRemoved(item) ? 'Dismissed' : DECISION_LABELS[item.action_taken ?? ''] ?? item.status}</span>
+          <span className="font-medium text-foreground">{item.action_taken === 'approve_content' && !canBeRemoved(item) ? 'Dismissed' : decisionLabel(item, item.action_taken ?? '') ?? item.status}</span>
           {item.moderator_name && <> by {item.moderator_name}</>}
           {item.resolved_at && <> on {formatDate(item.resolved_at)}</>}
           {item.resolution_notes && <>: {item.resolution_notes}</>}

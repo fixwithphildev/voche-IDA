@@ -124,9 +124,19 @@ function Marketplace() {
   const [filters, setFilters] = useState<RequestFilters>({ sort: 'newest', page: 1, page_size: PAGE_SIZE });
   const set = (change: Partial<RequestFilters>) => setFilters(current => ({ ...current, ...change, page: change.page ?? 1 }));
 
+  // A topic page links here with its topic
+  const [params] = useSearchParams();
+  const topicId = params.get('topic_id') ?? undefined;
+  const [shownTopicId, setShownTopicId] = useState(topicId);
+  if (topicId !== shownTopicId) {
+    setShownTopicId(topicId);
+    set({}); // another topic starts from page 1
+  }
+  const query = { ...filters, topic_id: topicId };
+
   const { data, isLoading, isError, isFetching } = useQuery({
-    queryKey: ['requests', 'list', filters],
-    queryFn: () => requestService.list(filters),
+    queryKey: ['requests', 'list', query],
+    queryFn: () => requestService.list(query),
     placeholderData: keepPreviousData,
   });
   const pages = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;

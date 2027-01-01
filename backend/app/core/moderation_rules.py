@@ -58,6 +58,12 @@ SIDE_EFFECT = [
          "describes their own side effects"),
     Rule(r"\badverse\s+(event|reaction|effect)s?\b", 0.3, "adverse reaction"),
     Rule(r"\ballergic\s+reaction\b", 0.3, "allergic reaction"),
+    # A few describing words may come before the symptom, but not "no headaches" or "for the fever study"
+    Rule(r"\bi(\s+(fainted|vomited)|(\s+(had|have\s+had|got|developed|suffered)|['’]ve\s+had)\s+"
+         r"((?!(no|not|never|for)\b)[\w'-]+\s+){0,5}?"
+         r"(rash|dizziness|nausea|vomiting|headaches?|swelling|seizures?|bleeding|palpitations|hives|fever|"
+         r"blurred\s+vision))\b[^.!?\n]{0,60}\b(after|since)\s+(the|my)\s+(first|second|third|last|next)\s+"
+         r"(visit|dose|injection|infusion)\b", 0.3, "symptoms after a trial visit"),
     Rule(r"\b(after|since)\s+(taking|starting|using|my\s+(first|second|third|last)\s+(dose|injection|shot|jab))\b"
          r"[^.!?\n]{0,80}\b(rash|dizz(y|iness)|nause(a|ous)|vomit(ing|ed)?|headaches?|swelling|swollen|fainted|"
          r"seizures?|bleeding|palpitations|hives|fever|blurred\s+vision)\b", 0.3, "symptoms after a medicine"),
@@ -70,6 +76,13 @@ MEDICAL_ADVICE = [
     Rule(r"\byou\s+(should|must|need\s+to|have\s+to)\s+(take|start|stop|increase|double|reduce|skip|halve)\s+"
          r"(your\s+|the\s+)?(dose|dosage|medication|medicine|meds|pills?|tablets?|insulin|treatment|"
          r"antibiotics?|arvs?|antiretrovirals?)\b", 0.3, "telling someone to change their medication"),
+    # "stop your pills", but not negated or reported: "never stop your...", "asked to stop your..."
+    Rule(r"(?<!not )(?<!n['’]t )(?<!never )(?<!asked to )(?<!ask you to )(?<!have to )"
+         r"\bstop\s+(taking\s+)?your\s+(pills?|tablets?|meds|medication|medicine|arvs?|antiretrovirals?|"
+         r"insulin|treatment|chemo)\b", 0.3, "telling someone to stop treatment"),
+    Rule(r"(?<!said )(?<!says )(?<!told me )(?<!told us )\b(don['’]?t|do\s+not)\s+take\s+your\s+"
+         r"(pills?|tablets?|meds|medication|medicine|arvs?|antiretrovirals?|insulin)\b", 0.3,
+         "telling someone not to take their medication"),
     Rule(r"\b(double|increase|halve|reduce|lower)\s+(your|the)\s+(dose|dosage)\b", 0.3,
          "telling someone to change a dose"),
     Rule(r"\b(take|try)\s+\d+(\.\d+)?\s*(mg|milligrams?|mcg|ml|tablets?|pills?)\b", 0.3, "suggesting a dose"),

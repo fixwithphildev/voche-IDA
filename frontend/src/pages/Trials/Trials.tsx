@@ -1,14 +1,12 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { useSavedTrials } from "../../hooks/useSavedTrials";
 import { Skeleton } from "../../components/ui/skeleton";
 
 import { PageHeader } from "../../components/ui/PageHeader";
 import { Card } from "../../components/ui/card";
-import { CardLink } from "../../components/ui/CardLink";
 import { Button } from "../../components/ui/button";
 import { Input } from "../../components/ui/input";
-import { Badge } from "../../components/ui/badge";
 import { Label } from "../../components/ui/label";
 import { Switch } from "../../components/ui/switch";
 import { TrialAlertModal } from "../../components/trials/TrialAlertModal";
@@ -23,21 +21,21 @@ import {
 } from "../../components/ui/select";
 
 import { useTrialOverview, useTrialPage } from "../../hooks/useTrials";
-import { countriesOf } from "../../utils/trials";
+import { useTopics } from "../../hooks/useTopics";
+import { countriesOf, trustLabelOf } from "../../utils/trials";
+import { BlockCard } from "../../components/blocks/BlockCard";
 import { useSaveTrial } from "../../hooks/useSaveTrial";
 
 import {
   Search,
   Filter,
   MapPin,
-  Calendar,
   Building,
   FileText,
-  ChevronRight,
   Heart,
   FlaskConical,
-  Clock,
   BellPlus,
+  X,
 } from "lucide-react";
 
 const PHASE_OPTIONS = [
@@ -49,7 +47,15 @@ const STATUS_OPTIONS = [
 ];
 
 export default function Trials() {
-  const navigate = useNavigate();
+  // ?topic= (a topic slug), as linked from a topic page
+  const [params, setParams] = useSearchParams();
+  const topic = params.get("topic") ?? "";
+  const { data: topics } = useTopics();
+  const topicName = topics?.find((t) => t.slug === topic)?.name ?? topic;
+  const clearTopic = () => {
+    setParams({}, { replace: true });
+    setCurrentPage(1);
+  };
   const { toggleSave, isSaved } = useSaveTrial();
   const { isAuthenticated, openAuthModal } = useAuthContext();
   const [eligibleForMe, setEligibleForMe] = useState(false);
@@ -63,7 +69,7 @@ export default function Trials() {
   const [sponsorQuery, setSponsorQuery] = useState("");
   const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 10;
+  const itemsPerPage = 12;
 
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
   const [debouncedLocationQuery, setDebouncedLocationQuery] = useState("");
@@ -99,6 +105,7 @@ export default function Trials() {
     location: debouncedLocationQuery,
     sponsor: debouncedSponsorQuery,
     eligibleForMe: isAuthenticated && eligibleForMe,
+    topic: topic || undefined,
     page: currentPage,
     limit: itemsPerPage,
   });
@@ -284,6 +291,15 @@ export default function Trials() {
         </div>
       </Card>
 
+      {topic && (
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span>Showing trials for the topic <strong>{topicName}</strong></span>
+          <Button variant="outline" size="sm" className="border-[hsl(var(--border))]" onClick={clearTopic}>
+            <X aria-hidden="true" /> Show all trials
+          </Button>
+        </div>
+      )}
+
       {/* Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
@@ -303,31 +319,8 @@ export default function Trials() {
 
       {/* Loading state */}
       {isLoading ? (
-        <div className="space-y-4">
-          {[...Array(3)].map((_, i) => (
-            <Card key={i} className="p-6 border-0">
-              <div className="space-y-4">
-                <div className="flex gap-2">
-                  <Skeleton className="h-5 w-20 rounded-full" />
-                  <Skeleton className="h-5 w-16 rounded-full" />
-                  <Skeleton className="h-5 w-24 rounded-full" />
-                </div>
-                <Skeleton className="h-6 w-3/4" />
-                <Skeleton className="h-4 w-full" />
-                <Skeleton className="h-4 w-2/3" />
-                <div className="grid md:grid-cols-2 gap-4 pt-2">
-                  <div className="space-y-3">
-                    <Skeleton className="h-10 rounded-lg" />
-                    <Skeleton className="h-10 rounded-lg" />
-                  </div>
-                  <div className="space-y-3">
-                    <Skeleton className="h-10 rounded-lg" />
-                    <Skeleton className="h-10 rounded-lg" />
-                  </div>
-                </div>
-              </div>
-            </Card>
-          ))}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {[...Array(3)].map((_, i) => <Skeleton key={i} className="h-52 w-full" />)}
         </div>
       ) : error ? (
         <Card className="p-16 text-center border-0">
@@ -352,166 +345,33 @@ export default function Trials() {
           )}
         </Card>
       ) : (
-        <div className="space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {trials.map((trial) => (
-            <Card
-              key={trial.trial_id} 
-              className="group p-6 hover:shadow-xl transition-all duration-300 cursor-pointer border-transparent hover:border-primary/20"
-              onClick={() => navigate(`/trials/${trial.trial_id}`)} 
-            >
-              <div className="flex flex-col lg:flex-row lg:items-start gap-6">
-                <div className="flex-1 space-y-4">
-                  <div className="flex flex-col md:flex-row md:items-start md:justify-between gap-3">
-                    <div className="flex flex-wrap gap-2">
-                      <Badge variant="default" className="bg-primary/90 hover:bg-primary">
-                        {trial.disease_area} 
-                      </Badge>
-                      <Badge variant="outline" className="border-primary/20 text-primary">
-                        {trial.phase}
-                      </Badge>
-                      <Badge variant="secondary" className="bg-secondary text-secondary-foreground">
-                        {trial.status} {/* ← was Enrolling: enrollment/maxEnrollment */}
-                      </Badge>
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      onClick={(e) => { e.stopPropagation(); toggleSave(trial.trial_id); }} 
-                      aria-label="Save this trial"
-                      aria-pressed={isSaved(trial.trial_id)}
-                      className="rounded-full hover:bg-muted cursor-pointer"
-                    >
-                      <Heart
-                        size={20}
-                        className={`transition-colors duration-300 ${
-                          isSaved(trial.trial_id) 
-                            ? "fill-red-500 text-red-500"
-                            : "text-muted-foreground group-hover:text-red-500"
-                        }`}
-                      />
-                    </Button>
-                  </div>
-
-                  <div>
-                    <h2 className="text-xl font-bold mb-2 break-words group-hover:text-primary transition-colors">
-                      <CardLink to={`/trials/${trial.trial_id}`}>{trial.title}</CardLink>
-                    </h2>
-                    <p className="text-muted-foreground leading-relaxed line-clamp-3">
-                      {trial.summary || "No description available."} 
-                    </p>
-                  </div>
-
-                  <div className="grid md:grid-cols-2 gap-4 pt-2">
-                    <div className="space-y-3">
-                      <div className="flex items-center gap-3 text-sm p-2 rounded-lg bg-muted/30">
-                        <Building size={16} className="text-primary-color" />
-                        <div>
-                          <span className="text-xs font-semibold text-muted-foreground uppercase block">Sponsor</span>
-                          <span className="font-medium">{trial.sponsor || "N/A"}</span>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-3 text-sm p-2 rounded-lg bg-muted/30">
-                        <MapPin size={16} className="text-primary-color" />
-                        <div>
-                          <span className="text-xs font-semibold text-muted-foreground uppercase block">Location</span>
-                          <span className="font-medium">
-                            {countriesOf(trial) || "Not specified"}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="space-y-3">
-                      <div className="flex items-center gap-3 text-sm p-2 rounded-lg bg-muted/30">
-                        <Calendar size={16} className="text-primary-color" />
-                        <div>
-                          <span className="text-xs font-semibold text-muted-foreground uppercase block">Started</span>
-                          <span className="font-medium">
-                            {trial.start_date 
-                              ? new Date(trial.start_date).toLocaleDateString()
-                              : "TBD"}
-                          </span>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-3 text-sm p-2 rounded-lg bg-muted/30">
-                        <Clock size={16} className="text-primary-color" />
-                        <div>
-                          <span className="text-xs font-semibold text-muted-foreground uppercase block">Est. Completion</span>
-                          <span className="font-medium">
-                            {trial.estimated_completion 
-                              ? new Date(trial.estimated_completion).toLocaleDateString()
-                              : "TBD"}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Eligibility criteria */}
-                  {trial.eligibility_criteria && ( 
-                    <div className="bg-muted/10 rounded-xl p-4 border border-dashed border-border">
-                      <h3 className="font-semibold text-sm mb-3 flex items-center gap-2">
-                        <FileText size={14} /> Key Eligibility
-                      </h3>
-                      <p className="text-sm text-muted-foreground line-clamp-3">
-                        {trial.eligibility_criteria}
-                      </p>
-                    </div>
-                  )}
-                </div>
-
-                <div className="lg:w-56 space-y-3 lg:border-l lg:pl-6 lg:border-border/50">
-                  <Button
-                    className="w-full gap-2 shadow-md cursor-pointer"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      navigate(`/trials/${trial.trial_id}`);
-                    }}
-                  >
-                    View Details
-                    <ChevronRight size={16} />
-                  </Button>
-                  <Button
-                    variant="outline"
-                    className="w-full gap-2 border-primary/20 text-primary hover:bg-primary/60 cursor-pointer"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      navigate(`/trials/${trial.trial_id}`);
-                    }}
-                  >
-                    <FileText size={16} />
-                    Eligibility Quiz
-                  </Button>
-                  {/* An imported trial has a goal, but the register doesn't say how many people joined */}
-                  {trial.sync_source !== "manual" ? (!!trial.max_enrollment && (
-                    <p className="pt-2 text-xs text-muted-foreground">
-                      Looking for <span className="font-bold text-primary">{trial.max_enrollment.toLocaleString("en")}</span> people in total
-                    </p>
-                  )) : (() => {
-                    const currentEnrollment = trial.enrollment_count ?? trial.enrollment ?? 0;
-                    return (
-                      <div className="pt-2">
-                        <div className="flex justify-between text-xs mb-1 font-medium">
-                          <span className="text-[10px] uppercase font-bold text-muted-foreground">Enrollment</span>
-                          <span className="text-xs font-bold text-primary">
-                            {currentEnrollment} / {trial.max_enrollment || "?"}
-                          </span>
-                        </div>
-                        <div className="h-2 bg-muted rounded-full overflow-hidden w-full">
-                          <div
-                            className="h-full bg-primary rounded-full transition-all duration-1000 ease-out"
-                            style={{
-                              width: trial.max_enrollment
-                                ? `${Math.min((currentEnrollment / trial.max_enrollment) * 100, 100)}%`
-                                : "0%",
-                            }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })()}
-                </div>
-              </div>
-            </Card>
+            <BlockCard
+              key={trial.trial_id}
+              kind="trial"
+              title={trial.title}
+              summary={trial.summary || "No summary yet."}
+              href={`/trials/${trial.trial_id}`}
+              trustLabel={trustLabelOf(trial)}
+              tags={[trial.status, countriesOf(trial) || "Location not specified"]}
+              corner={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => toggleSave(trial.trial_id)}
+                  aria-pressed={isSaved(trial.trial_id)}
+                  aria-label={`${isSaved(trial.trial_id) ? "Remove from saved" : "Save"}: ${trial.title}`}
+                  className="rounded-full"
+                >
+                  <Heart
+                    size={20}
+                    aria-hidden="true"
+                    className={isSaved(trial.trial_id) ? "fill-red-500 text-red-500" : "text-muted-foreground"}
+                  />
+                </Button>
+              }
+            />
           ))}
         </div>
       )}
@@ -559,6 +419,7 @@ export default function Trials() {
               setSelectedStatus("all");
               setLocationQuery("");
               setSponsorQuery("");
+              clearTopic();
             }}
           >
             Clear Filters

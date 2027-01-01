@@ -162,8 +162,9 @@ async def decide_report(
 ):
     """Approve, hide or delete the reported content, or warn, suspend or ban its author (ban: admins only).
 
-    Only posts and comments can be hidden or deleted here, and a message can be deleted. For anything else,
-    approve_content dismisses the report and resolve_report closes it as dealt with.
+    Posts, comments, experience reviews and guides can be hidden or deleted here (a guide is archived), and a
+    message can be deleted. For anything else, approve_content dismisses the report and resolve_report closes it
+    as dealt with.
     Closes every open report on the same content, records the decision and notifies the author.
     """
     try:

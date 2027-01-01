@@ -152,7 +152,7 @@ async def test_only_public_content_can_be_reported(client, setup):  # noqa: F811
 
 
 async def test_types_that_do_not_exist_yet_are_refused_clearly(client, setup):  # noqa: F811
-    res = await send(client, setup["other"], "experience_review", uuid.uuid4())
+    res = await send(client, setup["other"], "story", uuid.uuid4())
     assert res.status_code == 400
     assert res.json()["detail"]["error"]["code"] == "NOT_REPORTABLE"
     assert (await send(client, setup["other"], "banana", uuid.uuid4())).status_code == 422

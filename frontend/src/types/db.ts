@@ -1,3 +1,4 @@
+import type { TopicCard, TrustLabel } from './blocks';
 /**
  * Voche Database Schema & API Types
  * * TRUTH SOURCE: backend/app/db/schema.sql
@@ -204,6 +205,22 @@ export interface ClinicalTrial {
   last_updated: string;
   created_at: string;
   is_saved?: boolean; // UI Convenience
+  trust_label?: TrustLabel | null;
+}
+
+/** GET /trials/{id}: the trial plus the layers of its page. */
+export interface TrialPage extends ClinicalTrial {
+  trust_label: TrustLabel;
+  sites: TrialSite[];
+  registry_source: string;
+  plain_summary: string | null;
+  visits_and_time: string | null;
+  costs_and_compensation: string | null;
+  lay_results_summary: string | null;
+  sponsor_completion_record: Record<string, unknown> | null;
+  external_contact_url: string | null;
+  contact_url: string;
+  topics: TopicCard[];
 }
 
 export interface TrialOverview {

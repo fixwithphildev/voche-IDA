@@ -5,6 +5,7 @@ import {
   BookOpen, Coins, GraduationCap, Handshake, Languages, Mic, MessageSquareQuote, Users,
   type LucideIcon,
 } from 'lucide-react';
+import { countryName } from './places';
 import type { Audience, Language } from '../types/blocks';
 import type { AnswerStatus, MarketRequest, RequestFields, RequestStatus, RequestType } from '../types/requests';
 
@@ -82,8 +83,14 @@ export function parsePlaces(text: string): string[] {
   ));
 }
 
+/** ["KE", "EAST_AFRICA"] -> "Kenya, East Africa" */
 export function placesLabel(codes: string[]): string {
-  return codes.length ? codes.map(code => code.replace(/_/g, ' ')).join(', ') : 'Anywhere';
+  return codes.length ? codes.map(placeName).join(', ') : 'Anywhere';
+}
+
+export function placeName(code: string): string {
+  if (/^[A-Z]{2}$/.test(code)) return countryName(code);
+  return code.toLowerCase().replace(/_/g, ' ').replace(/(^|\s)\S/g, letter => letter.toUpperCase());
 }
 
 export function compensationLabel(request: Pick<MarketRequest, 'compensation_amount' | 'compensation_currency'>): string | null {

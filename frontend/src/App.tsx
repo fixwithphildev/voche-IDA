@@ -11,6 +11,10 @@ import ProfileRedirect from "./pages/ProfileRedirect";
 // Each of these is a file of its own, fetched when someone opens the page
 const Trials = lazy(() => import('./pages/Trials/Trials'));
 const TrialDetail = lazy(() => import('./pages/Trials/TrialDetail'));
+const Topics = lazy(() => import('./pages/Topics/Topics'));
+const TopicPage = lazy(() => import('./pages/Topics/TopicPage'));
+const Guides = lazy(() => import('./pages/Guides/Guides'));
+const GuidePage = lazy(() => import('./pages/Guides/GuidePage'));
 const Requests = lazy(() => import('./pages/Requests/Requests'));
 const RequestDetail = lazy(() => import('./pages/Requests/RequestDetail'));
 const RequestForm = lazy(() => import('./pages/Requests/RequestForm'));
@@ -70,6 +74,10 @@ export default function App() {
         <Route path="/" element={page('', Home)} />
         <Route path="/trials" element={page('Clinical trials', Trials)} />
         <Route path="/trials/:id" element={page('Clinical trial', TrialDetail)} />
+        <Route path="/topics" element={page('Topics', Topics)} />
+        <Route path="/topics/:slug" element={page('Topic', TopicPage)} />
+        <Route path="/guides" element={page('Guides', Guides)} />
+        <Route path="/guides/:slug" element={page('Guide', GuidePage)} />
         <Route path="/requests" element={page('Requests', Requests)} />
         <Route path="/requests/new" element={page('New Request', RequestForm)} />
         <Route path="/requests/:id" element={page('Request', RequestDetail)} />

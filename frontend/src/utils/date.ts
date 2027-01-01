@@ -93,3 +93,9 @@ export function formatDistanceToNow(dateString: string | Date): string {
 
   return 'just now';
 }
+
+/** "1 September 2028" from a date or timestamp, without the time zone moving the day. */
+export function formatDay(value: string): string {
+  return new Date(`${value.slice(0, 10)}T00:00:00`)
+    .toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
+}

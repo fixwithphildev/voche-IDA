@@ -360,6 +360,22 @@ CREATE TABLE clinical_trials (
     
     -- Additional Data
     metadata JSONB DEFAULT '{}',                  -- Flexible additional trial data
+
+    -- Tags and trust label (migration 009)
+    place_codes TEXT[] NOT NULL DEFAULT '{}',     -- ISO 3166 codes, from countries
+    language VARCHAR(10) NOT NULL DEFAULT 'en',
+    audience VARCHAR(20) NOT NULL DEFAULT 'patient',
+    trust_label VARCHAR(40) NOT NULL DEFAULT 'automated_feed',
+
+    -- Trial page layers (migration 010)
+    registry_source VARCHAR(30) DEFAULT 'manual',
+    plain_summary TEXT,
+    visits_and_time TEXT,
+    costs_and_compensation TEXT,
+    external_contact_url TEXT,
+    lay_results_summary TEXT,
+    sponsor_completion_record JSONB,
+    reviewed_by UUID REFERENCES users(id) ON DELETE SET NULL,
     
     -- Timestamps
     last_updated TIMESTAMPTZ DEFAULT NOW(),       -- Last data sync/update
@@ -367,7 +383,14 @@ CREATE TABLE clinical_trials (
     
     -- Constraints
     CONSTRAINT check_trial_phase CHECK (phase IN ('Phase 1', 'Phase 2', 'Phase 3', 'Phase 4', 'Post-Market')),
-    CONSTRAINT check_trial_status CHECK (status IN ('Draft', 'Not yet recruiting', 'Recruiting', 'Active', 'Completed', 'Suspended', 'Terminated'))
+    CONSTRAINT check_trial_status CHECK (status IN ('Draft', 'Not yet recruiting', 'Recruiting', 'Active', 'Completed', 'Suspended', 'Terminated')),
+    CONSTRAINT check_trial_registry_source CHECK (registry_source IN ('manual', 'esperity', 'clinicaltrials_gov', 'ctis', 'ictrp')),
+    CONSTRAINT check_trial_language CHECK (language IN ('en', 'fr', 'es', 'ar')),
+    CONSTRAINT check_trial_audience CHECK (audience IN ('patient', 'health_worker', 'researcher', 'corporate', 'everyone')),
+    CONSTRAINT check_trial_trust_label CHECK (trust_label IN (
+    'verified_health_worker', 'verified_organisation', 'lived_experience',
+    'expert_reviewed', 'sponsored', 'automated_feed'
+))
 );
 
 COMMENT ON TABLE clinical_trials IS 'Central registry of clinical trial information from various sources';
@@ -1567,6 +1590,10 @@ CREATE TABLE events (
     tags JSONB DEFAULT '[]',
     banner_image VARCHAR(255),
 
+    -- Tags (migration 009). The language is further down
+    place_codes TEXT[] NOT NULL DEFAULT '{}',
+    audience VARCHAR(20) NOT NULL DEFAULT 'everyone',
+
     -- Recording: only the link, the video stays where the team put it
     recording_link VARCHAR(500),
     recording_added_at TIMESTAMPTZ,
@@ -1577,7 +1604,7 @@ CREATE TABLE events (
 
     -- Migration 053. The slides are a resource (resources.event_id), like the recording
     speakers JSONB NOT NULL DEFAULT '[]',         -- [{"name": "...", "about": "..."}]
-    language VARCHAR(10),                         -- NULL: nobody said
+    language VARCHAR(10),                         -- any language; NULL: nobody said
     slides_told_at TIMESTAMPTZ,                   -- when the people who registered were told
 
     -- Only for the people who can read this community. NULL: for all of VOCHE (migration 042)
@@ -1590,7 +1617,8 @@ CREATE TABLE events (
     -- Constraints
     CONSTRAINT check_event_type CHECK (type IN ('webinar', 'conference', 'training', 'roundtable')),
     CONSTRAINT check_event_status CHECK (status IN ('upcoming', 'ongoing', 'completed', 'cancelled')),
-    CONSTRAINT check_event_approval_status CHECK (approval_status IN ('pending', 'approved', 'rejected'))
+    CONSTRAINT check_event_approval_status CHECK (approval_status IN ('pending', 'approved', 'rejected')),
+    CONSTRAINT check_event_audience CHECK (audience IN ('patient', 'health_worker', 'researcher', 'corporate', 'everyone'))
 );
 
 COMMENT ON TABLE events IS 'Educational events, webinars, and conferences';
@@ -2503,6 +2531,448 @@ CREATE TABLE IF NOT EXISTS backups (
     error VARCHAR(500)                        -- why it failed. NULL: it worked, and could be read back
 );
 
+
+-- Topics and place codes (migration 009)
+-- topics: the condition or theme that other blocks hang from
+CREATE TABLE IF NOT EXISTS topics (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name VARCHAR(150) NOT NULL,
+    slug VARCHAR(120) UNIQUE NOT NULL,
+    topic_type VARCHAR(20) NOT NULL,
+    plain_summary TEXT NOT NULL,
+    key_facts JSONB NOT NULL DEFAULT '[]',             -- short strings
+    lead_group_id UUID,                                -- no foreign key: groups come in Milestone 1.4
+    is_featured BOOLEAN NOT NULL DEFAULT FALSE,
+    place_codes TEXT[] NOT NULL DEFAULT '{}',
+    language VARCHAR(10) NOT NULL DEFAULT 'en',
+    audience VARCHAR(20) NOT NULL DEFAULT 'everyone',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT check_topic_type CHECK (topic_type IN ('condition', 'theme')),
+    CONSTRAINT check_topic_language CHECK (language IN ('en', 'fr', 'es', 'ar')),
+    CONSTRAINT check_topic_audience CHECK (audience IN ('patient', 'health_worker', 'researcher', 'corporate', 'everyone'))
+);
+
+-- block_topics: the topic tag of every block. A new block type widens the check in a new migration.
+CREATE TABLE IF NOT EXISTS block_topics (
+    block_type VARCHAR(30) NOT NULL,
+    block_id UUID NOT NULL,
+    topic_id UUID NOT NULL REFERENCES topics(id) ON DELETE CASCADE,
+    PRIMARY KEY (block_type, block_id, topic_id),
+    CONSTRAINT check_block_topic_type CHECK (block_type IN (
+        'trial', 'guide', 'experience_review', 'topic', 'event', 'resource'
+    ))
+);
+
+-- user_topic_interests: the topics a member follows
+CREATE TABLE IF NOT EXISTS user_topic_interests (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    topic_id UUID NOT NULL REFERENCES topics(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (user_id, topic_id)
+);
+
+CREATE OR REPLACE FUNCTION place_codes_from_countries(countries JSONB) RETURNS TEXT[]
+LANGUAGE sql IMMUTABLE AS $$
+    WITH known (name, code) AS (
+        VALUES
+            ('algeria', 'DZ'), ('angola', 'AO'), ('benin', 'BJ'), ('botswana', 'BW'), ('burkina faso', 'BF'),
+            ('burundi', 'BI'), ('cabo verde', 'CV'), ('cape verde', 'CV'), ('cameroon', 'CM'),
+            ('central african republic', 'CF'), ('chad', 'TD'), ('comoros', 'KM'), ('congo', 'CG'),
+            ('republic of the congo', 'CG'), ('democratic republic of the congo', 'CD'), ('dr congo', 'CD'),
+            ('congo, the democratic republic of the', 'CD'), ('côte d''ivoire', 'CI'), ('cote d''ivoire', 'CI'),
+            ('ivory coast', 'CI'), ('djibouti', 'DJ'), ('egypt', 'EG'), ('equatorial guinea', 'GQ'),
+            ('eritrea', 'ER'), ('eswatini', 'SZ'), ('swaziland', 'SZ'), ('ethiopia', 'ET'), ('gabon', 'GA'),
+            ('gambia', 'GM'), ('the gambia', 'GM'), ('ghana', 'GH'), ('guinea', 'GN'), ('guinea-bissau', 'GW'),
+            ('kenya', 'KE'), ('lesotho', 'LS'), ('liberia', 'LR'), ('libya', 'LY'), ('madagascar', 'MG'),
+            ('malawi', 'MW'), ('mali', 'ML'), ('mauritania', 'MR'), ('mauritius', 'MU'), ('morocco', 'MA'),
+            ('mozambique', 'MZ'), ('namibia', 'NA'), ('niger', 'NE'), ('nigeria', 'NG'), ('rwanda', 'RW'),
+            ('sao tome and principe', 'ST'), ('são tomé and príncipe', 'ST'), ('senegal', 'SN'),
+            ('seychelles', 'SC'), ('sierra leone', 'SL'), ('somalia', 'SO'), ('south africa', 'ZA'),
+            ('south sudan', 'SS'), ('sudan', 'SD'), ('tanzania', 'TZ'), ('united republic of tanzania', 'TZ'),
+            ('togo', 'TG'), ('tunisia', 'TN'), ('uganda', 'UG'), ('zambia', 'ZM'), ('zimbabwe', 'ZW'),
+            ('united states', 'US'), ('united states of america', 'US'), ('usa', 'US'), ('united kingdom', 'GB'),
+            ('uk', 'GB'), ('france', 'FR'), ('spain', 'ES'), ('canada', 'CA'), ('germany', 'DE'),
+            ('india', 'IN'), ('brazil', 'BR'), ('china', 'CN'), ('australia', 'AU'), ('switzerland', 'CH'),
+            ('belgium', 'BE'), ('netherlands', 'NL'), ('saudi arabia', 'SA'), ('united arab emirates', 'AE')
+    ),
+    given AS (
+        SELECT lower(btrim(value)) AS value, position
+        FROM jsonb_array_elements_text(
+            CASE WHEN jsonb_typeof(countries) = 'array' THEN countries ELSE '[]'::jsonb END
+        ) WITH ORDINALITY AS c(value, position)
+    )
+    SELECT COALESCE(array_agg(code ORDER BY position), '{}')
+    FROM (
+        SELECT known.code, MIN(given.position) AS position
+        FROM given
+        JOIN known ON given.value IN (known.name, lower(known.code))
+        GROUP BY known.code
+    ) AS found
+$$;
+
+-- New and synced trials get their place codes too. When countries change, codes that came from
+-- the old countries follow them; codes that were set by hand are kept.
+CREATE OR REPLACE FUNCTION fill_trial_place_codes() RETURNS trigger AS $$
+BEGIN
+    IF NEW.place_codes = '{}' THEN
+        NEW.place_codes := place_codes_from_countries(NEW.countries);
+    ELSIF TG_OP = 'UPDATE' THEN  -- OLD only exists on update
+        IF NEW.place_codes = OLD.place_codes AND OLD.place_codes = place_codes_from_countries(OLD.countries) THEN
+            NEW.place_codes := place_codes_from_countries(NEW.countries);
+        END IF;
+    END IF;
+    RETURN NEW;
+END $$ LANGUAGE plpgsql;
+DROP TRIGGER IF EXISTS clinical_trials_place_codes ON clinical_trials;
+CREATE TRIGGER clinical_trials_place_codes
+    BEFORE INSERT OR UPDATE OF countries ON clinical_trials
+    FOR EACH ROW EXECUTE FUNCTION fill_trial_place_codes();
+
+
+-- Guides, consent records and experience reviews (migration 010)
+-- guides: plain-language reading. Universal guides show on every trial.
+CREATE TABLE IF NOT EXISTS guides (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    title VARCHAR(255) NOT NULL,
+    slug VARCHAR(150) UNIQUE NOT NULL,
+    body_markdown TEXT NOT NULL,
+    reading_time_mins SMALLINT,
+    is_universal_trial_guide BOOLEAN NOT NULL DEFAULT FALSE,
+    language VARCHAR(10) NOT NULL DEFAULT 'en',
+    place_codes TEXT[] NOT NULL DEFAULT '{}',
+    audience VARCHAR(20) NOT NULL DEFAULT 'patient',
+    trust_label VARCHAR(40) NOT NULL DEFAULT 'expert_reviewed',
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    patient_coauthored BOOLEAN NOT NULL DEFAULT TRUE,
+    last_reviewed_at TIMESTAMPTZ,
+    status VARCHAR(20) NOT NULL DEFAULT 'published',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT check_guide_status CHECK (status IN ('draft', 'published', 'archived')),
+    CONSTRAINT check_guide_language CHECK (language IN ('en', 'fr', 'es', 'ar')),
+    CONSTRAINT check_guide_audience CHECK (audience IN ('patient', 'health_worker', 'researcher', 'corporate', 'everyone')),
+    CONSTRAINT check_guide_trust_label CHECK (trust_label IN (
+        'verified_health_worker', 'verified_organisation', 'lived_experience',
+        'expert_reviewed', 'sponsored', 'automated_feed'
+    ))
+);
+
+-- guide_reviewers: the named health workers who reviewed a guide
+CREATE TABLE IF NOT EXISTS guide_reviewers (
+    guide_id UUID NOT NULL REFERENCES guides(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (guide_id, user_id)
+);
+
+-- trial_guides: guides pinned to one trial
+CREATE TABLE IF NOT EXISTS trial_guides (
+    trial_id UUID NOT NULL REFERENCES clinical_trials(trial_id) ON DELETE CASCADE,
+    guide_id UUID NOT NULL REFERENCES guides(id) ON DELETE CASCADE,
+    display_order SMALLINT NOT NULL DEFAULT 0,
+    PRIMARY KEY (trial_id, guide_id)
+);
+
+-- user_consents: what a member agreed to, and which wording
+CREATE TABLE IF NOT EXISTS user_consents (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    consent_type VARCHAR(40) NOT NULL,
+    version VARCHAR(20) NOT NULL,
+    granted BOOLEAN NOT NULL,
+    ip_hash VARCHAR(64),
+    granted_at TIMESTAMPTZ DEFAULT NOW(),
+    revoked_at TIMESTAMPTZ,
+    CONSTRAINT check_consent_type CHECK (consent_type IN (
+        'code_of_conduct', 'story_publish', 'experience_review', 'aggregated_insights', 'trial_contact'
+    ))
+);
+
+-- experience_reviews: how a trial was run, from someone who took part
+CREATE TABLE IF NOT EXISTS experience_reviews (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    trial_id UUID NOT NULL REFERENCES clinical_trials(trial_id) ON DELETE CASCADE,
+    author_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    consent_id UUID NOT NULL REFERENCES user_consents(id) ON DELETE RESTRICT,
+    communication_rating SMALLINT,
+    burden_rating SMALLINT,
+    travel_rating SMALLINT,
+    support_rating SMALLINT,
+    overall_rating SMALLINT NOT NULL,
+    review_text TEXT,
+    participation_date DATE,
+    is_anonymous_public BOOLEAN NOT NULL DEFAULT FALSE,
+    moderation_status VARCHAR(20) NOT NULL DEFAULT 'published',
+    side_effect_flagged BOOLEAN NOT NULL DEFAULT FALSE,
+    enrolled_via_voche BOOLEAN NOT NULL DEFAULT FALSE,
+    trust_label VARCHAR(40) NOT NULL DEFAULT 'lived_experience',
+    language VARCHAR(10) NOT NULL DEFAULT 'en',
+    place_codes TEXT[] NOT NULL DEFAULT '{}',
+    audience VARCHAR(20) NOT NULL DEFAULT 'patient',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (trial_id, author_id),
+    CONSTRAINT check_communication_rating CHECK (communication_rating BETWEEN 1 AND 5),
+    CONSTRAINT check_burden_rating CHECK (burden_rating BETWEEN 1 AND 5),
+    CONSTRAINT check_travel_rating CHECK (travel_rating BETWEEN 1 AND 5),
+    CONSTRAINT check_support_rating CHECK (support_rating BETWEEN 1 AND 5),
+    CONSTRAINT check_overall_rating CHECK (overall_rating BETWEEN 1 AND 5),
+    CONSTRAINT check_review_status CHECK (moderation_status IN ('published', 'hidden', 'removed')),
+    CONSTRAINT check_review_language CHECK (language IN ('en', 'fr', 'es', 'ar')),
+    CONSTRAINT check_review_audience CHECK (audience IN ('patient', 'health_worker', 'researcher', 'corporate', 'everyone')),
+    CONSTRAINT check_review_trust_label CHECK (trust_label IN (
+        'verified_health_worker', 'verified_organisation', 'lived_experience',
+        'expert_reviewed', 'sponsored', 'automated_feed'
+    ))
+);
+
+
+-- ============================================================================
+-- SEARCH AND TRANSLATIONS (migration 011)
+-- ============================================================================
+-- unaccent and pg_trgm are optional: a hosted database may not allow them, or the role may lack CREATE.
+-- Without unaccent, search does not ignore accents; without pg_trgm, there is no trigram index on titles.
+DO $$
+BEGIN
+    CREATE EXTENSION IF NOT EXISTS unaccent;
+EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'Search will not ignore accents, the unaccent extension could not be created: %', SQLERRM;
+END $$;
+DO $$
+BEGIN
+    CREATE EXTENSION IF NOT EXISTS pg_trgm;
+EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'No trigram index for search, the pg_trgm extension could not be created: %', SQLERRM;
+END $$;
+
+-- unaccent() where the extension exists, otherwise the text as it is. Use it for search queries too.
+CREATE OR REPLACE FUNCTION search_unaccent(value TEXT) RETURNS TEXT
+LANGUAGE plpgsql STABLE AS $$
+BEGIN
+    IF to_regprocedure('unaccent(text)') IS NOT NULL THEN
+        RETURN unaccent(value);
+    END IF;
+    RETURN value;
+END $$;
+
+-- global_search_index: one row for each block the public may see. Triggers keep it current.
+CREATE TABLE IF NOT EXISTS global_search_index (
+    block_type VARCHAR(30) NOT NULL,
+    block_id UUID NOT NULL,
+    title TEXT NOT NULL,
+    plain_summary TEXT,
+    trust_label VARCHAR(40),
+    topic_ids UUID[] NOT NULL DEFAULT '{}',
+    place_codes TEXT[] NOT NULL DEFAULT '{}',
+    language VARCHAR(10) NOT NULL DEFAULT 'en',
+    audience VARCHAR(20) NOT NULL DEFAULT 'everyone',
+    url TEXT NOT NULL,
+    search_vector TSVECTOR NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (block_type, block_id),
+    CONSTRAINT check_search_block_type CHECK (block_type IN ('topic', 'trial', 'guide', 'experience_review', 'event')),
+    CONSTRAINT check_search_audience CHECK (audience IN ('patient', 'health_worker', 'researcher', 'corporate', 'everyone'))
+);
+
+-- translations_cache: machine translations, kept until the source text changes (source_hash)
+CREATE TABLE IF NOT EXISTS translations_cache (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    source_table VARCHAR(40) NOT NULL,
+    source_id UUID NOT NULL,
+    field_name VARCHAR(40) NOT NULL,
+    target_lang VARCHAR(10) NOT NULL,
+    translated_text TEXT NOT NULL,
+    source_hash CHAR(64) NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (source_table, source_id, field_name, target_lang),
+    CONSTRAINT check_translation_language CHECK (target_lang IN ('en', 'fr', 'es', 'ar'))
+);
+
+-- What the index should hold: one block, or every block when both arguments are NULL.
+-- The WHERE clauses say what the public may see, as BLOCKS in app/models/topic_model.py does.
+CREATE OR REPLACE FUNCTION search_source(p_type TEXT, p_id UUID)
+RETURNS TABLE (
+    block_type VARCHAR, block_id UUID, title TEXT, plain_summary TEXT, trust_label VARCHAR,
+    topic_ids UUID[], place_codes TEXT[], language VARCHAR, audience VARCHAR, url TEXT
+)
+LANGUAGE sql STABLE AS $$
+    -- A topic is tagged with itself, so filtering by a topic finds it
+    SELECT 'topic'::varchar, t.id, t.name::text, t.plain_summary, NULL::varchar,
+           ARRAY(SELECT t.id UNION SELECT bt.topic_id FROM block_topics bt
+                 WHERE bt.block_type = 'topic' AND bt.block_id = t.id),
+           t.place_codes, t.language, t.audience, '/topics/' || t.slug
+    FROM topics t
+    WHERE (p_type IS NULL OR p_type = 'topic') AND (p_id IS NULL OR t.id = p_id)
+
+    UNION ALL
+    SELECT 'trial'::varchar, c.trial_id, c.title::text, COALESCE(c.plain_summary, c.summary), c.trust_label,
+           ARRAY(SELECT bt.topic_id FROM block_topics bt
+                 WHERE bt.block_type = 'trial' AND bt.block_id = c.trial_id ORDER BY bt.topic_id),
+           c.place_codes, c.language, c.audience, '/trials/' || c.trial_id
+    FROM clinical_trials c
+    WHERE (p_type IS NULL OR p_type = 'trial') AND (p_id IS NULL OR c.trial_id = p_id)
+      AND c.status <> 'Draft'
+
+    UNION ALL
+    -- The summary and the label follow GuideModel: the first plain line, and a label only
+    -- while a verified health worker is named as reviewer
+    SELECT 'guide'::varchar, g.id, g.title::text,
+           left(substring(g.body_markdown from '(?n)^[^#>|*`[:space:]-].*$'), 200),
+           CASE WHEN EXISTS (SELECT 1 FROM guide_reviewers gr JOIN users u ON u.id = gr.user_id
+                             WHERE gr.guide_id = g.id AND u.is_verified
+                               AND u.user_type = 'healthcare_professional')
+                THEN g.trust_label END,
+           ARRAY(SELECT bt.topic_id FROM block_topics bt
+                 WHERE bt.block_type = 'guide' AND bt.block_id = g.id ORDER BY bt.topic_id),
+           g.place_codes, g.language, g.audience, '/guides/' || g.slug
+    FROM guides g
+    WHERE (p_type IS NULL OR p_type = 'guide') AND (p_id IS NULL OR g.id = p_id)
+      AND g.status = 'published'
+
+    UNION ALL
+    -- A review belongs to the topics of its trial
+    SELECT 'experience_review'::varchar, r.id, 'Review of ' || c.title, left(r.review_text, 200), r.trust_label,
+           ARRAY(SELECT bt.topic_id FROM block_topics bt
+                 WHERE bt.block_type = 'trial' AND bt.block_id = r.trial_id ORDER BY bt.topic_id),
+           r.place_codes, r.language, r.audience, '/trials/' || r.trial_id || '#reviews'
+    FROM experience_reviews r JOIN clinical_trials c ON c.trial_id = r.trial_id
+    WHERE (p_type IS NULL OR p_type = 'experience_review') AND (p_id IS NULL OR r.id = p_id)
+      AND r.moderation_status = 'published' AND c.status <> 'Draft'
+
+    UNION ALL
+    -- A date passing fires no trigger: whoever reads the index must still leave out past events
+    SELECT 'event'::varchar, e.event_id, e.title::text, e.description, NULL::varchar,
+           ARRAY(SELECT bt.topic_id FROM block_topics bt
+                 WHERE bt.block_type = 'event' AND bt.block_id = e.event_id ORDER BY bt.topic_id),
+           e.place_codes, COALESCE(e.language, 'en'), e.audience, '/events/' || e.event_id
+    FROM events e
+    WHERE (p_type IS NULL OR p_type = 'event') AND (p_id IS NULL OR e.event_id = p_id)
+      AND e.approval_status = 'approved' AND e.status IS DISTINCT FROM 'cancelled' AND e.event_date >= CURRENT_DATE
+      -- What belongs to a community stays there, unless it was shared with all of VOCHE
+      AND (e.community_id IS NULL OR EXISTS (
+          SELECT 1 FROM community_shares s JOIN communities home ON home.community_id = s.shared_from AND home.is_active
+          WHERE s.event_id = e.event_id AND s.status = 'accepted' AND s.shared_with IS NULL))
+$$;
+
+-- Write one block's entry, or remove it if the public may no longer see the block
+CREATE OR REPLACE FUNCTION index_search_block(p_type TEXT, p_id UUID) RETURNS void
+LANGUAGE plpgsql SET plan_cache_mode = force_custom_plan AS $$
+BEGIN
+    -- Wait for anyone who is changing whether this block is visible, so that a change made at the
+    -- same time (a new topic link, say) can't put back a block that was just withdrawn
+    IF p_type = 'trial' THEN
+        PERFORM 1 FROM clinical_trials WHERE trial_id = p_id FOR NO KEY UPDATE;
+    ELSIF p_type = 'experience_review' THEN
+        PERFORM 1 FROM clinical_trials
+        WHERE trial_id = (SELECT trial_id FROM experience_reviews WHERE id = p_id) FOR NO KEY UPDATE;
+    ELSIF p_type = 'guide' THEN
+        PERFORM 1 FROM guides WHERE id = p_id FOR NO KEY UPDATE;
+    ELSIF p_type = 'event' THEN
+        PERFORM 1 FROM events WHERE event_id = p_id FOR NO KEY UPDATE;
+    END IF;
+
+    INSERT INTO global_search_index AS i (
+        block_type, block_id, title, plain_summary, trust_label, topic_ids, place_codes, language,
+        audience, url, search_vector, updated_at
+    )
+    SELECT s.*,
+           setweight(to_tsvector('simple', search_unaccent(s.title)), 'A')
+           || setweight(to_tsvector('simple', search_unaccent(coalesce(s.plain_summary, ''))), 'B'),
+           NOW()
+    FROM search_source(p_type, p_id) s
+    ON CONFLICT (block_type, block_id) DO UPDATE SET
+        title = EXCLUDED.title, plain_summary = EXCLUDED.plain_summary, trust_label = EXCLUDED.trust_label,
+        topic_ids = EXCLUDED.topic_ids, place_codes = EXCLUDED.place_codes, language = EXCLUDED.language,
+        audience = EXCLUDED.audience, url = EXCLUDED.url, search_vector = EXCLUDED.search_vector,
+        updated_at = EXCLUDED.updated_at;
+
+    IF NOT FOUND THEN
+        DELETE FROM global_search_index WHERE block_type = p_type AND block_id = p_id;
+    END IF;
+END $$;
+
+-- The arguments are the block type and the column holding its id; block_topics rows name both themselves
+CREATE OR REPLACE FUNCTION refresh_search_entry() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+    changed JSONB := to_jsonb(CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END);
+    kind TEXT := COALESCE(TG_ARGV[0], changed ->> 'block_type');
+    id_value UUID := (changed ->> COALESCE(TG_ARGV[1], 'block_id'))::uuid;
+    reviews_too BOOLEAN := TG_TABLE_NAME = 'block_topics' AND kind = 'trial';
+BEGIN
+    PERFORM index_search_block(kind, id_value);
+
+    -- A trial's reviews take its name, topics and visibility from it
+    IF TG_TABLE_NAME = 'clinical_trials' AND TG_OP = 'UPDATE' THEN
+        reviews_too := (to_jsonb(OLD) ->> 'status', to_jsonb(OLD) ->> 'title')
+            IS DISTINCT FROM (changed ->> 'status', changed ->> 'title');
+    END IF;
+    IF reviews_too THEN
+        PERFORM index_search_block('experience_review', r.id) FROM experience_reviews r WHERE r.trial_id = id_value;
+    END IF;
+    RETURN NULL;
+END $$;
+
+-- A guide's label depends on its reviewers still being verified health workers
+CREATE OR REPLACE FUNCTION refresh_reviewed_guides() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM index_search_block('guide', gr.guide_id) FROM guide_reviewers gr WHERE gr.user_id = NEW.id;
+    RETURN NULL;
+END $$;
+
+DROP TRIGGER IF EXISTS topics_search ON topics;
+CREATE TRIGGER topics_search AFTER INSERT OR UPDATE OR DELETE ON topics
+    FOR EACH ROW EXECUTE FUNCTION refresh_search_entry('topic', 'id');
+DROP TRIGGER IF EXISTS clinical_trials_search ON clinical_trials;
+CREATE TRIGGER clinical_trials_search
+    -- countries is listed because it rewrites place_codes (fill_trial_place_codes)
+    AFTER INSERT OR DELETE OR UPDATE OF title, summary, plain_summary, status, trust_label,
+        countries, place_codes, language, audience ON clinical_trials
+    FOR EACH ROW EXECUTE FUNCTION refresh_search_entry('trial', 'trial_id');
+DROP TRIGGER IF EXISTS guides_search ON guides;
+CREATE TRIGGER guides_search AFTER INSERT OR UPDATE OR DELETE ON guides
+    FOR EACH ROW EXECUTE FUNCTION refresh_search_entry('guide', 'id');
+DROP TRIGGER IF EXISTS experience_reviews_search ON experience_reviews;
+CREATE TRIGGER experience_reviews_search AFTER INSERT OR UPDATE OR DELETE ON experience_reviews
+    FOR EACH ROW EXECUTE FUNCTION refresh_search_entry('experience_review', 'id');
+DROP TRIGGER IF EXISTS events_search ON events;
+CREATE TRIGGER events_search
+    AFTER INSERT OR DELETE OR UPDATE OF title, description, event_date, status, approval_status,
+        place_codes, language, audience, community_id ON events
+    FOR EACH ROW EXECUTE FUNCTION refresh_search_entry('event', 'event_id');
+DROP TRIGGER IF EXISTS block_topics_search ON block_topics;
+CREATE TRIGGER block_topics_search AFTER INSERT OR DELETE ON block_topics
+    FOR EACH ROW EXECUTE FUNCTION refresh_search_entry();
+DROP TRIGGER IF EXISTS guide_reviewers_search ON guide_reviewers;
+CREATE TRIGGER guide_reviewers_search AFTER INSERT OR DELETE ON guide_reviewers
+    FOR EACH ROW EXECUTE FUNCTION refresh_search_entry('guide', 'guide_id');
+DROP TRIGGER IF EXISTS users_search ON users;
+CREATE TRIGGER users_search AFTER UPDATE OF is_verified, user_type ON users
+    FOR EACH ROW WHEN ((OLD.is_verified, OLD.user_type) IS DISTINCT FROM (NEW.is_verified, NEW.user_type))
+    EXECUTE FUNCTION refresh_reviewed_guides();
+
+-- An event of a community can be found while it is shared with all of VOCHE and its community is open
+CREATE OR REPLACE FUNCTION refresh_shared_event() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM index_search_block('event', CASE WHEN TG_OP = 'DELETE' THEN OLD.event_id ELSE NEW.event_id END);
+    RETURN NULL;
+END $$;
+CREATE OR REPLACE FUNCTION refresh_events_of_community() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM index_search_block('event', s.event_id) FROM community_shares s
+    WHERE s.shared_from = NEW.community_id AND s.event_id IS NOT NULL AND s.shared_with IS NULL;
+    RETURN NULL;
+END $$;
+DROP TRIGGER IF EXISTS community_shares_search ON community_shares;
+CREATE TRIGGER community_shares_search AFTER INSERT OR UPDATE OF status OR DELETE ON community_shares
+    FOR EACH ROW EXECUTE FUNCTION refresh_shared_event();
+DROP TRIGGER IF EXISTS communities_search ON communities;
+CREATE TRIGGER communities_search AFTER UPDATE OF is_active ON communities
+    FOR EACH ROW WHEN (OLD.is_active IS DISTINCT FROM NEW.is_active)
+    EXECUTE FUNCTION refresh_events_of_community();
 
 -- ============================================================================
 -- SCHEMA CREATION COMPLETE

@@ -284,8 +284,8 @@ async def make_backup(
 
 
 AuditCategory = Literal[
-    "moderation", "verification", "request", "resource", "event", "trial", "organisation", "community", "directory", "survey",
-    "file", "account", "staff", "system", "audit",
+    "moderation", "verification", "request", "resource", "event", "trial", "topic", "guide", "organisation", "community",
+    "directory", "survey", "file", "account", "staff", "system", "audit",
 ]
 
 

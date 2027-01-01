@@ -142,6 +142,20 @@ SECTIONS: List[Section] = [
     Section("Consent forms you signed", """
         SELECT t.title AS trial, c.consent_version AS version, c.consent_text AS text, c.signed_name, c.signed_at AS signed
         FROM trial_consents c JOIN clinical_trials t USING (trial_id) WHERE c.user_id = $1 ORDER BY c.signed_at"""),
+    Section("Your reviews of trials", """
+        SELECT t.title AS trial, r.participation_date AS took_part, r.overall_rating AS overall, r.communication_rating AS communication,
+               r.burden_rating AS burden, r.travel_rating AS travel, r.support_rating AS support, r.review_text AS text,
+               r.is_anonymous_public AS name_hidden, r.moderation_status AS status, r.created_at AS written
+        FROM experience_reviews r JOIN clinical_trials t USING (trial_id) WHERE r.author_id = $1 ORDER BY r.created_at"""),
+    Section("What you agreed to", """
+        SELECT consent_type AS about, version, granted AS agreed, granted_at AS agreed_on, revoked_at AS taken_back_on
+        FROM user_consents WHERE user_id = $1 ORDER BY granted_at"""),
+    Section("Topics you follow", """
+        SELECT t.name AS topic, i.created_at AS since
+        FROM user_topic_interests i JOIN topics t ON t.id = i.topic_id WHERE i.user_id = $1 ORDER BY i.created_at"""),
+    Section("Guides that name you as a reviewer", """
+        SELECT g.title AS guide, g.last_reviewed_at AS last_reviewed
+        FROM guide_reviewers r JOIN guides g ON g.id = r.guide_id WHERE r.user_id = $1 ORDER BY g.title"""),
     Section("Observations you recorded in trials", """
         SELECT t.title AS trial, o.severity_level AS severity, o.flagged, o.created_at AS written
         FROM clinical_observations o JOIN clinical_trials t USING (trial_id) WHERE o.doctor_id = $1 ORDER BY o.created_at""",
@@ -236,6 +250,8 @@ LEFT_OUT: Dict[str, str] = {
     "content_reports.moderator_id": _TEAM_WORK,
     "content_reports.escalation_sent_by": _TEAM_WORK,
     "moderation_actions.moderator_id": _TEAM_WORK,
+    "guides.created_by": _TEAM_WORK,
+    "clinical_trials.reviewed_by": "who last checked the text of a trial's page. The trials they manage are listed",
     "events.reviewed_by": _TEAM_WORK,
     "events.recording_added_by": _TEAM_WORK,
     "resources.reviewed_by": _TEAM_WORK,

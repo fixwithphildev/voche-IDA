@@ -25,7 +25,8 @@ from app.core.config import settings
 logger = logging.getLogger(__name__)
 
 BREVO = "https://api.brevo.com/v3/smtp/email"
-SAMPLE_ACCOUNTS = {"admin@voche.com", "doctor@hospital.com", "patient@example.com", "caregiver@example.com", "org_admin@pharma.com"}
+SAMPLE_ACCOUNTS = {"admin@voche.com", "doctor@hospital.com", "patient@example.com", "patient2@example.com",
+                   "patient3@example.com", "caregiver@example.com", "org_admin@pharma.com"}
 
 
 class EmailError(Exception):

@@ -66,3 +66,5 @@ Each `.sql` file here runs **once** per database, in number order, when the back
 | 055 | Philip (Chat of a whole community, group chats of members, quiet chats) |
 | 056 | Philip (What the daily backup did) |
 | 057 | Philip (The invented trials of seed.py say that they are samples) |
+| 058 | Philip (Search and topics together with the communities) |
+| 059 | Philip (The first three topics, and their trials) |

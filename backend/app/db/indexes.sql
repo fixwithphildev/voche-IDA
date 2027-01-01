@@ -515,6 +515,25 @@ CREATE INDEX IF NOT EXISTS idx_post_follows_notification ON post_follows(notific
 CREATE INDEX IF NOT EXISTS idx_content_files_post ON content_files(post_id);
 CREATE INDEX IF NOT EXISTS idx_content_files_comment ON content_files(comment_id) WHERE comment_id IS NOT NULL;
 
+-- Topics (migration 009)
+CREATE INDEX IF NOT EXISTS idx_topics_type ON topics(topic_type);
+CREATE INDEX IF NOT EXISTS idx_topics_featured ON topics(is_featured);
+CREATE INDEX IF NOT EXISTS idx_block_topics_topic ON block_topics(topic_id, block_type);
+
+-- Guides, consents and reviews (migration 010)
+CREATE INDEX IF NOT EXISTS idx_guides_universal ON guides(is_universal_trial_guide);
+CREATE INDEX IF NOT EXISTS idx_user_consents_user ON user_consents(user_id, consent_type);
+CREATE INDEX IF NOT EXISTS idx_experience_reviews_trial ON experience_reviews(trial_id);
+
+-- Search (migration 011)
+CREATE INDEX IF NOT EXISTS idx_search_vector ON global_search_index USING GIN (search_vector);
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_trgm') THEN
+        CREATE INDEX IF NOT EXISTS idx_search_title_trgm ON global_search_index USING GIN (title gin_trgm_ops);
+    END IF;
+END $$;
+
 -- Performance Statistics
 -- Run ANALYZE after index creation to update query planner statistics
 ANALYZE;

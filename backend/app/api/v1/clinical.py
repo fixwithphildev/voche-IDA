@@ -2,6 +2,7 @@ import logging
 from typing import List, Optional, Any, Dict
 from uuid import UUID
 
+import asyncpg
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
 from app.core.roles import is_admin, is_health_worker
 
@@ -10,6 +11,9 @@ from app.api.middleware.admin_middleware import admin_required
 from app.api.middleware.auth_middleware import auth_middleware, auth_middleware_optional
 from app.api.middleware.hcp_middleware import verified_hcp_required
 from app.models.clinical_model import ClinicalModel
+from app.models.guide_model import GuideModel
+from app.models.review_model import ReviewModel
+from app.models.topic_model import TopicModel
 from app.schemas.clinical import (
     TrialSearchParams,
     PaginatedResponse,
@@ -34,18 +38,38 @@ from app.schemas.clinical import (
     ReferralResponse,
     ConsentForm,
     ConsentSign,
+    TrialLayersUpdate,
+    RelatedBlocks,
 )
+from app.schemas.blocks import Audience, Language
+from app.schemas.guides import GuideCard, TrialGuides
+from app.schemas.reviews import ReviewCreate, ReviewList, ReviewOut
 from app.schemas.notification import NotificationType
 from app.db.postgres import PostgresDB
 from app.services import eligibility_service, trial_sync_service
 from app.services.audit_service import AuditService
 from app.services.email import EmailService
+from app.services.moderation_service import flag_text
 from app.services.notification_service import NotificationService
+from app.services.ordering import viewer_of
 
 logger = logging.getLogger(__name__)
 
 # Assuming main.py mounts this with /api/v1 context
 router = APIRouter(tags=["Clinical"])
+
+
+async def _require_admin_or_manager(conn, trial_id: UUID, user: dict, action: str) -> None:
+    """403 unless the user is an admin or the verified HCP managing the trial."""
+    if is_admin(user):
+        return
+    is_manager = (
+        is_health_worker(user)
+        and str(await ClinicalModel(conn).get_trial_manager(trial_id)) == str(user["id"])
+        and await conn.fetchval("SELECT is_verified FROM users WHERE id = $1", user["id"])
+    )
+    if not is_manager:
+        raise HTTPException(status_code=403, detail=f"Only an admin or the trial's manager can {action}")
 
 
 # ----------------------------------------------------------------------
@@ -59,6 +83,7 @@ async def search_trials(
     statuses: Optional[List[str]] = Query(None),
     location: Optional[str] = Query(None),
     sponsor: Optional[str] = Query(None),
+    topic: Optional[str] = Query(None, max_length=120, description="A topic slug: only trials linked to it"),
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
     sort_by: str = Query("relevance"),
@@ -93,6 +118,7 @@ async def search_trials(
         statuses=statuses,
         location=location,
         sponsor=sponsor,
+        topic=topic,
         page=page,
         limit=limit,
         sort_by=sort_by,
@@ -138,6 +164,142 @@ async def get_trial_by_id(
         raise HTTPException(status_code=404, detail="Trial not found")
         
     return trial
+
+
+@router.patch("/trials/{trial_id}/layers", response_model=TrialDetail)
+async def update_trial_layers(
+    trial_id: UUID,
+    request: TrialLayersUpdate,
+    conn=Depends(get_connection),
+    current_user: dict = Depends(auth_middleware),
+):
+    """
+    Edit the plain-language layers, contact link, topics and tags. Admins, or the verified HCP managing
+    the trial. Editing what a layer says marks the trial as expert reviewed by that person.
+    """
+    model = ClinicalModel(conn)
+    if await model.get_trial_status(str(trial_id)) is None:
+        raise HTTPException(status_code=404, detail="Trial not found")
+    await _require_admin_or_manager(conn, trial_id, current_user, "edit its page")
+    fields = request.model_dump(mode="json", exclude_unset=True)
+    if not fields:
+        raise HTTPException(status_code=400, detail="No updates provided")
+
+    async with conn.transaction():
+        if "topic_ids" in fields and not await TopicModel(conn).set_block_topics("trial", trial_id, request.topic_ids):
+            raise HTTPException(status_code=400, detail="Unknown topic")
+        await model.update_layers(trial_id, fields, current_user["id"])
+        await AuditService(conn).log_action(
+            user_id=current_user["id"], action="trial_layers_updated", target_type="trial", target_id=str(trial_id),
+            metadata={"fields": sorted(fields)},
+        )
+    return await model.get_trial_by_id(str(trial_id), current_user["id"], include_drafts=True)
+
+
+async def _require_visible_trial(conn, trial_id: UUID, user: Optional[dict]) -> None:
+    """404 for a missing trial, and for a draft unless an admin asks."""
+    trial_status = await ClinicalModel(conn).get_trial_status(str(trial_id))
+    if trial_status is None or (trial_status == "Draft" and not is_admin(user)):
+        raise HTTPException(status_code=404, detail="Trial not found")
+
+
+@router.get("/trials/{trial_id}/guides", response_model=List[GuideCard])
+async def guides_of_trial(
+    trial_id: UUID,
+    place: Optional[str] = Query(None, max_length=20, description="A place code, such as KE or EAST_AFRICA"),
+    language: Optional[Language] = None,
+    audience: Optional[Audience] = None,
+    conn=Depends(get_connection),
+    current_user: Optional[dict] = Depends(auth_middleware_optional),
+):
+    """The guides pinned to the trial, in order, then the guides every trial has."""
+    await _require_visible_trial(conn, trial_id, current_user)
+    viewer = await viewer_of(conn, current_user, place, language, audience)
+    return await GuideModel(conn).for_trial(trial_id, viewer)
+
+
+@router.put("/trials/{trial_id}/guides", status_code=status.HTTP_204_NO_CONTENT)
+async def set_guides_of_trial(
+    trial_id: UUID,
+    body: TrialGuides,
+    admin: dict = Depends(admin_required),
+    conn=Depends(get_connection),
+):
+    """Set which guides are pinned to the trial, and their order."""
+    await _require_visible_trial(conn, trial_id, admin)
+    if not await GuideModel(conn).pin_to_trial(trial_id, body.guide_ids):
+        raise HTTPException(status_code=400, detail="Only published guides can be pinned to a trial")
+    await AuditService(conn).log_action(
+        user_id=str(admin["id"]), action="guide.trial_guides_changed", target_type="trial", target_id=str(trial_id),
+        metadata={
+            "title": await conn.fetchval("SELECT title FROM clinical_trials WHERE trial_id = $1", trial_id),
+            "guides": len(set(body.guide_ids)),
+        },
+    )
+
+
+@router.get("/trials/{trial_id}/related", response_model=RelatedBlocks)
+async def related_to_trial(
+    trial_id: UUID,
+    place: Optional[str] = Query(None, max_length=20, description="A place code, such as KE or EAST_AFRICA"),
+    language: Optional[Language] = None,
+    audience: Optional[Audience] = None,
+    conn=Depends(get_connection),
+    current_user: Optional[dict] = Depends(auth_middleware_optional),
+):
+    """Up to 3 upcoming events and 3 resources that share a topic with the trial."""
+    await _require_visible_trial(conn, trial_id, current_user)
+    viewer = await viewer_of(conn, current_user, place, language, audience)
+    topics = TopicModel(conn)
+    topic_ids = [topic["id"] for topic in await topics.of_block("trial", trial_id)]
+    events = await topics.linked_blocks(topic_ids, "event", viewer)
+    resources = await topics.linked_blocks(topic_ids, "resource", viewer)
+    return {
+        "events": events.items, "events_total": events.total,
+        "resources": resources.items, "resources_total": resources.total,
+    }
+
+
+@router.get("/trials/{trial_id}/reviews", response_model=ReviewList)
+async def reviews_of_trial(
+    trial_id: UUID,
+    limit: int = Query(10, ge=1, le=50),
+    offset: int = Query(0, ge=0),
+    conn=Depends(get_connection),
+    current_user: Optional[dict] = Depends(auth_middleware_optional),
+):
+    """Published experience reviews, newest first, with the average ratings of all of them."""
+    await _require_visible_trial(conn, trial_id, current_user)
+    viewer_id = current_user["id"] if current_user else None
+    return await ReviewModel(conn).published(trial_id, limit, offset, viewer_id)
+
+
+@router.post("/trials/{trial_id}/reviews", status_code=status.HTTP_201_CREATED, response_model=ReviewOut)
+async def review_trial(
+    trial_id: UUID,
+    review: ReviewCreate,
+    conn=Depends(get_connection),
+    current_user: dict = Depends(auth_middleware),
+):
+    """Share how a trial was run: one review per member per trial, saved with their consent."""
+    # No user: a draft can't be reviewed, not even by an admin
+    await _require_visible_trial(conn, trial_id, None)
+    reviews = ReviewModel(conn)
+    try:
+        review_id = await reviews.create(trial_id, current_user, review)
+    except asyncpg.UniqueViolationError:
+        raise HTTPException(status_code=409, detail={"success": False, "error": {
+            "code": "ALREADY_REVIEWED", "message": "You have already reviewed this trial",
+        }})
+    # Side effects and medical advice go to the VOCHE Team's queue; the review stays visible
+    try:
+        check = await flag_text(conn, "experience_review", review_id, review.review_text)
+        # The escalation, not the category: a side effect counts even when advice outweighs it
+        if check.escalation == "pharmacovigilance":
+            await reviews.mark_side_effect(review_id)
+    except Exception:  # noqa: BLE001 - the review is saved: the member must not be told it failed
+        logger.exception("Could not flag experience review %s: check it by hand", review_id)
+    return await reviews.get(review_id, current_user["id"])
 
 
 @router.post("/trials/{trial_id}/save", status_code=status.HTTP_201_CREATED, response_model=TrialSaveResponse)
@@ -305,14 +467,7 @@ async def change_trial_status(
     current = await model.get_trial_status(str(trial_id))
     if current is None:
         raise HTTPException(status_code=404, detail="Trial not found")
-    if not is_admin(current_user):
-        is_manager = (
-            is_health_worker(current_user)
-            and str(await model.get_trial_manager(trial_id)) == str(current_user["id"])
-            and await conn.fetchval("SELECT is_verified FROM users WHERE id = $1", current_user["id"])
-        )
-        if not is_manager:
-            raise HTTPException(status_code=403, detail="Only an admin or the trial's manager can change its status")
+    await _require_admin_or_manager(conn, trial_id, current_user, "change its status")
     if request.status not in model.STATUS_TRANSITIONS.get(current, set()):
         allowed = sorted(model.STATUS_TRANSITIONS.get(current, set()))
         raise HTTPException(

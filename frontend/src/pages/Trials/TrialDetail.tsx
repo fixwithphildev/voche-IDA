@@ -1,31 +1,26 @@
-import { useState } from "react";
-import { useParams, useNavigate, Link } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { useParams, useNavigate, useLocation, Link } from "react-router-dom";
 import { Card } from "../../components/ui/card";
 import { Skeleton } from "../../components/ui/skeleton";
 import { Button } from "../../components/ui/button";
-import { Badge } from "../../components/ui/badge";
-import {
-  ArrowLeft,
-  Heart,
-  MapPin,
-  Calendar,
-  Building,
-  Clock,
-  CheckCircle2,
-  HelpCircle,
-  ChevronRight,
-  ShieldCheck,
-  Activity,
-  FlaskConical,
-  ExternalLink,
-} from "lucide-react";
+import { ArrowLeft, Heart, CheckCircle2, ShieldCheck, Activity } from "lucide-react";
 import { trialService } from "../../services/trialService";
 import { useTrialById } from "../../hooks/useTrialById";
 import { useTrials } from "../../hooks/useTrials";
-import { countriesOf, sourceOf } from "../../utils/trials";
+import { useTrialGuides } from "../../hooks/useGuides";
+import { countriesOf, trustLabelOf } from "../../utils/trials";
 import { EligibilityScreenerModal } from "../../components/trials/EligibilityScreenerModal";
 import { ReferPatientModal } from "../../components/trials/ReferPatientModal";
 import { DigitalConsentModal } from "../../components/trials/DigitalConsentModal";
+import { PatientDisclaimer } from "../../components/trials/PatientDisclaimer";
+import { BlockCard } from "../../components/blocks/BlockCard";
+import { ReportButton } from "../../components/blocks/ReportButton";
+import { TrustBadge } from "../../components/blocks/TrustBadge";
+import { ForYouLayer } from "./layers/ForYouLayer";
+import { BeforeYouDecideLayer } from "./layers/BeforeYouDecideLayer";
+import { PeopleLikeYouLayer } from "./layers/PeopleLikeYouLayer";
+import { ResultsLayer } from "./layers/ResultsLayer";
+import { BiggerPictureLayer } from "./layers/BiggerPictureLayer";
 
 import { useSaveTrial } from "../../hooks/useSaveTrial";
 import { toast } from "sonner";
@@ -33,15 +28,18 @@ import { PageHeader } from "../../components/ui/PageHeader";
 import { useAuthContext } from "../../contexts/AuthContext";
 import { usePageTitle } from "../../utils/pageTitle";
 
+/** Buttons on the coloured header banner. */
+const ON_BANNER = "border border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white";
+
 export default function TrialDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { isAuthenticated, openAuthModal, user } = useAuthContext();
+  const { isAuthenticated, openAuthModal, user, isLoading: authLoading } = useAuthContext();
   const isVerifiedHcp = user?.user_type === "healthcare_professional" && user.is_verified;
 
   const { data: trial, isLoading, error } = useTrialById(id);
   usePageTitle(trial?.title);
-  const { data: sameDisease = [] } = useTrials({ disease: trial?.disease_area, limit: 3 }, !!trial);
+  const { data: sameDisease = [], isLoading: trialsLoading } = useTrials({ disease: trial?.disease_area, limit: 3 }, !!trial);
 
   const { toggleSave, isSaved: getIsSaved } = useSaveTrial();
   const isSaved = getIsSaved(id ?? "");
@@ -89,6 +87,19 @@ export default function TrialDetail() {
     }
   };
 
+  // /trials/{id}#reviews (from search and reports) lands on that layer once the page is there
+  // It waits for the guides above that layer (which differ for a signed-in member), or they would push it down.
+  // Once per link: a later reload of the data must not move the reader.
+  const { hash } = useLocation();
+  const { isLoading: guidesLoading } = useTrialGuides(id ?? "");
+  const settled = !!trial && !authLoading && !guidesLoading;
+  const scrolledTo = useRef("");
+  useEffect(() => {
+    if (!settled || !hash || scrolledTo.current === `${id}${hash}`) return;
+    scrolledTo.current = `${id}${hash}`;
+    document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [settled, id, hash]);
+
   const rules = trial?.eligibility_rules ?? {};
   const hasRules = Object.values(rules).some((v) => (Array.isArray(v) ? v.length > 0 : v != null && v !== "all"));
 
@@ -97,7 +108,7 @@ export default function TrialDetail() {
       <div className="container mx-auto p-4 md:p-8 space-y-6">
         <Skeleton className="h-9 w-32" />
         <Skeleton className="h-40" />
-        <div className="grid lg:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-6">
             <Skeleton className="h-64" />
             <Skeleton className="h-48" />
@@ -135,310 +146,126 @@ export default function TrialDetail() {
     );
   }
 
+  const trialId = trial.trial_id ?? id!;
   const relatedTrials = sameDisease.filter((t) => t.trial_id !== trial.trial_id).slice(0, 2);
-
-  const source = sourceOf(trial);
   // Nobody on VOCHE gets the requests of an imported trial, so people go to its own page, with the contacts
-  const outsidePage = trial.on_voche === false ? source?.url : undefined;
-  const isLongSummary = (trial.summary?.length ?? 0) > 300;
-  const citiesIn = (country: string) => {
-    const cities = [...new Set((trial.sites ?? []).filter((site) => site.country === country).map((site) => site.city))];
-    return cities.slice(0, 8).join(", ") + (cities.length > 8 ? ` and ${cities.length - 8} more` : "");
-  };
+  const outsidePage = trial.on_voche === false ? trial.contact_url : undefined;
+
+  const secondaryActions = (
+    <>
+      {hasRules && (
+        <EligibilityScreenerModal trialId={trialId} rules={rules} onConnect={handleConnect} outsidePage={outsidePage}
+          onEnroll={!outsidePage && trial.status === "Recruiting" && (!user || user.user_type === "patient") ? handleEnroll : undefined}>
+          <Button variant="outline" size="lg" className="border-[hsl(var(--border))]">
+            <ShieldCheck aria-hidden="true" /> Check eligibility
+          </Button>
+        </EligibilityScreenerModal>
+      )}
+      {!hasRules && (
+        <p className="order-last w-full text-sm text-muted-foreground">
+          There is no online eligibility check for this trial yet. Read who can join below or ask the trial team.
+        </p>
+      )}
+      {!outsidePage && (
+        <Button
+          variant="outline"
+          size="lg"
+          className="border-[hsl(var(--border))]"
+          onClick={handleConnect}
+          disabled={isConnected || isConnecting}
+        >
+          {isConnected ? <><CheckCircle2 aria-hidden="true" /> Request pending</> : "Connect with Trial"}
+        </Button>
+      )}
+    </>
+  );
 
   return (
     <div className="container mx-auto p-4 md:p-8 space-y-6 animate-in fade-in duration-500">
-      <div>
-        <Button
-          variant="ghost"
-          onClick={() => navigate("/trials")}
-          className="gap-2 pl-0 hover:bg-transparent hover:text-primary-color transition-colors cursor-pointer"
-        >
-          <ArrowLeft size={16} />
-          Back to Trials
-        </Button>
-      </div>
+      <Button
+        variant="ghost"
+        onClick={() => navigate("/trials")}
+        className="gap-2 pl-0 hover:bg-transparent hover:text-primary-color transition-colors cursor-pointer"
+      >
+        <ArrowLeft size={16} />
+        Back to Trials
+      </Button>
 
       <PageHeader
         title={trial.title}
-        description={isLongSummary ? "" : trial.summary || ""}
-        badgeText={`${trial.disease_area} • ${trial.phase}`} 
-        className="mb-8"
+        description={`Run by ${trial.sponsor || "an unnamed sponsor"}`}
+        badgeText={`${trial.disease_area} • ${trial.phase}`}
         action={
-          <div className="flex flex-col sm:flex-row gap-3 min-w-[200px] justify-center sm:justify-end">
+          <div className="flex flex-wrap gap-3">
             {isVerifiedHcp && !outsidePage && ["Recruiting", "Not yet recruiting"].includes(trial.status) && (
-              <ReferPatientModal trialId={trial.trial_id ?? id!}>
-                <Button variant="hero" className="font-semibold h-12 px-6 cursor-pointer">
-                  Refer a Patient
-                </Button>
+              <ReferPatientModal trialId={trialId}>
+                <Button variant="outline" className={ON_BANNER}>Refer a Patient</Button>
               </ReferPatientModal>
-            )}
-            {outsidePage ? (
-              <Button asChild variant="hero" className="font-semibold h-12 px-6">
-                <a href={outsidePage} target="_blank" rel="noreferrer">See how to join <ExternalLink size={18} className="ml-2" aria-hidden /></a>
-              </Button>
-            ) : (
-              <Button
-                variant="hero"
-                className="font-semibold h-12 px-6 cursor-pointer"
-                onClick={handleConnect}
-                disabled={isConnected || isConnecting}
-              >
-                {isConnected ? (
-                  <><CheckCircle2 size={18} className="mr-2" /> Request Pending</>
-                ) : (
-                  "Connect with Trial"
-                )}
-              </Button>
             )}
             <Button
               variant="outline"
-              className={`h-12 px-4 rounded-xl border transition-colors cursor-pointer ${
-                isSaved
-                  ? "bg-white/20 border-white/40 text-white hover:bg-white/30"
-                  : "bg-transparent border-white/30 text-white hover:bg-white/10"
-              }`}
-              onClick={() => {
-                if (!isAuthenticated) {
-                  openAuthModal("Sign in to your Voche account to save clinical trials.");
-                  return;
-                }
-                toggleSave(id!);
-              }}
+              className={ON_BANNER}
+              aria-pressed={isSaved}
+              onClick={() => toggleSave(id!)}
             >
-              <Heart
-                size={20}
-                className={`mr-2 transition-transform duration-300 ${isSaved ? "fill-red-500 text-red-500 scale-110" : ""}`}
-              />
+              <Heart className={isSaved ? "fill-red-500 text-red-500" : ""} aria-hidden="true" />
               {isSaved ? "Saved" : "Save"}
             </Button>
           </div>
         }
       />
 
-      <div className="grid lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2 space-y-8">
-          {/* Overview */}
-          <Card className="p-6 md:p-8 border-border/60 shadow-sm">
-            <h2 className="text-xl font-bold mb-6 flex items-center gap-2">
-              <Activity size={20} className="text-primary-color" />
-              Overview
-            </h2>
-            {isLongSummary && <p className="mb-6 leading-relaxed text-foreground/90 whitespace-pre-line break-words">{trial.summary}</p>}
-            <div className="grid sm:grid-cols-2 gap-6">
-              <div className="flex items-start gap-4 p-4 bg-muted/30 rounded-xl border border-transparent hover:border-primary/20 transition-colors">
-                <Building className="text-primary-color mt-1" size={20} />
-                <div>
-                  <div className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-1">Sponsor</div>
-                  <div className="font-medium">{trial.sponsor || "N/A"}</div>
-                </div>
-              </div>
-              <div className="flex items-start gap-4 p-4 bg-muted/30 rounded-xl border border-transparent hover:border-primary/20 transition-colors">
-                <MapPin className="text-primary-color mt-1" size={20} />
-                <div>
-                  <div className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-1">Location</div>
-                  <div className="font-medium">{countriesOf(trial) || "Not specified"}</div>
-                </div>
-              </div>
-              <div className="flex items-start gap-4 p-4 bg-muted/30 rounded-xl border border-transparent hover:border-primary/20 transition-colors">
-                <Calendar className="text-primary-color mt-1" size={20} />
-                <div>
-                  <div className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-1">Start Date</div>
-                  <div className="font-medium">
-                    {trial.start_date
-                      ? new Date(trial.start_date).toLocaleDateString()
-                      : "TBD"}
-                  </div>
-                </div>
-              </div>
-              <div className="flex items-start gap-4 p-4 bg-muted/30 rounded-xl border border-transparent hover:border-primary/20 transition-colors">
-                <Clock className="text-primary-color mt-1" size={20} />
-                <div>
-                  <div className="text-xs font-bold text-muted-foreground uppercase tracking-wider mb-1">Est. Completion</div>
-                  <div className="font-medium">
-                    {trial.estimated_completion
-                      ? new Date(trial.estimated_completion).toLocaleDateString()
-                      : "TBD"}
-                  </div>
-                </div>
-              </div>
-            </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <TrustBadge label={trustLabelOf(trial)} />
+        <ReportButton type="trial" id={trialId} />
+      </div>
 
-            {/* Enrollment Progress. The register an imported trial comes from doesn't say how many people joined */}
-            {source ? (!!trial.max_enrollment && (
-              <p className="mt-8 pt-6 border-t border-dashed text-sm text-muted-foreground">
-                This trial is looking for <span className="font-bold text-primary-color">{trial.max_enrollment.toLocaleString("en")}</span> people in total.
-              </p>
-            )) : (() => {
-              const currentEnrollment = trial.enrollment_count ?? trial.enrollment ?? 0;
-              return (
-                <div className="mt-8 pt-6 border-t border-dashed">
-                  <div className="flex justify-between text-sm mb-2 font-medium">
-                    <span className="text-muted-foreground">Enrollment Progress</span>
-                    <span className="text-primary-color font-bold">
-                      {currentEnrollment} / {trial.max_enrollment || "?"} Participants
-                    </span>
-                  </div>
-                  <div className="h-3 bg-muted rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-primary-color rounded-full transition-all duration-1000 ease-out"
-                      style={{
-                        width: trial.max_enrollment
-                          ? `${Math.min((currentEnrollment / trial.max_enrollment) * 100, 100)}%`
-                          : "0%",
-                      }}
-                    />
-                  </div>
-                </div>
-              );
-            })()}
-          </Card>
+      {consentReferralId && (
+        <DigitalConsentModal referralId={consentReferralId} open onOpenChange={(o) => !o && setConsentReferralId(null)} />
+      )}
 
-          {/* Eligibility Criteria */}
-          {trial.eligibility_criteria && (
-            <Card className="p-6 md:p-8 border-border/60 shadow-sm">
-              <h2 className="text-xl font-bold mb-6 flex items-center gap-2">
-                <ShieldCheck size={20} className="text-primary-color" />
-                Eligibility Criteria
-              </h2>
-              <div className="p-4 bg-muted/20 rounded-xl border border-muted">
-                <p className="text-foreground/90 leading-relaxed whitespace-pre-line break-words">
-                  {trial.eligibility_criteria}
-                </p>
-              </div>
-            </Card>
-          )}
-
-          {/* Eligibility Check */}
-          <Card className="p-6 md:p-8 border-l-4 border-l-primary shadow-lg overflow-hidden relative">
-            <div className="absolute top-0 right-0 p-8 opacity-5 pointer-events-none">
-              <FlaskConical size={140} />
-            </div>
-            <h2 className="text-xl font-bold mb-6">Eligibility Check</h2>
-            {hasRules ? (
-              <div className="text-center py-8">
-                <div className="w-16 h-16 bg-primary-color/10 rounded-full flex items-center justify-center mx-auto mb-6 ring-4 ring-primary/5">
-                  <HelpCircle className="text-primary-color" size={32} />
-                </div>
-                <p className="text-muted-foreground mb-8 max-w-md mx-auto">
-                  Answer a few questions to see if you might be a good fit for this clinical trial.
-                </p>
-                <EligibilityScreenerModal trialId={trial.trial_id ?? id!} rules={rules} onConnect={handleConnect} outsidePage={outsidePage}
-                  onEnroll={!outsidePage && trial.status === "Recruiting" && (!user || user.user_type === "patient") ? handleEnroll : undefined}>
-                  <Button
-                    size="lg"
-                    className="shadow-md rounded-xl px-8 cursor-pointer"
-                  >
-                    Check Eligibility
-                  </Button>
-                </EligibilityScreenerModal>
-                {consentReferralId && (
-                  <DigitalConsentModal referralId={consentReferralId} open onOpenChange={(o) => !o && setConsentReferralId(null)} />
-                )}
-              </div>
-            ) : (
-              <div className="text-center py-8 text-muted-foreground">
-                <HelpCircle className="mx-auto mb-3 opacity-40" size={32} />
-                <p className="text-sm">No automated eligibility check for this trial yet. Read the criteria above or contact the trial team.</p>
-              </div>
-            )}
-          </Card>
-
-          {/* Trial Locations */}
-          <Card className="p-6 md:p-8 border-border/60 shadow-sm">
-            <h2 className="text-xl font-bold mb-6 flex items-center gap-2">
-              <MapPin size={20} className="text-primary-color" />
-              Trial Locations
-            </h2>
-            <div className="space-y-3">
-              {(trial.countries?.length ? trial.countries : ["Not specified"]).map((country, idx) => (
-                <div key={idx} className="flex flex-wrap items-center justify-between gap-3 p-5 bg-muted/20 rounded-xl border hover:border-primary/30 transition-colors">
-                  <div className="flex items-center gap-4">
-                    <div className="bg-primary-color/10 p-2.5 rounded-full">
-                      <MapPin className="text-primary-color" size={20} />
-                    </div>
-                    <div>
-                      <div className="font-bold text-lg">{country}</div>
-                      <div className="text-sm text-muted-foreground">{citiesIn(country) || "Research Site"}</div>
-                    </div>
-                  </div>
-                  <Badge className="bg-success text-success-foreground hover:bg-success/90 h-7 px-3">
-                    {trial.status}
-                  </Badge>
-                </div>
-              ))}
-            </div>
-          </Card>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="lg:col-span-2 space-y-10 min-w-0">
+          <ForYouLayer trial={trial} actions={secondaryActions} />
+          <BeforeYouDecideLayer trialId={trialId} />
+          <PeopleLikeYouLayer trialId={trialId} />
+          <ResultsLayer trial={trial} />
+          <BiggerPictureLayer trialId={trialId} topics={trial.topics} />
         </div>
 
-        {/* Sidebar */}
         <div className="space-y-6">
-          <Card className="p-6 border-border/60 shadow-sm">
-            <h3 className="font-bold mb-4 text-lg">Contact Information</h3>
-            <div className="space-y-4 p-4 bg-muted/30 rounded-xl mb-4 border border-border/50">
-              <div className="space-y-1">
-                <div className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Primary Contact</div>
-                {/* ── UPDATED: trial.contact may be null in API */}
-                <div className="font-medium">
-                  {trial.contact || (outsidePage ? `The names and phone numbers are on ${source?.name}.` : "Contact via trial coordinator")}
-                </div>
-              </div>
-            </div>
-            {outsidePage ? (
-              <Button asChild className="w-full font-bold h-11 rounded-xl shadow-sm">
-                <a href={outsidePage} target="_blank" rel="noreferrer">See the contacts <ExternalLink size={16} className="ml-2" aria-hidden /></a>
-              </Button>
-            ) : (
-              <Button 
-                className="w-full font-bold h-11 rounded-xl shadow-sm cursor-pointer" 
-                onClick={() => {
-                  if (!isAuthenticated) {
-                    openAuthModal("Sign in to your Voche account to contact the trial team.");
-                    return;
-                  }
-                  handleConnect();
-                }} 
-                disabled={isConnected}
-              >
-                {isConnected ? "Request Sent" : "Contact Trial Team"}
-              </Button>
-            )}
-            {source && (
-              <p className="mt-4 text-sm text-muted-foreground">
-                Source: {source.url ? <a href={source.url} target="_blank" rel="noreferrer" className="text-primary-color hover:underline">{source.name}</a> : source.name}
-                {trial.nct_id && `, study ${trial.nct_id}`}
-                {trial.last_synced_at && `, last checked on ${new Date(trial.last_synced_at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}`}.
-                {" "}VOCHE does not run or check this trial. Talk to your doctor before you join one.
-              </p>
-            )}
-          </Card>
-
-          {/* Related Trials */}
-          <Card className="p-6 border-border/60 shadow-sm">
-            <h3 className="font-bold mb-4 text-lg">Related Trials</h3>
-            <div className="space-y-3">
-              {relatedTrials.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No related trials found.</p>
-              ) : (
-                relatedTrials.map((relatedTrial) => (
-                  <Link key={relatedTrial.trial_id} to={`/trials/${relatedTrial.trial_id}`}
-                    className="group block p-4 bg-card border rounded-xl hover:shadow-md hover:border-primary/30 transition-all">
-                    <div className="flex items-center justify-between mb-2">
-                      <Badge variant="outline" className="text-[10px] font-semibold text-muted-foreground bg-muted/50 uppercase tracking-wide">
-                        {relatedTrial.phase}
-                      </Badge>
-                      <ChevronRight size={16} className="text-muted-foreground group-hover:text-primary-color transition-colors group-hover:translate-x-1 duration-200" />
-                    </div>
-                    <div className="font-bold text-sm line-clamp-2 break-words leading-snug group-hover:text-primary-color transition-colors">
-                      {relatedTrial.title}
-                    </div>
+          <div className="lg:sticky lg:top-24 space-y-6">
+            <PatientDisclaimer className="hidden lg:flex rounded-xl p-5 text-sm" />
+            <section className="space-y-3" aria-labelledby="related-trials">
+              <h2 id="related-trials" className="font-bold text-lg">Related trials</h2>
+              {trialsLoading ? (
+                <Skeleton className="h-32 w-full" />
+              ) : relatedTrials.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No related trials yet.{" "}
+                  <Link to="/trials" className="font-semibold text-primary-color hover:underline">
+                    Browse all trials
                   </Link>
+                </p>
+              ) : (
+                relatedTrials.map((related) => (
+                  <BlockCard
+                    key={related.trial_id}
+                    kind="trial"
+                    title={related.title}
+                    href={`/trials/${related.trial_id}`}
+                    trustLabel={trustLabelOf(related)}
+                    tags={[related.status, countriesOf(related) || related.phase]}
+                  />
                 ))
               )}
-            </div>
-          </Card>
+            </section>
+          </div>
         </div>
       </div>
+
+      {/* On small screens the disclaimer rides along the bottom; the padding keeps clear of the feedback button */}
+      <PatientDisclaimer className="lg:hidden sticky bottom-0 z-40 -mx-10 py-2 ps-4 pe-20 text-xs border-x-0 shadow-lg" />
     </div>
   );
 }

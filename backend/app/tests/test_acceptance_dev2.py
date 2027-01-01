@@ -186,6 +186,12 @@ RECORDED_AS = {
     ("POST", "/api/v1/community/hosting/requests/{request_id}/decision"): "community.started / .start_refused",
     ("PUT", "/api/v1/community/hosting/communities/{slug}"): "community.hosting_changed",
     ("POST", "/api/v1/community/hosting/communities/{slug}/open"): "community.reopened",
+    ("POST", "/api/v1/topics"): "topic.created",
+    ("PATCH", "/api/v1/topics/{topic_id}"): "topic.updated",
+    ("PUT", "/api/v1/topics/{topic_id}/links"): "topic.links_changed",
+    ("POST", "/api/v1/guides"): "guide.published / .created",
+    ("PATCH", "/api/v1/guides/{guide_id}"): "guide.published / .updated",
+    ("PUT", "/api/v1/trials/{trial_id}/guides"): "guide.trial_guides_changed",
 }
 # The moderators of a community can call these too, for what belongs to their community. The service checks who it is
 # (item_access.moderating), and test_community_items.py that a moderator's work is recorded as well

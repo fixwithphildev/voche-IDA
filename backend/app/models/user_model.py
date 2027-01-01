@@ -128,6 +128,7 @@ class UserModel(DBModel):
     _PERSONAL_DATA_TABLES = (
         "user_profiles", "directory_profiles", "password_reset_tokens", "notifications",
         "trial_saves", "trial_alerts", "organization_members", "working_group_members", "community_members", "post_follows",
+        "user_topic_interests",  # it can say what somebody lives with
         "community_applications", "user_oauth_accounts",
     )
 

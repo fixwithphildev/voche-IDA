@@ -72,6 +72,28 @@ async def seed_db(conn):
             "bio": "Patient advocate."
         },
         {
+            "key": "patient2",
+            "email": "patient2@example.com",
+            "role": "patient",
+            "display_name": "AminaO",
+            "first_name": "Amina",
+            "last_name": "Otieno",
+            "is_verified": False,
+            "verification": {"status": "unverified"},
+            "bio": "Sample member."
+        },
+        {
+            "key": "patient3",
+            "email": "patient3@example.com",
+            "role": "patient",
+            "display_name": "DavidO",
+            "first_name": "David",
+            "last_name": "Okello",
+            "is_verified": False,
+            "verification": {"status": "unverified"},
+            "bio": "Sample member."
+        },
+        {
             "key": "caregiver",
             "email": "caregiver@example.com",
             "role": "caregiver",
@@ -228,6 +250,41 @@ async def seed_db(conn):
             "enrollment": 300,
             "max_enrollment": 2000,
             "metadata": {"sample": True, "tags": ["cardiology", "prevention"]}
+        },
+        {
+            "nct_id": None,
+            "title": "Sample: HIV Long-Acting Prevention Study",
+            "summary": SAMPLE + "This study looks at whether a long-acting injection is a practical way to prevent HIV. "
+                                "It compares how people manage injections and daily tablets.",
+            "disease_area": "HIV",
+            "phase": "Phase 3",
+            "status": "Recruiting",
+            "sponsor": "Sample Research Network",
+            "countries": ["Kenya", "Uganda"],
+            "eligibility_criteria": "Inclusion: Age 18-50, HIV-negative.\nExclusion: Living with HIV.",
+            "eligibility_rules": {"min_age": 18, "max_age": 50, "gender": "all", "conditions": [], "inclusion_list": ["HIV-negative test result"], "exclusion_list": ["Living with HIV"]},
+            "start_date": "2026-09-01",
+            "estimated_completion": "2028-09-01",
+            "enrollment": 40,
+            "max_enrollment": 300,
+            "metadata": {"sample": True, "tags": ["hiv", "prevention"]}
+        },
+        {
+            "nct_id": None,
+            "title": "Sample: Malaria Prevention in Young Children Study",
+            "summary": SAMPLE + "This study looks at how well seasonal preventive medicine protects young children from malaria.",
+            "disease_area": "Malaria",
+            "phase": "Phase 3",
+            "status": "Recruiting",
+            "sponsor": "Sample Research Network",
+            "countries": ["Nigeria", "Ghana"],
+            "eligibility_criteria": "Inclusion: Children under 5.\nExclusion: Severe illness at enrolment.",
+            "eligibility_rules": {"max_age": 4, "gender": "all", "conditions": [], "inclusion_list": ["Lives in an area with seasonal malaria"], "exclusion_list": ["Severe illness at enrolment"]},
+            "start_date": "2026-07-01",
+            "estimated_completion": "2027-12-31",
+            "enrollment": 120,
+            "max_enrollment": 600,
+            "metadata": {"sample": True, "tags": ["malaria", "prevention"]}
         }
     ]
 
@@ -240,14 +297,15 @@ async def seed_db(conn):
                 sponsor, countries, eligibility_criteria, start_date, 
                 estimated_completion, enrollment, max_enrollment, metadata, eligibility_rules
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, '["USA", "France", "UK"]'::jsonb, $8, $9, $10, $11, $12, $13, $14)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $15::jsonb, $8, $9, $10, $11, $12, $13, $14)
             ON CONFLICT (nct_id) DO UPDATE SET status = EXCLUDED.status
             RETURNING trial_id
         """, 
         t["nct_id"], t["title"], t["summary"], t["disease_area"], t["phase"], t["status"], 
         t["sponsor"], t["eligibility_criteria"], datetime.strptime(t["start_date"], "%Y-%m-%d").date(),
         datetime.strptime(t["estimated_completion"], "%Y-%m-%d").date(), t["enrollment"], t["max_enrollment"], 
-        json.dumps(t["metadata"]), json.dumps(t["eligibility_rules"])
+        json.dumps(t["metadata"]), json.dumps(t["eligibility_rules"]),
+        json.dumps(t.get("countries", ["USA", "France", "UK"]))
         )
         if tid:
             trial_ids.append(tid)
@@ -260,6 +318,107 @@ async def seed_db(conn):
         )
 
     logger.info("✅ Clinical Trials seeded.")
+
+    # Topics, and the trials whose disease area is one of them
+    topics_data = [
+        {
+            "name": "HIV",
+            "slug": "hiv",
+            "summary": "HIV is a virus that weakens the immune system, the body's defence against illness. "
+                       "With ongoing treatment, people with HIV can live long and healthy lives.",
+            "key_facts": [
+                "A test is the only way to know your HIV status.",
+                "Treatment is called antiretroviral therapy (ART).",
+                "Condoms and preventive medicine lower the risk of getting HIV.",
+            ],
+        },
+        {
+            "name": "Malaria",
+            "slug": "malaria",
+            "summary": "Malaria is an illness caused by a parasite that is spread by the bite of some mosquitoes. "
+                       "It can become serious quickly, but it can be prevented and treated.",
+            "key_facts": [
+                "Fever, headache and chills are common signs.",
+                "A quick blood test can confirm malaria.",
+                "Sleeping under an insecticide-treated net helps prevent it.",
+            ],
+        },
+        {
+            "name": "Tuberculosis",
+            "slug": "tuberculosis",
+            "summary": "Tuberculosis (TB) is an infection caused by bacteria that most often affects the lungs. "
+                       "It spreads through the air and can usually be cured with the right medicines.",
+            "key_facts": [
+                "A cough that lasts for weeks is a common sign.",
+                "Treatment usually takes several months.",
+                "Finishing the full course of medicine matters, even after you feel better.",
+            ],
+        },
+    ]
+
+    for topic in topics_data:
+        await conn.execute("""
+            INSERT INTO topics (name, slug, topic_type, plain_summary, key_facts, is_featured)
+            VALUES ($1, $2, 'condition', $3, $4::jsonb, TRUE)
+            ON CONFLICT (slug) DO NOTHING
+        """, topic["name"], topic["slug"], topic["summary"], json.dumps(topic["key_facts"]))
+
+    await conn.execute("""
+        INSERT INTO block_topics (block_type, block_id, topic_id)
+        SELECT 'trial', c.trial_id, t.id
+        FROM clinical_trials c JOIN topics t ON lower(t.name) = lower(c.disease_area)
+        ON CONFLICT DO NOTHING
+    """)
+
+    logger.info("✅ Topics seeded.")
+
+    # The demo doctor reviews the universal guides that migration 010 adds
+    await conn.execute("""
+        INSERT INTO guide_reviewers (guide_id, user_id)
+        SELECT id, $1::uuid FROM guides WHERE is_universal_trial_guide
+        ON CONFLICT DO NOTHING
+    """, user_ids["hcp"])
+
+    logger.info("✅ Guides seeded.")
+
+    # Experience reviews of the sample HIV trial: about how it was run, never whether the treatment worked
+    hiv_trial = await conn.fetchval(
+        "SELECT trial_id FROM clinical_trials WHERE title = 'Sample: HIV Long-Acting Prevention Study' LIMIT 1"
+    )
+    reviews_data = [
+        # author, anonymous, communication, burden, travel, support, overall, date, text
+        ("patient", False, 5, 4, 3, 5, 4, date(2026, 10, 6),
+         "The staff explained each visit before it happened and reminded me the day before. "
+         "The bus journey was long, but my fare was paid back the same day."),
+        ("patient2", True, 4, 3, 4, 4, 4, date(2026, 11, 3),
+         "Morning appointments usually started on time. Some visits took most of the morning, "
+         "so I had to arrange time off work. It helped when the team offered a later slot."),
+        ("patient3", False, 3, 4, 2, 4, 3, date(2026, 11, 24),
+         "The nurses were kind and answered my questions. Once a visit was moved and I only heard "
+         "when I arrived. Getting to the clinic was the hardest part for me."),
+    ]
+
+    for author, anonymous, communication, burden, travel, support, overall, took_part, text in reviews_data:
+        author_id = user_ids[author]
+        if await conn.fetchval(
+            "SELECT 1 FROM experience_reviews WHERE trial_id = $1 AND author_id = $2", hiv_trial, author_id
+        ):
+            continue
+        consent_id = await conn.fetchval("""
+            INSERT INTO user_consents (user_id, consent_type, version, granted)
+            VALUES ($1, 'experience_review', 'v1', TRUE)
+            RETURNING id
+        """, author_id)
+        await conn.execute("""
+            INSERT INTO experience_reviews (
+                trial_id, author_id, consent_id, is_anonymous_public, communication_rating, burden_rating,
+                travel_rating, support_rating, overall_rating, participation_date, review_text
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+        """, hiv_trial, author_id, consent_id, anonymous, communication, burden, travel, support,
+             overall, took_part, text)
+
+    logger.info("✅ Experience reviews seeded.")
 
     # ------------------------------------------------------------------
     # 3. SEED COMMUNITIES

@@ -188,6 +188,7 @@
   .trust-purple { background-color: #efe9fa; color: #6332b5; }
   .trust-amber  { background-color: #fef3c7; color: #92400e; }
   .trust-grey   { background-color: #eeeff4; color: #55546e; }
+  .dark { scrollbar-color: hsl(var(--input)) hsl(var(--background)); }
   /* the calendar and clock buttons the browser draws in a date box */
   .dark input:is([type="date"], [type="datetime-local"], [type="time"]) { color-scheme: dark; }
 
