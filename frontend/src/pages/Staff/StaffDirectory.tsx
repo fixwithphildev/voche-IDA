@@ -117,7 +117,7 @@ function People({ me }: { me: StaffMe }) {
           text={directory.data?.length ? 'Try another name, body or department.' : 'The IT department adds people under "People and access".'}
         />
       ) : (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map(p => (
             <li key={p.id}>
               <Card className="p-5 h-full flex flex-col gap-3">

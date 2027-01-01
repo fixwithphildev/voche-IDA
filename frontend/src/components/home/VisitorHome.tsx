@@ -36,7 +36,7 @@ const OPEN: { to: string; title: string; text: string; icon: LucideIcon; colour:
 /** The front page for people without an account, or who are not signed in: what VOCHE is, and what is open to everyone. */
 export function VisitorHome() {
   return (
-    <div className="container mx-auto space-y-14 p-4 md:p-8">
+    <div className="space-y-14">
       <Welcome />
 
       <Section title="One door, many rooms" text="VOCHE works like a building. Everyone comes in through the same door, and each health community has its own room.">

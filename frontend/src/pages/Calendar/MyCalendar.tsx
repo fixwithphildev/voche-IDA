@@ -36,7 +36,7 @@ const FILTERS: { label: string; fits: (event: CalendarEvent) => boolean }[] = [
 export default function MyCalendar() {
   const { isAuthenticated, isChecking, openAuthModal } = useAuthContext();
   return (
-    <div className="container mx-auto space-y-6 p-4 md:p-8">
+    <div className="space-y-6">
       <PageHeader
         title="My calendar"
         description="The events of your communities, and the events for everyone on VOCHE."

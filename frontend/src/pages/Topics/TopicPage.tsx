@@ -132,7 +132,7 @@ export default function TopicPage() {
 
   if (isLoading) {
     return (
-      <div className="container mx-auto p-4 md:p-8 space-y-8">
+      <div className="space-y-8">
         <Skeleton className="h-48 w-full rounded-3xl" />
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {[...Array(3)].map((_, i) => <Skeleton key={i} className="h-52 w-full" />)}
@@ -169,7 +169,7 @@ export default function TopicPage() {
   };
 
   return (
-    <div className="container mx-auto p-4 md:p-8 space-y-8 animate-in fade-in duration-500">
+    <div className="space-y-8 animate-in fade-in duration-500">
       <PageHeader
         title={topic.name}
         description={topic.plain_summary}

@@ -276,7 +276,7 @@ export default function ResourceDetail() {
   // Loading state
   if (isLoading) {
     return (
-      <div className="container mx-auto p-4 md:p-8 space-y-6">
+      <div className="space-y-6">
         <Skeleton className="h-9 w-32" />
         <div className="grid lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-6">
@@ -303,7 +303,7 @@ export default function ResourceDetail() {
   // handle invalid id
   if (isError || !resource) {
     return (
-      <div className="container mx-auto p-4">
+      <div>
         <Card className="p-8 sm:p-16 text-center border-dashed">
           <BookOpen
             size={48}
@@ -326,7 +326,7 @@ export default function ResourceDetail() {
   const approval = resource.approval_status ?? "approved";
 
   return (
-    <div className="container mx-auto p-4 max-w-4xl space-y-6 animate-in fade-in duration-300">
+    <div className="mx-auto max-w-4xl space-y-6 animate-in fade-in duration-300">
       <Button
         variant="ghost"
         onClick={() => navigate(back.path)}

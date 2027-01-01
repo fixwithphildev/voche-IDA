@@ -132,7 +132,7 @@ export default function RequestReviewQueue() {
 
             <p className="text-sm whitespace-pre-line">{request.description}</p>
 
-            <dl className="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-2 text-sm">
+            <dl className="grid sm:grid-cols-2 xl:grid-cols-3 gap-x-6 gap-y-2 text-sm">
               <Detail label="Who can answer" value={AUDIENCES[request.audience]} />
               <Detail label="Where" value={placesLabel(request.place_codes)} />
               <Detail label="Language" value={REQUEST_LANGUAGES[request.language]} />
@@ -140,10 +140,10 @@ export default function RequestReviewQueue() {
               <Detail label="Deadline" value={deadline ?? 'None'} />
               <Detail label="Payment" value={[pay, request.compensation_details].filter(Boolean).join(' · ') || 'None'} />
               {request.offer_summary && (
-                <div className="sm:col-span-2 lg:col-span-3"><Detail label="What people get" value={request.offer_summary} /></div>
+                <div className="sm:col-span-2 xl:col-span-3"><Detail label="What people get" value={request.offer_summary} /></div>
               )}
               {request.is_sponsored && (
-                <div className="sm:col-span-2 lg:col-span-3">
+                <div className="sm:col-span-2 xl:col-span-3">
                   <Detail label="Company's conflicts of interest" value={request.organisation?.conflicts_of_interest || 'None given'} />
                 </div>
               )}

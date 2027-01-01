@@ -59,7 +59,7 @@ export default function Surveys() {
   );
 
   return (
-    <div className="container mx-auto p-4 md:p-8 space-y-8 animate-in fade-in duration-500">
+    <div className="space-y-8 animate-in fade-in duration-500">
       <PageHeader
         title="Surveys"
         description="Share your experience to help improve care and research. Your progress is saved as you go."

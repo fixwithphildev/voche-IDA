@@ -31,7 +31,7 @@ export default function Guides() {
   };
 
   return (
-    <div className="container mx-auto p-4 md:p-8 space-y-8 animate-in fade-in duration-500">
+    <div className="space-y-8 animate-in fade-in duration-500">
       <PageHeader
         title="Guides"
         description="Plain-language reading to help you decide, and questions to take to your health worker."

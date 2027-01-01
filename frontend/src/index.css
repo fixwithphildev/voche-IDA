@@ -212,17 +212,18 @@
   }
 }
 
-/* App layout container */
+/* The frame of every page, as wide as the bar at the top. Pages bring no width or side space of their own,
+   except a narrower one for long texts and forms (max-w-3xl, max-w-4xl). */
 .app-container {
   width: 100%;
   max-width: 1280px;
   margin: 0 auto;
-  padding: 2rem 1.5rem;
+  padding: 1.5rem 1rem 2rem;
 }
 
 @media (min-width: 768px) {
   .app-container {
-    padding: 2.5rem 2rem;
+    padding: 2rem 2rem 2.5rem;
   }
 }
 

@@ -49,10 +49,7 @@ export default function StaffProjects({ me }: { me: StaffMe }) {
   const add = places.length > 0 && <Button className="w-full sm:w-auto" onClick={() => setAdding(true)}><Plus /> Start a project</Button>;
   return (
     <section className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-muted-foreground max-w-2xl">Who leads each project, until when, and whether it goes well. What needs help comes first.</p>
-        {add}
-      </div>
+      {add}
 
       {projects.length === 0 ? (
         <EmptyState

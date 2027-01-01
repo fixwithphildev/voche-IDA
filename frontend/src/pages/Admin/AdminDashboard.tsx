@@ -1,8 +1,7 @@
-import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { BadgeCheck, Flag, Handshake, History, Loader2, ShieldAlert, UsersRound } from 'lucide-react';
-import { PageHeader } from '../../components/ui/PageHeader';
+import WorkArea, { type WorkSection } from '../../components/WorkArea';
 import { useAuthContext } from '../../contexts/AuthContext';
 import { adminService } from '../../services/adminService';
 import AuditPanel from './AuditPanel';
@@ -14,13 +13,23 @@ import VerificationQueue from './VerificationQueue';
 
 type TabId = 'moderation' | 'requests' | 'verifications' | 'reports' | 'communities' | 'audit';
 
-const TABS: { id: TabId; label: string; icon: ReactNode; adminOnly?: boolean }[] = [
-  { id: 'moderation', label: 'Moderation queue', icon: <ShieldAlert size={16} /> },
-  { id: 'requests', label: 'Request & fair-pay approvals', icon: <Handshake size={16} /> },
-  { id: 'verifications', label: 'Verifications', icon: <BadgeCheck size={16} /> },
-  { id: 'reports', label: 'Reports', icon: <Flag size={16} /> },
-  { id: 'communities', label: 'Communities', icon: <UsersRound size={16} />, adminOnly: true },
-  { id: 'audit', label: 'Audit logs', icon: <History size={16} /> },
+const GROUPS: { label: string; sections: (WorkSection<TabId> & { adminOnly?: boolean })[] }[] = [
+  {
+    label: 'To check',
+    sections: [
+      { id: 'moderation', label: 'Moderation queue', icon: ShieldAlert, text: 'What the filter stopped, and what members want to publish or share.' },
+      { id: 'reports', label: 'Reports', icon: Flag, text: 'What members reported, and what was passed on to others.' },
+      { id: 'requests', label: 'Requests and fair pay', icon: Handshake, text: 'Requests that need the Security check before others see them, and whether they pay fairly.' },
+      { id: 'verifications', label: 'Verifications', icon: BadgeCheck, text: 'Health workers and organisations who want to show that they are who they say.' },
+    ],
+  },
+  {
+    label: 'VOCHE',
+    sections: [
+      { id: 'communities', label: 'Communities', icon: UsersRound, text: 'Who asks for a community, and the communities there are.', adminOnly: true },
+      { id: 'audit', label: 'Audit logs', icon: History, text: 'Who did what and when, and whether everything works.' },
+    ],
+  },
 ];
 
 // Links from before the portal had five tabs
@@ -30,11 +39,11 @@ const OLD_TABS: Record<string, { tab: TabId; view?: string }> = {
   system: { tab: 'audit' },
 };
 
-/** The VOCHE Team / Security portal at /admin, for Security staff and admins. Admins can also ban accounts,
+/** The admin portal at /admin, for the VOCHE Team: Security and admins. Admins can also ban accounts,
  * export the audit log, and decide about new communities. */
 export default function AdminDashboard() {
   const { user, isAuthenticated, isLoading } = useAuthContext();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const isAdmin = user?.platform_role === 'admin';
   const isTeam = isAdmin || user?.platform_role === 'security';
 
@@ -62,8 +71,6 @@ export default function AdminDashboard() {
   if (old) {
     return <Navigate to={`/admin?tab=${old.tab}${old.view ? `&view=${old.view}` : ''}`} replace />;
   }
-  const tabs = TABS.filter(t => isAdmin || !t.adminOnly);
-  const tab: TabId = tabs.some(t => t.id === asked) ? (asked as TabId) : 'moderation';
   const queues = overview.data?.queues;
   const counts: Partial<Record<TabId, number>> = queues ? {
     moderation: queues.open_flags + queues.pending_posts + queues.pending_resources + queues.pending_events + queues.pending_shares
@@ -77,69 +84,33 @@ export default function AdminDashboard() {
     moderation: queues.critical_flags,
     reports: queues.critical_member_reports,
   } : {};
-  const waiting = Object.values(counts).reduce((sum, n) => sum + (n ?? 0), 0);
+  const groups = GROUPS.map(group => ({
+    label: group.label,
+    sections: group.sections.filter(t => isAdmin || !t.adminOnly).map(({ adminOnly: _, ...t }) => ({
+      ...t, count: counts[t.id], urgent: !!urgent[t.id], countText: urgent[t.id] ? `waiting, ${urgent[t.id]} urgent` : 'waiting',
+    })),
+  }));
+  const tab: TabId = groups.flatMap(g => g.sections).find(t => t.id === asked)?.id ?? 'moderation';
 
   return (
-    <div className="container mx-auto p-4 md:p-8 max-w-6xl animate-in fade-in duration-500">
-      <PageHeader
-        title="VOCHE Team / Security"
-        description="Review flagged and reported content, Requests that need the Security check, verifications and what members submit, and keep the audit trail."
-        badgeText={queues ? (waiting ? `${waiting} waiting for review` : 'All caught up') : isAdmin ? 'Administrator' : 'Security'}
-      />
-
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="VOCHE Team sections">
-        {tabs.map(t => {
-          const active = tab === t.id;
-          const count = counts[t.id];
-          const critical = urgent[t.id] ?? 0;
-          return (
-            <button
-              key={t.id}
-              role="tab"
-              aria-selected={active}
-              onClick={() => setParams(t.id === 'moderation' ? {} : { tab: t.id }, { replace: true })}
-              className={`flex items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium border transition-colors cursor-pointer ${
-                active
-                  ? 'bg-primary-color text-primary-foreground border-primary-color shadow-sm'
-                  : 'border-[hsl(var(--border))] text-muted-foreground hover:text-foreground hover:bg-muted/40'
-              }`}
-            >
-              {t.icon}
-              {t.label}
-              {!!count && (
-                <span
-                  className={`min-w-[22px] h-[22px] px-1.5 rounded-full text-xs font-bold flex items-center justify-center ${
-                    critical ? 'bg-red-600 text-white' : active ? 'bg-primary-foreground text-primary' : 'trust-blue'
-                  }`}
-                  title={critical ? `${critical} urgent` : undefined}
-                >
-                  {count}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="mt-6" role="tabpanel">
-        {tab === 'moderation' && (
-          <ModerationPanel
-            flags={queues?.open_flags}
-            postCount={queues?.pending_posts}
-            resourceCount={queues?.pending_resources}
-            eventCount={queues?.pending_events}
-            shareCount={queues?.pending_shares}
-            profileCount={queues?.pending_profiles}
-          />
-        )}
-        {tab === 'requests' && <RequestsPanel waiting={queues?.pending_requests} />}
-        {tab === 'verifications' && <VerificationQueue />}
-        {tab === 'reports' && (
-          <ReportsPanel memberReports={queues?.open_member_reports} escalationsWaiting={queues?.escalations_waiting} />
-        )}
-        {tab === 'communities' && <CommunitiesPanel />}
-        {tab === 'audit' && <AuditPanel overview={overview.data} loading={overview.isLoading} isAdmin={isAdmin} />}
-      </div>
-    </div>
+    <WorkArea name="Admin portal" address="/admin" groups={groups} current={tab}>
+      {tab === 'moderation' && (
+        <ModerationPanel
+          flags={queues?.open_flags}
+          postCount={queues?.pending_posts}
+          resourceCount={queues?.pending_resources}
+          eventCount={queues?.pending_events}
+          shareCount={queues?.pending_shares}
+          profileCount={queues?.pending_profiles}
+        />
+      )}
+      {tab === 'requests' && <RequestsPanel waiting={queues?.pending_requests} />}
+      {tab === 'verifications' && <VerificationQueue />}
+      {tab === 'reports' && (
+        <ReportsPanel memberReports={queues?.open_member_reports} escalationsWaiting={queues?.escalations_waiting} />
+      )}
+      {tab === 'communities' && <CommunitiesPanel />}
+      {tab === 'audit' && <AuditPanel overview={overview.data} loading={overview.isLoading} isAdmin={isAdmin} />}
+    </WorkArea>
   );
 }

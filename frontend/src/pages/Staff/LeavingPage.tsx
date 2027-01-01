@@ -193,7 +193,7 @@ function Handover({ person: p }: { person: LeavingPerson }) {
 
 function Work({ person: p }: { person: LeavingPerson }) {
   return (
-    <div className="grid gap-6 lg:grid-cols-2 items-start">
+    <div className="grid gap-6 xl:grid-cols-2 items-start">
       <Section
         id="leaving-open" title={`Open tasks (${p.open_tasks.length})`}
         text={p.is_mine ? 'Finish what you can, and say in your handover what happens with the rest.' : 'What is not finished, or done but not confirmed yet.'}

@@ -10,13 +10,13 @@ export default function ReportsPanel({ memberReports, escalationsWaiting }: {
 }) {
   const [params, setParams] = useSearchParams();
   const view: View = params.get('view') === 'escalations' ? 'escalations' : 'members';
-  const pill = (active: boolean) => `px-4 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer ${
-    active ? 'bg-primary-color text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`;
+  const pill = (active: boolean) => `px-4 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+    active ? 'bg-primary-color/10 text-primary-color' : 'text-muted-foreground hover:text-foreground'}`;
   const show = (next: View) => setParams(next === 'members' ? { tab: 'reports' } : { tab: 'reports', view: next }, { replace: true });
 
   return (
     <div className="space-y-4">
-      <div className="inline-flex rounded-full border border-[hsl(var(--border))] p-1" role="tablist" aria-label="Reports">
+      <div className="inline-flex rounded-xl border border-[hsl(var(--border))] p-1" role="tablist" aria-label="Reports">
         <button role="tab" aria-selected={view === 'members'} onClick={() => show('members')} className={pill(view === 'members')}>
           From members{memberReports ? ` (${memberReports})` : ''}
         </button>

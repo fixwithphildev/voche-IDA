@@ -111,7 +111,7 @@ export default function StaffCalendar({ me, onOpenTask, onOpenCall, onOpenProjec
         })}
       </div>
 
-      <div className={`grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] items-start ${calendar.isPlaceholderData ? 'opacity-60' : ''}`} aria-busy={calendar.isPlaceholderData}>
+      <div className={`grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px] items-start ${calendar.isPlaceholderData ? 'opacity-60' : ''}`} aria-busy={calendar.isPlaceholderData}>
         <div className="space-y-2">
           <MonthGrid
             month={month} chosen={day} onChoose={setDay}

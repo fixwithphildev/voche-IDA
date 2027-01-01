@@ -229,7 +229,7 @@ export default function SurveyBuilder() {
   if (!allowed) return <Forbidden />;
 
   return (
-    <div className="container mx-auto p-4 md:p-8 space-y-8 animate-in fade-in duration-500">
+    <div className="space-y-8 animate-in fade-in duration-500">
       <button type="button" onClick={() => navigate('/surveys')}
         className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors cursor-pointer">
         <ArrowLeft size={16} /> All surveys

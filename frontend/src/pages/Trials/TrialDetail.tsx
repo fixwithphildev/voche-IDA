@@ -105,7 +105,7 @@ export default function TrialDetail() {
 
   if (isLoading) {
     return (
-      <div className="container mx-auto p-4 md:p-8 space-y-6">
+      <div className="space-y-6">
         <Skeleton className="h-9 w-32" />
         <Skeleton className="h-40" />
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -125,7 +125,7 @@ export default function TrialDetail() {
 
   if (error || !trial) {
     return (
-      <div className="container mx-auto p-4 md:p-8">
+      <div>
         <Button
           variant="ghost"
           onClick={() => navigate("/trials")}
@@ -181,7 +181,7 @@ export default function TrialDetail() {
   );
 
   return (
-    <div className="container mx-auto p-4 md:p-8 space-y-6 animate-in fade-in duration-500">
+    <div className="space-y-6 animate-in fade-in duration-500">
       <Button
         variant="ghost"
         onClick={() => navigate("/trials")}
@@ -265,7 +265,7 @@ export default function TrialDetail() {
       </div>
 
       {/* On small screens the disclaimer rides along the bottom; the padding keeps clear of the feedback button */}
-      <PatientDisclaimer className="lg:hidden sticky bottom-0 z-40 -mx-10 py-2 ps-4 pe-20 text-xs border-x-0 shadow-lg" />
+      <PatientDisclaimer className="lg:hidden sticky bottom-0 z-40 -mx-4 md:-mx-8 py-2 ps-4 pe-20 text-xs border-x-0 shadow-lg" />
     </div>
   );
 }

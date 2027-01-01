@@ -14,7 +14,7 @@ export default function Topics() {
   const failed = isError && !data;
 
   return (
-    <div className="container mx-auto p-4 md:p-8 space-y-8 animate-in fade-in duration-500">
+    <div className="space-y-8 animate-in fade-in duration-500">
       <PageHeader
         title="Topics"
         description="Start with a condition or theme to find its trials, open requests, events and resources in one place."

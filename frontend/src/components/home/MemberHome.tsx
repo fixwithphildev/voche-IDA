@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, Check, ChevronRight, FlaskConical, Handshake, MessageSquare, UsersRound, type LucideIcon } from 'lucide-react';
+import { BookOpen, Check, ChevronRight, FlaskConical, Handshake, UsersRound, type LucideIcon } from 'lucide-react';
 import { useSpaces } from '../../hooks/useCommunitySpaces';
 import { useCalendar, useFeed } from '../../hooks/useHome';
 import { useNotificationFeed } from '../../hooks/useNotifications';
@@ -8,7 +8,6 @@ import { useTrials } from '../../hooks/useTrials';
 import { countriesOf } from '../../utils/trials';
 import type { CalendarEvent } from '../../services/homeService';
 import type { ClinicalTrial, User } from '../../types/db';
-import { dashboardPathFor } from '../../utils/dashboard';
 import { addDays, dateOf, today } from '../../utils/days';
 import { dayForMe, isEventOver, timeHere } from '../../utils/events';
 import { SpaceLogo } from '../community/SpaceLogo';
@@ -32,18 +31,10 @@ const SHORTCUTS: { to: string; title: string; text: string; icon: LucideIcon; co
 /** The front page of someone who is signed in: what is new for them, and what is coming. */
 export function MemberHome({ user }: { user: User }) {
   return (
-    <div className="container mx-auto space-y-10 p-4 md:p-8">
+    <div className="space-y-10">
       <PageHeader
         title={`Hi, ${user.display_name || 'there'}!`}
         description="This is what is new in your communities and on VOCHE."
-        action={
-          <div className="flex flex-wrap gap-3">
-            <Button asChild variant="hero" size="lg"><Link to="/messages"><MessageSquare /> Messages</Link></Button>
-            <Button asChild variant="outline" size="lg" className="border-white/40 bg-transparent text-white hover:bg-white/10 hover:text-white">
-              <Link to={dashboardPathFor(user.user_type)}>My profile</Link>
-            </Button>
-          </div>
-        }
       />
       <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
         <Feed />

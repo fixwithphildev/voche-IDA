@@ -161,7 +161,7 @@ export default function SurveyRunner() {
 
   if (isLoading) {
     return (
-      <div className="container mx-auto p-4 md:p-8 max-w-2xl space-y-4">
+      <div className="mx-auto max-w-2xl space-y-4">
         <Skeleton className="h-8 w-2/3" />
         <Skeleton className="h-64 w-full rounded-xl" />
       </div>
@@ -195,7 +195,7 @@ export default function SurveyRunner() {
   }
 
   return (
-    <div className="container mx-auto p-4 md:p-8 max-w-2xl space-y-6 animate-in fade-in duration-500">
+    <div className="mx-auto max-w-2xl space-y-6 animate-in fade-in duration-500">
       <button type="button" onClick={() => navigate('/surveys')}
         className="flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors cursor-pointer">
         <ArrowLeft size={16} /> All surveys

@@ -13,7 +13,7 @@ export default function News() {
   const pages = data?.meta.pages ?? 1;
   const turnTo = (next: number) => { setPage(next); window.scrollTo({ top: 0, behavior: 'smooth' }); };
   return (
-    <div className="container mx-auto p-4 md:p-8">
+    <div>
       <PageHeader title="News" description="What the communities on VOCHE announce to everyone." />
       {isLoading ? <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">{[0, 1, 2].map(n => <Skeleton key={n} className="h-48" />)}</div>
         : error || !data ? <p role="alert">The news could not be loaded. Please try again later.</p>

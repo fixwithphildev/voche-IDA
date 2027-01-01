@@ -57,12 +57,12 @@ export default function CommunitySpace() {
   );
 
   if (isLoading) {
-    return <div className="container mx-auto max-w-5xl space-y-6 p-4 md:p-8"><Skeleton className="h-5 w-40" /><Skeleton className="h-44 w-full rounded-2xl" /><Skeleton className="h-64 w-full rounded-xl" /></div>;
+    return <div className="space-y-6"><Skeleton className="h-5 w-40" /><Skeleton className="h-44 w-full rounded-2xl" /><Skeleton className="h-64 w-full rounded-xl" /></div>;
   }
   const missing = (error as { status?: number } | null)?.status === 404; // also while it was open: closed, or hidden from them
   if (!space || missing) {
     return (
-      <div className="container mx-auto max-w-5xl space-y-6 p-4 md:p-8">
+      <div className="space-y-6">
         {back}
         <Card className="space-y-3 border-dashed p-10 text-center">
           <SearchX size={48} className="mx-auto text-muted-foreground opacity-50" aria-hidden="true" />
@@ -102,7 +102,7 @@ export default function CommunitySpace() {
   const ProgressIcon = space.finished_at ? CircleCheck : CalendarClock;
 
   return (
-    <div className="container mx-auto max-w-5xl space-y-6 p-4 animate-in fade-in duration-300 md:p-8">
+    <div className="space-y-6 animate-in fade-in duration-300">
       {back}
       <Card className="overflow-hidden p-0">
         <SpaceBanner space={space} />

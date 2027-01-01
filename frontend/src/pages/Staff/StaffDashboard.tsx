@@ -106,7 +106,7 @@ export default function StaffDashboard({ me }: { me: StaffMe }) {
       <div className="space-y-4">
         <div className="flex flex-wrap items-center gap-3">
           {me.bodies.length > 1 && (
-            <Select value={bodyId ?? 'all'} onValueChange={v => setParams(v === 'all' ? {} : { tab: 'dashboard', body: v }, { replace: true })}>
+            <Select value={bodyId ?? 'all'} onValueChange={v => setParams({ tab: 'dashboard', ...(v !== 'all' && { body: v }) }, { replace: true })}>
               <SelectTrigger className="w-full sm:w-72" aria-label="Body"><SelectValue /></SelectTrigger>
               <SelectContent className={classes.menu}>
                 <SelectItem value="all" className={`cursor-pointer ${classes.option}`}>All bodies</SelectItem>
@@ -179,7 +179,7 @@ export default function StaffDashboard({ me }: { me: StaffMe }) {
 
       {section('dates', 'Joining and leaving',
         `From 30 days ago to 30 days from now.${noStart ? ` ${people_(noStart)} ${noStart === 1 ? 'has' : 'have'} no start date yet, so they may be missing here. HR can add it in the staff directory.` : ''}`,
-        <div className="grid gap-6 lg:grid-cols-2 items-start">
+        <div className="grid gap-6 xl:grid-cols-2 items-start">
           <div className="space-y-2">
             <h3 className="text-sm font-semibold">Joining ({joining.length})</h3>
             <Rows empty="Nobody joins around now.">

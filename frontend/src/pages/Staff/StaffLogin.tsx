@@ -70,7 +70,7 @@ export default function StaffLogin() {
   };
 
   return (
-    <div className="container mx-auto p-4 md:p-8 max-w-md min-h-[60vh] flex items-center animate-in fade-in duration-500">
+    <div className="mx-auto max-w-md min-h-[60vh] flex items-center animate-in fade-in duration-500">
       <Card className="p-6 sm:p-8 w-full">
         <div className="text-center space-y-2 mb-6">
           <div className="mx-auto w-12 h-12 rounded-full bg-primary-color/10 text-primary-color flex items-center justify-center">

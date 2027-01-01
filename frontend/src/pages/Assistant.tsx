@@ -152,7 +152,7 @@ export default function Assistant() {
   };
 
   return (
-    <div className="container mx-auto p-4 md:p-8 max-w-5xl animate-in fade-in duration-500">
+    <div className="animate-in fade-in duration-500">
       <PageHeader
         title="VOCHE AI Assistant"
         description="Your intelligent companion for navigating health research and clinical trials."
@@ -192,7 +192,7 @@ export default function Assistant() {
           </div>
 
           {/* Messages Container */}
-          <Card className="h-[calc(100vh-14rem)] min-h-[500px] flex flex-col shadow-lg border-border/60">
+          <Card className="h-[calc(100vh-10rem)] min-h-[440px] md:h-[calc(100vh-24rem)] flex flex-col shadow-lg border-border/60">
             <div ref={scrollContainerRef} className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar">
               {messages.map((message) => {
                 const isUser = message.sender_role === 'user';

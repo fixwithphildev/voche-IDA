@@ -124,7 +124,7 @@ export default function Notifications() {
   };
 
   return (
-    <div className="container mx-auto p-4 md:p-8 max-w-4xl space-y-6 animate-in fade-in duration-500">
+    <div className="mx-auto max-w-4xl space-y-6 animate-in fade-in duration-500">
       <PageHeader
         title="Notifications"
         description="Stay updated with your latest alerts, messages, and reminders."

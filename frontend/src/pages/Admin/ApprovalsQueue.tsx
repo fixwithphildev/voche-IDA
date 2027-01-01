@@ -86,15 +86,15 @@ export default function ApprovalsQueue({ resourceCount, eventCount }: { resource
 
   return (
     <div className="space-y-4">
-      <div className="inline-flex rounded-full border border-[hsl(var(--border))] p-1" role="tablist" aria-label="Submission type">
+      <div className="inline-flex rounded-xl border border-[hsl(var(--border))] p-1" role="tablist" aria-label="Submission type">
         {tabs.map(tab => (
           <button
             key={tab.id}
             role="tab"
             aria-selected={kind === tab.id}
             onClick={() => setKind(tab.id)}
-            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer ${
-              kind === tab.id ? 'bg-primary-color text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
+            className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+              kind === tab.id ? 'bg-primary-color/10 text-primary-color' : 'text-muted-foreground hover:text-foreground'
             }`}
           >
             {tab.label}{tab.count ? ` (${tab.count})` : ''}

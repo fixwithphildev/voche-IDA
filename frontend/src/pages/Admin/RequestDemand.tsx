@@ -81,8 +81,8 @@ export default function RequestDemand() {
   const [days, setDays] = useState(30);
   const demand = useQuery({ queryKey: ['admin', 'requests', 'demand', days], queryFn: () => requestService.demand(days) });
 
-  const pill = (active: boolean) => `px-4 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer ${
-    active ? 'bg-primary-color text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`;
+  const pill = (active: boolean) => `px-4 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+    active ? 'bg-primary-color/10 text-primary-color' : 'text-muted-foreground hover:text-foreground'}`;
 
   const data = demand.data;
   const totals = data?.totals;
@@ -91,7 +91,7 @@ export default function RequestDemand() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="inline-flex rounded-full border border-[hsl(var(--border))] p-1" role="tablist" aria-label="Period">
+        <div className="inline-flex rounded-xl border border-[hsl(var(--border))] p-1" role="tablist" aria-label="Period">
           {PERIODS.map(value => (
             <button key={value} role="tab" aria-selected={days === value} onClick={() => setDays(value)} className={pill(days === value)}>
               {value === 365 ? 'Last year' : `Last ${value} days`}

@@ -66,7 +66,7 @@ export default function StaffDepartments({ me, onShowPeople }: { me: StaffMe; on
       ) : groups.map(({ body, list }) => (
         <div key={body.org_id} className="space-y-3">
           {me.bodies.length > 1 && <h2 className="text-lg font-semibold">{body.name}</h2>}
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {list.map(d => (
               <li key={d.id}>
                 <Card className="p-5 h-full flex flex-col gap-3">

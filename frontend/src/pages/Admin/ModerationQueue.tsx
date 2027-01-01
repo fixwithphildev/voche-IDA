@@ -297,7 +297,7 @@ export default function ModerationQueue({ source, escalations = false }: {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="inline-flex flex-wrap rounded-full border border-[hsl(var(--border))] p-1" role="tablist"
+        <div className="inline-flex flex-wrap rounded-xl border border-[hsl(var(--border))] p-1" role="tablist"
           aria-label={escalations ? 'Escalation' : 'Report status'}>
           {pills.map(p => (
             <button
@@ -305,8 +305,8 @@ export default function ModerationQueue({ source, escalations = false }: {
               role="tab"
               aria-selected={p.active}
               onClick={p.pick}
-              className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer ${
-                p.active ? 'bg-primary-color text-primary-foreground' : 'text-muted-foreground hover:text-foreground'
+              className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+                p.active ? 'bg-primary-color/10 text-primary-color' : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               {p.label}

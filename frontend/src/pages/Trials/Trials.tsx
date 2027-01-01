@@ -121,7 +121,7 @@ export default function Trials() {
   };
 
   return (
-    <div className="container mx-auto p-6 space-y-8 animate-in fade-in slide-in-from-bottom-3 duration-500">
+    <div className="space-y-8 animate-in fade-in slide-in-from-bottom-3 duration-500">
       <PageHeader
         title="Clinical Trial Navigator"
         description="Discover clinical trials that match your profile."

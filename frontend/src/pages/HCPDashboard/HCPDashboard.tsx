@@ -195,7 +195,7 @@ export default function HCPDashboard() {
 
   if (!isAuthenticated) {
     return (
-      <div className="container mx-auto p-4 max-w-2xl mt-20 animate-in fade-in duration-500">
+      <div className="mx-auto max-w-2xl mt-20 animate-in fade-in duration-500">
         <Card className="p-12 text-center shadow-lg border-border/80">
           <div className="w-20 h-20 bg-muted rounded-full flex items-center justify-center mx-auto mb-6">
             <User className="text-muted-foreground" size={40} />
@@ -214,7 +214,7 @@ export default function HCPDashboard() {
   }
 
   return (
-    <div className="container mx-auto p-4 md:p-8 max-w-7xl space-y-8 animate-in fade-in duration-500">
+    <div className="mx-auto max-w-7xl space-y-8 animate-in fade-in duration-500">
       <PageHeader
         title={formData.name}
         description={formData.bio}

@@ -1,326 +1,148 @@
-import { NavLink, Link, useNavigate } from "react-router-dom";
-import MobileMenu, { type NavItem } from "./MobileMenu";
-import { VocheLogo } from "./ui/VocheLogo";
-import { Button } from "./ui/button";
-import { Badge } from "./ui/badge";
-import {
-  Building2,
-  Home,
-  FlaskConical,
-  Handshake,
-  Users,
-  BookOpen,
-  Calendar,
-  MessageCircle,
-  Sun,
-  Moon,
-  LogOut,
-  User as UserIcon,
-  BellRing,
-  ChevronDown,
-  ShieldAlert,
-  BellDot,
-  ClipboardList,
-  Contact,
-  MessageSquare,
-  Shapes
-} from "lucide-react";
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { ArrowLeft, Bell, ChevronDown, MessageSquare, Moon, Sun, type LucideIcon } from 'lucide-react';
+import { toast } from 'sonner';
+import { useAuth } from '../contexts/AuthContext';
+import { useTheme } from '../contexts/ThemeContext';
+import { useUnreadMessages } from '../hooks/useMessaging';
+import { useNotificationFeed } from '../hooks/useNotifications';
+import { staffSession } from '../lib/staffSession';
+import AccountMenu from './menu/AccountMenu';
+import { accountLinks, isGroup, isHere, SITE_MENU, workPlaceOf, type MenuGroup } from './menu/siteMenu';
+import MobileMenu from './MobileMenu';
+import { Button } from './ui/button';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdownmenu';
+import { VocheLogo } from './ui/VocheLogo';
 
-import { useTheme } from "../contexts/ThemeContext";
-import { useAuth } from "../contexts/AuthContext";
-import { toast } from "sonner";
-import { useNotificationFeed } from "../hooks/useNotifications";
-import { useUnreadMessages } from "../hooks/useMessaging";
-
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  DropdownMenuLabel,
-  DropdownMenuSeparator
-} from "../components/ui/dropdownmenu";
-
-import { Avatar, AvatarFallback, AvatarImage } from "../components/ui/avatar";
-import { accountLabel, isAdmin, isSecurity } from '../utils/userTypes';
-import { dashboardPathFor } from '../utils/dashboard';
-
-const navItems: NavItem[] = [
-  { path: "/", label: "Home", icon: Home },
-  { path: "/trials", label: "Trials", icon: FlaskConical },
-  { path: "/topics", label: "Topics", icon: Shapes },
-  { path: "/requests", label: "Requests", icon: Handshake },
-  { path: "/community", label: "Community", icon: Users },
-  { path: "/resources", label: "Resources", icon: BookOpen },
-  { path: "/events", label: "Events", icon: Calendar },
-  { path: "/assistant", label: "Voche", menuLabel: "Voche Assistant", icon: MessageCircle }
-];
-
+/**
+ * The bar at the top of every page. What is in the menus is in menu/siteMenu.ts.
+ * In the staff area and the admin portal the site's menu makes room for the side menu of that place.
+ */
 export default function Navigation() {
   const navigate = useNavigate();
-  const { isAuthenticated, user, logout } = useAuth();
+  const { pathname } = useLocation();
+  const { isAuthenticated, user: account, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const { data: feed } = useNotificationFeed();
+  const { data: messages } = useUnreadMessages();
 
-  const handleLogout = () => {
+  const user = isAuthenticated && account ? account : null;
+  const hasStaffLogin = !!staffSession.get();
+  const links = user ? accountLinks(user, hasStaffLogin) : { mine: [], work: [] };
+  const workPlace = workPlaceOf(pathname);
+
+  const signOut = () => {
     logout();
-    toast.success("See you later!");
-    navigate("/");
+    toast.success('See you later!');
+    navigate('/');
   };
-
-  const getInitials = (name?: string) => {
-    return name
-      ? name
-        .split(" ")
-        .map((n) => n[0])
-        .join("")
-        .substring(0, 2)
-        .toUpperCase()
-      : "U";
-  };
-
-  const getAvatarUrl = (avatar?: string) => {
-    if (!avatar) return undefined;
-    if (avatar.startsWith('http')) return avatar;
-    const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
-    const cleanBaseUrl = baseUrl.endsWith('/') ? baseUrl.slice(0, -1) : baseUrl;
-    const cleanAvatarPath = avatar.startsWith('/') ? avatar : `/${avatar}`;
-    return `${cleanBaseUrl}${cleanAvatarPath}`;
-  };
-
-  const { data: notifData } = useNotificationFeed();
-  const unreadCount = isAuthenticated ? notifData?.unread_count ?? 0 : 0;
-  const { data: unreadMessages } = useUnreadMessages();
-  const messageCount = isAuthenticated ? unreadMessages?.unread ?? 0 : 0;
-
-  const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `flex items-center gap-2.5 px-3.5 2xl:px-6 py-2.5 rounded-full text-[11px] font-black uppercase tracking-[0.1em] transition-all duration-500 cursor-pointer
-   ${isActive
-      ? "bg-primary-color text-primary-foreground shadow-2xl shadow-primary-color/30 scale-105"
-      : "text-foreground/70 hover:text-primary-color hover:bg-primary-color/10 hover:scale-105 active:scale-95"
-    }`;
 
   return (
-    <header className="flex-shrink-0 flex items-center justify-between gap-2 px-4 md:px-10 py-3 bg-background/80 backdrop-blur-3xl sticky top-0 z-50 transition-all duration-500 border-0">
-
-      {/* Logo */}
-      <Link to="/" className="shrink-0 cursor-pointer rounded-lg">
-        <VocheLogo className="w-[132px] md:w-36" />
-      </Link>
-
-      {/* Navigation Links */}
-      <nav aria-label="Main menu" className="hidden lg:flex items-center gap-2 bg-muted/20 p-1.5 rounded-full border-0 shadow-inner">
-        {navItems.map(({ path, label, icon: Icon }) => (
-          <NavLink
-            key={`top-nav-v3-${path}`}
-            to={path}
-            end={path === "/"}
-            className={navLinkClass}
-            title={label}
-          >
-            <Icon className="w-4 h-4 opacity-80" aria-hidden="true" />
-            {/* Icons only until the screen is wide enough for every label */}
-            <span className="sr-only 2xl:not-sr-only">{label}</span>
-          </NavLink>
-        ))}
-      </nav>
-
-      {/* Right Side Actions */}
-      <div className="flex items-center gap-2 md:gap-4">
-
-        <div className="hidden md:flex items-center bg-muted/20 p-2 rounded-full border-0 gap-2">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={toggleTheme}
-            aria-label={theme === "dark" ? "Light mode" : "Dark mode"}
-            className="rounded-full w-11 h-11 transition-all duration-700 hover:bg-background shadow-none border-0 cursor-pointer group/theme"
-          >
-            {theme === "dark" 
-              ? <Sun size={20} className="text-yellow-400 group-hover:rotate-180 transition-transform duration-700" /> 
-              : <Moon size={20} className="text-primary-color group-hover:-rotate-12 transition-transform duration-700" />
-            }
-          </Button>
-
-          {isAuthenticated && (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={messageCount > 0 ? `Messages, ${messageCount} unread` : 'Messages'}
-              className="relative rounded-full w-12 h-12 transition-colors border-0 cursor-pointer bg-background/40 hover:bg-background shadow-sm"
-              onClick={() => navigate('/messages')}
-            >
-              <MessageSquare size={20} className="text-foreground/70" />
-              {messageCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-primary-color text-primary-foreground text-[10px] font-bold flex items-center justify-center shadow">
-                  {messageCount > 99 ? '99+' : messageCount}
-                </span>
-              )}
-            </Button>
-          )}
-
-          {isAuthenticated && (
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
-              className={`relative rounded-full w-12 h-12 transition-all duration-700 border-0 cursor-pointer active:scale-90
-                ${unreadCount > 0 ? "bg-primary-color text-primary-foreground shadow-primary-color/40 hover:bg-primary-hover shadow-2xl" : "bg-background/40 hover:bg-background shadow-sm"}`}
-              onClick={() => navigate('/notifications')}
-            >
-              {unreadCount > 0 
-                ? <BellDot size={22} /> 
-                : <BellDot size={20} className="text-foreground/70" />
-              }
-              {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-6 w-6 items-center justify-center">
-                   <div className="relative inline-flex rounded-full h-4 w-4 bg-white text-brand-blue text-[9px] font-black items-center justify-center shadow-lg">
-                      {unreadCount}
-                   </div>
-                </span>
-              )}
-            </Button>
-          )}
-        </div>
-
-        {/* User Profile / Login */}
-        {isAuthenticated && user ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                aria-label={`Your account, ${user.display_name}`}
-                className="flex items-center gap-4 h-12 pl-1 pr-5 rounded-full bg-muted/20 border-0 hover:bg-primary-color/10 transition-all shadow-md group cursor-pointer"
-              >
-                <Avatar className="h-10 w-10 border-2 border-primary-color/20 shadow-2xl group-hover:scale-105 transition-transform">
-                  <AvatarImage src={getAvatarUrl(user.avatar)} />
-                  <AvatarFallback className="bg-primary-color/10 text-primary-color font-black text-[12px]">
-                    {getInitials(user.display_name)}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="hidden xl:block text-left">
-                  <p className="text-[11px] font-black truncate max-w-[120px] leading-none opacity-80">{user.display_name}</p>
-                </div>
-                <ChevronDown size={14} className="opacity-40 group-hover:opacity-100 group-hover:translate-y-0.5 transition-all" />
-              </Button>
-            </DropdownMenuTrigger>
-
-            <DropdownMenuContent className="w-64 rounded-3xl mt-4 shadow-2xl border border-border/10 p-2 bg-background/95 backdrop-blur-3xl animate-in zoom-in-95 duration-200" align="end">
-              <DropdownMenuLabel className="p-4 bg-muted/20 rounded-2xl mx-1 mb-2">
-                <div className="flex items-center gap-4">
-                  <Avatar className="h-12 w-12 border border-primary-color/20">
-                     <AvatarImage src={getAvatarUrl(user.avatar)} />
-                     <AvatarFallback className="bg-primary-color/10 text-primary-color font-black text-xs">
-                        {getInitials(user.display_name)}
-                     </AvatarFallback>
-                  </Avatar>
-                  <div className="flex flex-col space-y-0.5">
-                    <p className="font-bold text-sm tracking-tight">{user.display_name}</p>
-                    <Badge variant="secondary" className="w-fit px-2 py-0 h-4 text-[8px] font-black uppercase tracking-wider bg-secondary text-secondary-foreground border-0">
-                       {accountLabel(user)}
-                    </Badge>
-                  </div>
-                </div>
-              </DropdownMenuLabel>
-
-              <DropdownMenuSeparator className="opacity-10 h-1" />
-
-              <div className="space-y-0.5">
-                <DropdownMenuItem
-                  onClick={() => navigate(dashboardPathFor(user.user_type))}
-                  className="px-4 py-2.5 rounded-xl focus:bg-primary-color/10 focus:text-primary-color cursor-pointer transition-colors gap-3"
-                >
-                  <UserIcon className="h-4 w-4 opacity-70" />
-                  <span className="font-bold text-xs">Profile</span>
-                </DropdownMenuItem>
-
-                {isSecurity(user) && (
-                  <DropdownMenuItem
-                    onClick={() => navigate("/admin")}
-                    className="px-4 py-2.5 rounded-xl focus:bg-primary-color/10 focus:text-primary-color cursor-pointer transition-colors gap-3"
-                  >
-                    <ShieldAlert className="h-4 w-4 opacity-70" />
-                    <span className="font-bold text-xs">Admin portal</span>
-                  </DropdownMenuItem>
-                )}
-
-                {isAdmin(user) && (
-                  <DropdownMenuItem
-                    onClick={() => navigate("/staff")}
-                    className="px-4 py-2.5 rounded-xl focus:bg-primary-color/10 focus:text-primary-color cursor-pointer transition-colors gap-3"
-                  >
-                    <Building2 className="h-4 w-4 opacity-70" />
-                    <span className="font-bold text-xs">Staff area</span>
-                  </DropdownMenuItem>
-                )}
-
-                <DropdownMenuItem onClick={() => navigate("/calendar")}
-                  className="px-4 py-2.5 rounded-xl focus:bg-primary-color/10 focus:text-primary-color cursor-pointer transition-colors gap-3">
-                  <Calendar className="h-4 w-4 opacity-70" />
-                  <span className="font-bold text-xs">My calendar</span>
-                </DropdownMenuItem>
-
-                <DropdownMenuItem onClick={() => navigate("/directory")}
-                  className="px-4 py-2.5 rounded-xl focus:bg-primary-color/10 focus:text-primary-color cursor-pointer transition-colors gap-3">
-                  <Contact className="h-4 w-4 opacity-70" />
-                  <span className="font-bold text-xs">People directory</span>
-                </DropdownMenuItem>
-
-                <DropdownMenuItem onClick={() => navigate("/surveys")}
-                  className="px-4 py-2.5 rounded-xl focus:bg-primary-color/10 focus:text-primary-color cursor-pointer transition-colors gap-3">
-                  <ClipboardList className="h-4 w-4 opacity-70" />
-                  <span className="font-bold text-xs">Surveys</span>
-                </DropdownMenuItem>
-
-                <DropdownMenuItem onClick={() => navigate("/notifications")}
-                  className="px-4 py-2.5 rounded-xl focus:bg-primary-color/10 focus:text-primary-color cursor-pointer transition-colors gap-3">
-                  <div className="relative">
-                     <BellRing className="h-4 w-4 opacity-70" />
-                  </div>
-                  <span className="font-bold text-xs">Notifications</span>
-                  {unreadCount > 0 && <Badge variant="destructive" className="ml-auto h-5 px-1.5 min-w-[20px] justify-center text-[10px]">{unreadCount}</Badge>}
-                </DropdownMenuItem>
-
-                <DropdownMenuItem onClick={() => navigate("/messages")}
-                  className="px-4 py-2.5 rounded-xl focus:bg-primary-color/10 focus:text-primary-color cursor-pointer transition-colors gap-3">
-                  <MessageSquare className="h-4 w-4 opacity-70" />
-                  <span className="font-bold text-xs">Messages</span>
-                  {messageCount > 0 && <Badge variant="destructive" className="ml-auto h-5 px-1.5 min-w-[20px] justify-center text-[10px]">{messageCount}</Badge>}
-                </DropdownMenuItem>
-              </div>
-
-                <DropdownMenuSeparator className="opacity-10 h-3" />
-
-                <DropdownMenuItem
-                  onClick={handleLogout}
-                  className="px-4 py-2.5 rounded-xl text-destructive focus:bg-destructive/10 focus:text-destructive cursor-pointer transition-colors gap-3 mt-1"
-                >
-                  <LogOut className="h-4 w-4" />
-                  <span className="font-bold text-xs">Logout</span>
-                </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+    <header className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur">
+      <div className="mx-auto flex h-16 max-w-[1280px] items-center gap-2 px-4 md:px-8">
+        {workPlace ? (
+          <>
+            <Link to="/" className="hidden shrink-0 rounded-lg md:block"><VocheLogo className="-ml-1.5 w-32" /></Link>
+            <Link to="/" aria-label="Back to VOCHE" className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-primary-color/10 md:hidden">
+              <ArrowLeft size={22} aria-hidden="true" />
+            </Link>
+            <p className="truncate text-base font-semibold md:ml-2 md:border-l md:border-border md:pl-4">{workPlace}</p>
+          </>
         ) : (
-          <div className="flex items-center gap-1 md:gap-4">
-            <Button
-              variant="ghost"
-              asChild
-              className="hidden sm:inline-flex font-black text-[11px] uppercase tracking-wider md:tracking-[0.2em] rounded-full h-11 px-3 md:px-8 hover:bg-muted/40 transition-all border-0 shadow-none cursor-pointer"
-            >
-              <Link to="/sign-in">Sign In</Link>
-            </Button>
-
-            <Button
-              variant="default"
-              asChild
-              className="bg-primary-color text-primary-foreground font-black text-[11px] uppercase tracking-wider md:tracking-[0.2em] rounded-full h-11 px-4 md:px-10 shadow-2xl shadow-primary-color/20 hover:shadow-primary-color/50 hover:-translate-y-1 transition-all border-0 cursor-pointer active:scale-95"
-            >
-              <Link to="/signup">Join voche</Link>
-            </Button>
-          </div>
+          <>
+            <Link to="/" className="shrink-0 rounded-lg"><VocheLogo className="-ml-1.5 w-[120px] sm:w-32" /></Link>
+            <nav aria-label="Main menu" className="ml-2 hidden lg:block xl:ml-6">
+              <ul className="flex items-center gap-0.5 xl:gap-1">
+                {SITE_MENU.map(entry => (
+                  <li key={entry.label}>
+                    {isGroup(entry) ? <OpensList group={entry} pathname={pathname} /> : (
+                      <Link to={entry.path} aria-current={isHere(entry, pathname) ? 'page' : undefined} className={tabClass(isHere(entry, pathname))}>
+                        {entry.label}
+                      </Link>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          </>
         )}
 
-        <MobileMenu items={navItems} isAuthenticated={isAuthenticated} />
+        <div className="ml-auto flex items-center gap-0.5 sm:gap-1">
+          {workPlace && (
+            <Button asChild variant="ghost" size="sm" className="hidden md:inline-flex"><Link to="/"><ArrowLeft /> Back to VOCHE</Link></Button>
+          )}
+          <button
+            type="button" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Light mode' : 'Dark mode'} title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+            className={`${ICON} ${workPlace ? 'flex' : 'hidden md:flex'}`}
+          >
+            {theme === 'dark' ? <Sun size={20} aria-hidden="true" /> : <Moon size={20} aria-hidden="true" />}
+          </button>
+          {user && (
+            <>
+              <WithCount to="/messages" label="Messages" icon={MessageSquare} count={messages?.unread ?? 0} here={pathname === '/messages'} />
+              <WithCount to="/notifications" label="Notifications" icon={Bell} count={feed?.unread_count ?? 0} here={pathname === '/notifications'} />
+              <AccountMenu user={user} {...links} onSignOut={signOut} />
+            </>
+          )}
+          {!user && !workPlace && (
+            <>
+              {hasStaffLogin && <Button asChild variant="ghost" className="hidden px-3 md:inline-flex xl:px-4"><Link to="/staff">Staff area</Link></Button>}
+              <Button asChild variant="ghost" className="hidden px-3 sm:inline-flex xl:px-4"><Link to="/sign-in">Sign in</Link></Button>
+              <Button asChild className="px-3 xl:px-4"><Link to="/signup">Join VOCHE</Link></Button>
+            </>
+          )}
+          {!workPlace && <MobileMenu user={user} {...links} hasStaffLogin={hasStaffLogin} onSignOut={signOut} />}
+        </div>
       </div>
     </header>
+  );
+}
+
+const ICON = 'relative h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors hover:bg-primary-color/10 hover:text-primary-color';
+
+const tabClass = (here: boolean) =>
+  `flex h-10 cursor-pointer items-center gap-1 rounded-lg px-2.5 text-[15px] font-medium transition-colors xl:px-3.5 ${
+    here ? 'bg-primary-color/10 text-primary-color' : 'text-foreground/80 hover:bg-primary-color/10 hover:text-primary-color data-[state=open]:bg-primary-color/10 data-[state=open]:text-primary-color'
+  }`;
+
+/** One name in the bar that opens a short list, each page with a line about what it is for. */
+function OpensList({ group, pathname }: { group: MenuGroup; pathname: string }) {
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger className={tabClass(group.links.some(link => isHere(link, pathname)))}>
+        {group.label} <ChevronDown size={16} className="opacity-70" aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" sideOffset={10} className="w-80 p-2">
+        {group.links.map(link => {
+          const here = isHere(link, pathname);
+          return (
+            <DropdownMenuItem key={link.path} asChild className="cursor-pointer items-start gap-3 p-3 focus:bg-primary-color/10 focus:text-foreground">
+              <Link to={link.path} aria-current={here ? 'page' : undefined}>
+                <link.icon size={20} className="mt-0.5 shrink-0 text-primary-color" aria-hidden="true" />
+                <span>
+                  <span className={`block font-semibold ${here ? 'text-primary-color' : ''}`}>{link.label}</span>
+                  <span className="block text-sm text-muted-foreground">{link.text}</span>
+                </span>
+              </Link>
+            </DropdownMenuItem>
+          );
+        })}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function WithCount({ to, label, icon: Icon, count, here }: { to: string; label: string; icon: LucideIcon; count: number; here: boolean }) {
+  return (
+    <Link
+      to={to} title={label} aria-label={count > 0 ? `${label}, ${count} unread` : label} aria-current={here ? 'page' : undefined}
+      className={`flex ${ICON} ${here ? 'bg-primary-color/10 text-primary-color' : ''}`}
+    >
+      <Icon size={20} aria-hidden="true" />
+      {count > 0 && (
+        <span className="absolute right-0 top-0 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary-color px-1 text-[11px] font-semibold text-primary-foreground">
+          {count > 99 ? '99+' : count}
+        </span>
+      )}
+    </Link>
   );
 }

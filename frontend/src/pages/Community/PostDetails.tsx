@@ -163,7 +163,7 @@ export default function PostDetail() {
   // Loading state
   if (isLoading) {
     return (
-      <div className="container mx-auto p-4 md:p-8 max-w-4xl space-y-6">
+      <div className="mx-auto max-w-4xl space-y-6">
         <Skeleton className="h-9 w-32" />
         
         {/* Page title area skeleton */}
@@ -217,7 +217,7 @@ export default function PostDetail() {
 
   if (error || !post) {
     return (
-      <div className="container mx-auto p-4 md:p-8">
+      <div>
         <Button variant="ghost" onClick={() => navigate('/community')} className="gap-2 pl-0 mb-6">
           <ArrowLeft size={16} />
           Back to Community
@@ -235,7 +235,7 @@ export default function PostDetail() {
   }
 
   return (
-    <div className="container mx-auto p-4 md:p-8 max-w-4xl space-y-6 animate-in fade-in duration-300">
+    <div className="mx-auto max-w-4xl space-y-6 animate-in fade-in duration-300">
       <Button variant="ghost" onClick={() => navigate(back.path)} className="h-auto gap-2 whitespace-normal pl-0 text-left hover:bg-transparent hover:text-primary">
         <ArrowLeft size={16} className="shrink-0" />
         Back to {back.name}

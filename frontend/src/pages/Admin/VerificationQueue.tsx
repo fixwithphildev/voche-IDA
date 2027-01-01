@@ -92,21 +92,21 @@ export default function VerificationQueue() {
     }
   };
 
-  const pill = (active: boolean) => `px-4 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer ${
-    active ? 'bg-primary-color text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`;
+  const pill = (active: boolean) => `px-4 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+    active ? 'bg-primary-color/10 text-primary-color' : 'text-muted-foreground hover:text-foreground'}`;
   const items = list.data ?? [];
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="inline-flex rounded-full border border-[hsl(var(--border))] p-1" role="tablist" aria-label="Status">
+        <div className="inline-flex rounded-xl border border-[hsl(var(--border))] p-1" role="tablist" aria-label="Status">
           {(['pending', 'approved'] as const).map(value => (
             <button key={value} role="tab" aria-selected={status === value} onClick={() => setStatus(value)} className={pill(status === value)}>
               {value === 'pending' ? 'To review' : 'Approved'}
             </button>
           ))}
         </div>
-        <div className="inline-flex flex-wrap rounded-full border border-[hsl(var(--border))] p-1" role="tablist" aria-label="Kind">
+        <div className="inline-flex flex-wrap rounded-xl border border-[hsl(var(--border))] p-1" role="tablist" aria-label="Kind">
           {KINDS.map(({ value, label }) => (
             <button key={value} role="tab" aria-selected={kind === value} onClick={() => setKind(value)} className={pill(kind === value)}>
               {label}

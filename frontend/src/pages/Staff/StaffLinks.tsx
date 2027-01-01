@@ -62,7 +62,7 @@ export default function StaffLinks({ me }: { me: StaffMe }) {
             <h2 className="text-lg font-semibold flex items-center gap-2.5">
               <span className={`rounded-lg p-2 ${tone}`}><Icon size={16} aria-hidden /></span> {many}
             </h2>
-            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {list.map(l => <li key={l.id}><LinkCard link={l} severalBodies={severalBodies} onEdit={() => setOpen(l)} onRemove={() => setRemoving(l)} /></li>)}
             </ul>
           </div>

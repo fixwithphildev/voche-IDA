@@ -17,13 +17,13 @@ export default function ModerationPanel({ flags, postCount, resourceCount, event
   const asked = params.get('view');
   const view: View = ['posts', 'approvals', 'shares', 'profiles'].includes(asked ?? '') ? asked as View : 'flags';
   const submissions = (resourceCount ?? 0) + (eventCount ?? 0);
-  const pill = (active: boolean) => `px-4 py-1.5 rounded-full text-sm font-medium transition-colors cursor-pointer ${
-    active ? 'bg-primary-color text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`;
+  const pill = (active: boolean) => `px-4 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+    active ? 'bg-primary-color/10 text-primary-color' : 'text-muted-foreground hover:text-foreground'}`;
   const show = (next: View) => setParams(next === 'flags' ? {} : { tab: 'moderation', view: next }, { replace: true });
 
   return (
     <div className="space-y-4">
-      <div className="inline-flex flex-wrap rounded-3xl border border-[hsl(var(--border))] p-1" role="tablist" aria-label="Moderation queue">
+      <div className="inline-flex flex-wrap rounded-xl border border-[hsl(var(--border))] p-1" role="tablist" aria-label="Moderation queue">
         <button role="tab" aria-selected={view === 'flags'} onClick={() => show('flags')} className={pill(view === 'flags')}>
           Flagged content{flags ? ` (${flags})` : ''}
         </button>

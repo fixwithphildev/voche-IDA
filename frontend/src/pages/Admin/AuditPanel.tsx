@@ -380,7 +380,7 @@ function Overview({ overview, isAdmin }: { overview: AdminOverview; isAdmin: boo
   const { health, users, activity } = overview;
   return (
     <div className="space-y-4">
-      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
         <Stat
           icon={<Server size={18} />}
           label="Platform"

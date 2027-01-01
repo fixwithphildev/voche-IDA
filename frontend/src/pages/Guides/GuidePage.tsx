@@ -55,7 +55,7 @@ export default function GuidePage() {
 
   if (isLoading) {
     return (
-      <div className="container mx-auto max-w-3xl p-4 md:p-8 space-y-6">
+      <div className="mx-auto max-w-3xl space-y-6">
         <Skeleton className="h-40 w-full rounded-3xl" />
         <Skeleton className="h-96 w-full" />
       </div>
@@ -77,7 +77,7 @@ export default function GuidePage() {
   }
 
   return (
-    <article className="container mx-auto max-w-3xl p-4 md:p-8 space-y-6 animate-in fade-in duration-500">
+    <article className="mx-auto max-w-3xl space-y-6 animate-in fade-in duration-500">
       <BackToGuides />
       <PageHeader title={guide.title} description={guideTags(guide).join(' · ')} badgeText="Guide" />
 

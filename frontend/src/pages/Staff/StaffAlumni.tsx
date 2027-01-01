@@ -44,7 +44,7 @@ export default function StaffAlumni({ me }: { me: StaffMe }) {
         <p className="text-sm text-muted-foreground">You see everyone who has left. Colleagues only see those without the label "Only HR and management".</p>
       )}
       {shown.length === 0 ? <EmptyState icon={<GraduationCap size={22} />} title="Nobody matches" text="Try another name." /> : (
-        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map(p => (
             <li key={p.staff_id}>
               <Card className="p-5 h-full flex flex-col gap-2">

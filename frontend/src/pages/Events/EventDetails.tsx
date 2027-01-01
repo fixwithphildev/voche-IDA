@@ -146,7 +146,7 @@ export default function EventDetail() {
   // Loading state
   if (isLoading) {
     return (
-      <div className="container mx-auto p-4 md:p-8 space-y-6">
+      <div className="space-y-6">
         <Skeleton className="h-9 w-32" />
         <div className="grid lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-6">
@@ -166,7 +166,7 @@ export default function EventDetail() {
   // Error 
   if (isError || !event) {
     return (
-      <div className="container mx-auto p-8 text-center">
+      <div className="py-8 text-center">
         <h1 className="text-2xl font-bold mb-4">Event not found</h1>
         {!isAuthenticated && <p className="mb-6 text-muted-foreground">If it is an event of your community, sign in first.</p>}
         <Button onClick={() => navigate('/events')} className="cursor-pointer">Return to Events</Button>
@@ -207,7 +207,7 @@ export default function EventDetail() {
   const myTime = timeForMe(event);
 
   return (
-    <div className="container mx-auto p-4 md:p-8 space-y-8 animate-in fade-in duration-500">
+    <div className="space-y-8 animate-in fade-in duration-500">
       <Button
         variant="ghost"
         onClick={() => navigate(back.path)}

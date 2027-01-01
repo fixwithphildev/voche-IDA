@@ -5,7 +5,7 @@ import { ArrowRight, Briefcase, Users } from 'lucide-react';
 /** Where "Sign in" leads: people with a VOCHE account and staff have separate logins. */
 export default function SignInChoice() {
   return (
-    <div className="container mx-auto p-4 md:p-8 max-w-3xl min-h-[60vh] flex flex-col justify-center animate-in fade-in duration-500">
+    <div className="mx-auto max-w-3xl min-h-[60vh] flex flex-col justify-center animate-in fade-in duration-500">
       <div className="text-center space-y-2 mb-8">
         <h1 className="text-3xl font-semibold tracking-tight">Sign in to VOCHE</h1>
         <p className="text-muted-foreground">Choose the login that is for you.</p>
