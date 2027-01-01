@@ -6,7 +6,6 @@ import { Label } from '../../components/ui/label';
 import { Mail, ArrowRight, Loader2, ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { authService } from '../../services/authService';
-import { VocheLogo } from '../../components/ui/VocheLogo';
 import { useErrorHandler } from '../../hooks/useErrorHandler';
 
 export default function ForgotPassword() {
@@ -34,10 +33,8 @@ export default function ForgotPassword() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-8 bg-background animate-in fade-in duration-500">
+    <div className="flex flex-1 items-center justify-center p-8 animate-in fade-in duration-500">
       <div className="w-full max-w-md space-y-8">
-
-        <VocheLogo className="w-36 mb-6 -ml-1.5" />
 
         {!submitted ? (
           <>

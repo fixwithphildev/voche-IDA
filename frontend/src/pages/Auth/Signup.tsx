@@ -19,7 +19,6 @@ import type { UserType } from '../../types/db';
 import { USER_TYPE_OPTIONS } from '../../utils/userTypes';
 import { GoogleSignInButton, isGoogleSignInEnabled } from '../../components/auth/GoogleSignInButton';
 import { WakingUpNote } from '../../components/auth/WakingUpNote';
-import { VocheLogo } from '../../components/ui/VocheLogo';
 
 import { useErrorHandler } from '../../hooks/useErrorHandler';
 import { useServerWakeUp } from '../../hooks/useServerWakeUp';
@@ -112,16 +111,12 @@ export default function Register() {
   };
 
   return (
-    <div className="min-h-screen flex animate-in fade-in duration-500">
+    <div className="flex flex-1 animate-in fade-in duration-500">
       {/* Branding Section */}
       <div className="hidden lg:flex lg:w-1/2 relative bg-brand-ink text-white flex-col justify-between p-12 overflow-hidden">
         <BrandArcs className="-right-52 -top-52 h-[34rem] w-[34rem] opacity-30" />
 
-        <div className="z-10 relative">
-          <VocheLogo onDark className="w-48 mb-6 -ml-2" />
-        </div>
-
-        <div className="z-10 relative max-w-lg mb-20 space-y-6">
+        <div className="z-10 relative my-auto max-w-lg space-y-6">
           <p className="text-5xl font-bold leading-tight tracking-tight">
             Empowering <span className="text-brand-aqua">Patients</span> & Researchers
           </p>
@@ -142,10 +137,6 @@ export default function Register() {
       {/* SignUp Form Section */}
       <div className="flex-1 flex items-center justify-center p-8 bg-background relative overflow-y-auto">
         <div className="w-full max-w-md space-y-8 my-auto">
-          <div className="lg:hidden">
-            <VocheLogo className="w-36 -ml-1.5" />
-          </div>
-
           <div className="space-y-2 text-center lg:text-left">
             <h1 className="text-3xl font-bold tracking-tight">Create an account</h1>
             <p className="text-muted-foreground">

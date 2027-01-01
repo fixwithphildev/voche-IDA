@@ -6,7 +6,6 @@ import { Label } from '../../components/ui/label';
 import { Lock, ArrowRight, Loader2, ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { authService } from '../../services/authService';
-import { VocheLogo } from '../../components/ui/VocheLogo';
 
 import { useErrorHandler } from '../../hooks/useErrorHandler';
 
@@ -56,7 +55,7 @@ export default function ResetPassword() {
 
   if (!token) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-8 bg-background">
+      <div className="flex flex-1 items-center justify-center p-8">
         <div className="w-full max-w-md space-y-6 text-center">
           <div className="text-5xl" aria-hidden="true">⚠️</div>
           <h1 className="text-2xl font-bold">Invalid Reset Link</h1>
@@ -72,10 +71,8 @@ export default function ResetPassword() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-8 bg-background animate-in fade-in duration-500">
+    <div className="flex flex-1 items-center justify-center p-8 animate-in fade-in duration-500">
       <div className="w-full max-w-md space-y-8">
-
-        <VocheLogo className="w-36 mb-6 -ml-1.5" />
 
         {!submitted ? (
           <>

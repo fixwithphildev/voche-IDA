@@ -8,7 +8,6 @@ import { useAuth } from '../../contexts/AuthContext';
 import { Checkbox } from '../../components/ui/checkbox';
 import { Eye, EyeOff, Loader2, KeyRound, Mail, ArrowRight } from 'lucide-react';
 import { GoogleSignInButton, isGoogleSignInEnabled } from '../../components/auth/GoogleSignInButton';
-import { VocheLogo } from '../../components/ui/VocheLogo';
 import { WakingUpNote } from '../../components/auth/WakingUpNote';
 import { useServerWakeUp } from '../../hooks/useServerWakeUp';
 
@@ -37,16 +36,12 @@ export default function Login() {
   };
 
   return (
-    <div className="min-h-screen flex animate-in fade-in duration-500">
+    <div className="flex flex-1 animate-in fade-in duration-500">
       {/* Branding Section */}
       <div className="hidden lg:flex lg:w-1/2 relative bg-brand-ink text-white flex-col justify-between p-12 overflow-hidden">
         <BrandArcs className="-right-52 -top-52 h-[34rem] w-[34rem] opacity-30" />
 
-        <div className="z-10 relative">
-          <VocheLogo onDark className="w-48 mb-6 -ml-2" />
-        </div>
-
-        <div className="z-10 relative max-w-lg mb-20 space-y-6">
+        <div className="z-10 relative my-auto max-w-lg space-y-6">
           <p className="text-5xl font-bold leading-tight tracking-tight">
             Advancing Health <span className="text-brand-aqua">Equity</span> Together
           </p>
@@ -67,14 +62,10 @@ export default function Login() {
       {/* Login Form Section */}
       <div className="flex-1 flex items-center justify-center p-8 bg-background relative">
         <div className="w-full max-w-md space-y-8">
-          <div className="lg:hidden absolute top-8 left-8">
-            <VocheLogo className="w-36 -ml-1.5" />
-          </div>
-
           <div className="space-y-2 text-center lg:text-left">
-            <h1 className="text-3xl font-bold tracking-tight">Welcome back</h1>
+            <h1 className="text-3xl font-bold tracking-tight">Public login</h1>
             <p className="text-muted-foreground">
-              Enter your credentials to access your account
+              For patients, caregivers, health workers and everyone else with a VOCHE account.
             </p>
           </div>
 

@@ -61,10 +61,12 @@ export default function App() {
     <Routes>
       {/* Auth Routes */}
       <Route element={<AuthLayout />}>
-        <Route path="/login" element={page('Sign in', Login)} />
+        <Route path="/login" element={page('Public login', Login)} />
         <Route path="/signup" element={page('Create an account', Signup)} />
         <Route path="/forgot-password" element={page('Forgot your password', ForgotPassword)} />
         <Route path="/reset-password" element={page('Choose a new password', ResetPassword)} />
+      </Route>
+      <Route element={<AuthLayout menu={false} />}>
         <Route path="/onboarding" element={page('Finish your account', Onboarding)} />
         <Route path="/profile" element={<ProfileRedirect />} />
       </Route>

@@ -1,6 +1,7 @@
 import Navigation from './Navigation';
 import Footer from './Footer.tsx'
 import ConductDialog from './ConductDialog';
+import SkipLink from './SkipLink';
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import FeedbackModal from './FeedbackModal';
 import { useAuth } from '../contexts/AuthContext';
@@ -23,17 +24,7 @@ export default function Layout() {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* For people who use the keyboard: past the menu in one step. It only shows when they reach it */}
-      <a
-        href={`#${MAIN_ID}`}
-        onClick={e => {
-          e.preventDefault();
-          document.getElementById(MAIN_ID)?.focus();
-        }}
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-card focus:px-4 focus:py-3 focus:text-sm focus:font-semibold focus:text-primary focus:shadow-lg"
-      >
-        Skip to content
-      </a>
+      <SkipLink />
       <Navigation />
       <main id={MAIN_ID} tabIndex={-1} className="app-container outline-none">
         <Outlet/>
