@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { Card } from '../ui/card';
-import { Section } from './Section';
+import { FRAME } from './Band';
 
 const LINK = 'font-medium text-primary-color underline underline-offset-2';
 
@@ -66,11 +66,18 @@ const QUESTIONS: { question: string; answer: ReactNode }[] = [
   },
 ];
 
-/** What people ask before they join, at the end of the front page. The browser itself opens and closes the answers. */
+/** What people ask before they join, on the front page. The browser itself opens and closes the answers. */
 export function Questions() {
   return (
-    <Section title="Frequently asked questions" text="Press a question to read the answer.">
-      <Card className="divide-y divide-border overflow-hidden">
+    <section aria-labelledby="questions" className={`${FRAME} grid grid-cols-1 items-start gap-8 py-12 md:py-16 lg:grid-cols-[19rem_minmax(0,1fr)] lg:gap-12`}>
+      <div className="space-y-4 lg:sticky lg:top-24">
+        <h2 id="questions" className="text-balance text-3xl font-semibold tracking-tight md:text-4xl">Frequently asked questions</h2>
+        <p className="text-lg text-muted-foreground">Press a question to read the answer.</p>
+        <p className="text-muted-foreground">
+          Is your question not here? Write to us: <a href="mailto:info@id-alliance.org" className={LINK}>info@id-alliance.org</a>
+        </p>
+      </div>
+      <Card className="divide-y divide-border overflow-hidden rounded-2xl">
         {QUESTIONS.map(({ question, answer }, index) => (
           <details key={question} className="group" open={index === 0}>
             <summary className="flex cursor-pointer list-none items-start gap-4 p-5 -outline-offset-4 hover:bg-muted/50 [&::-webkit-details-marker]:hidden">
@@ -81,9 +88,6 @@ export function Questions() {
           </details>
         ))}
       </Card>
-      <p className="text-muted-foreground">
-        Is your question not here? Write to us: <a href="mailto:info@id-alliance.org" className={LINK}>info@id-alliance.org</a>
-      </p>
-    </Section>
+    </section>
   );
 }

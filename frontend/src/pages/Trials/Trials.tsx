@@ -47,7 +47,7 @@ const STATUS_OPTIONS = [
 ];
 
 export default function Trials() {
-  // ?topic= (a topic slug), as linked from a topic page
+  // ?topic= (a topic slug), as linked from a topic page, and ?search= from the front page
   const [params, setParams] = useSearchParams();
   const topic = params.get("topic") ?? "";
   const { data: topics } = useTopics();
@@ -61,7 +61,7 @@ export default function Trials() {
   const [eligibleForMe, setEligibleForMe] = useState(false);
   const { savedTrialIds: savedTrials } = useSavedTrials();
 
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useState(params.get("search") ?? "");
   const [selectedDisease, setSelectedDisease] = useState("all");
   const [selectedPhase, setSelectedPhase] = useState("all");
   const [selectedStatus, setSelectedStatus] = useState("all");
@@ -71,7 +71,7 @@ export default function Trials() {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 12;
 
-  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState(searchQuery);
   const [debouncedLocationQuery, setDebouncedLocationQuery] = useState("");
   const [debouncedSponsorQuery, setDebouncedSponsorQuery] = useState("");
 

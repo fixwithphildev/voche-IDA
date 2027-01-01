@@ -1,5 +1,6 @@
 import { BookOpen, FlaskConical, Globe, HeartPulse, MessagesSquare, type LucideIcon } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { HealthWorker, Person } from './Figures';
 
 const ROOMS: { x: number; y: number; w: number; colour: string; icon: LucideIcon }[] = [
   { x: 88, y: 104, w: 92, colour: 'fill-brand-coral', icon: HeartPulse },
@@ -20,9 +21,6 @@ function Ring({ r, width, className }: { r: number; width: number; className?: s
     </g>
   );
 }
-
-/** Someone drawn like the people in the logo. */
-const Person = () => <><circle cy={-61} r={11} /><path d="M-16 0 V-28 A16 16 0 0 1 16 -28 V0 Z" /></>;
 
 /** What someone says, above their head. */
 const Voice = () => (
@@ -62,7 +60,7 @@ export function OneDoorPicture({ className }: { className?: string }) {
         </g>
         <circle cx={-4} cy={-14} r={14} className="fill-none stroke-white" strokeWidth={4} />
       </g>
-      <g transform="translate(364 414)" fill="#fff"><Person /><path d="M0 -29 V-13 M-8 -21 H8" className="stroke-brand-blue" strokeWidth={5} /></g>
+      <g transform="translate(364 414)" fill="#fff"><HealthWorker cross="stroke-brand-blue" /></g>
       <g transform="translate(428 406)" className="fill-brand-lilac"><Person /><Voice /></g>
     </svg>
   );

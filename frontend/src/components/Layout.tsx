@@ -26,7 +26,7 @@ export default function Layout() {
     <div className="min-h-screen bg-background">
       <SkipLink />
       <Navigation />
-      <main id={MAIN_ID} tabIndex={-1} className="app-container outline-none">
+      <main id={MAIN_ID} tabIndex={-1} className={pathname === '/' ? 'outline-none' : 'app-container outline-none'}>
         <Outlet/>
       </main>
       <Footer />
