@@ -118,7 +118,7 @@ export default function Register() {
 
         <div className="z-10 relative my-auto max-w-lg space-y-6">
           <p className="text-5xl font-bold leading-tight tracking-tight">
-            Empowering <span className="text-brand-aqua">Patients</span> & Researchers
+            Welcome to <span className="text-brand-aqua">VOCHE</span>
           </p>
           <p className="text-lg text-slate-300 leading-relaxed">
             Create an account to access personalized clinical trials, connect with a supportive community, and contribute to medical advancement.
