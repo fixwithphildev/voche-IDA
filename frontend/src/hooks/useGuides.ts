@@ -41,3 +41,16 @@ export function useTrialGuides(trialId: string) {
     queryFn: () => guideService.forTrial(trialId),
   });
 }
+
+/** Every guide, also drafts and hidden ones. For admins. */
+export function useAllGuides() {
+  return useQuery({ queryKey: ['guides', 'all'], queryFn: guideService.all });
+}
+
+/** A guide to change: always the newest, and not refreshed while someone is writing. */
+export function useGuideToChange(slug: string | null) {
+  return useQuery({
+    queryKey: ['guides', 'change', slug], queryFn: () => guideService.bySlug(slug!), enabled: !!slug,
+    gcTime: 0, staleTime: Infinity, retry: (count, error) => !notFound(error) && count < 2,
+  });
+}

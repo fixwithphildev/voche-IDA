@@ -361,11 +361,18 @@ export const TOPICS = {
   LIST: `${API_BASE}/topics`,
   BY_SLUG: (slug: string) => `${API_BASE}/topics/${slug}`,
   FOLLOW: (id: string) => `${API_BASE}/topics/${id}/follow`,
+  ALL: `${API_BASE}/topics/admin/all`,
+  ONE: (id: string) => `${API_BASE}/topics/${id}`,
+  LINKS: (id: string) => `${API_BASE}/topics/${id}/links`,
+  LINK: (id: string, blockType: string, blockId: string) => `${API_BASE}/topics/${id}/links/${blockType}/${blockId}`,
 };
 
 export const GUIDES = {
   LIST: `${API_BASE}/guides`,
   BY_SLUG: (slug: string) => `${API_BASE}/guides/${encodeURIComponent(slug)}`,
+  ALL: `${API_BASE}/guides/admin/all`,
+  REVIEWERS: `${API_BASE}/guides/admin/reviewers`,
+  ONE: (id: string) => `${API_BASE}/guides/${id}`,
 };
 
 export const SYSTEM = {

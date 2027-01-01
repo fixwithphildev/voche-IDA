@@ -37,6 +37,16 @@ class GuideDetail(GuideCard):
     reviewers: List[Reviewer]
     patient_coauthored: bool
     topics: List[TopicCard]
+    status: GuideStatus
+    updated_at: datetime
+
+
+class GuideRow(GuideCard):
+    """A guide as the admin portal lists it."""
+    status: GuideStatus
+    updated_at: datetime
+    topic_names: List[str]
+    reviewer_names: List[str]
 
 
 class GuideCreate(BlockTags):
@@ -62,6 +72,7 @@ class GuideUpdate(BlockTags):
     status: GuideStatus = None
     reviewer_ids: List[UUID] = Field(None, max_length=20)
     mark_reviewed: bool = False  # true records that the guide was reviewed again now
+    version: Optional[datetime] = None  # updated_at of the text that was changed: refused if someone else was faster
 
 
 class TrialGuides(BaseModel):

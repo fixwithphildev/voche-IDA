@@ -12,14 +12,17 @@ from app.core.roles import is_admin
 from app.models.guide_model import GuideModel
 from app.models.topic_model import TopicModel
 from app.schemas.blocks import Audience, Language
-from app.schemas.guides import GuideCard, GuideCreate, GuideDetail, GuideStatus, GuideUpdate
+from app.schemas.guides import GuideCard, GuideCreate, GuideDetail, GuideRow, GuideStatus, GuideUpdate, Reviewer
+from app.schemas.notification import NotificationType
 from app.services.audit_service import AuditService
+from app.services.notification_service import NotificationService
 from app.services.ordering import viewer_of
 
 router = APIRouter(prefix="/guides", tags=["Guides"])
 
 _NOT_FOUND = "Guide not found"
-_SLUG_TAKEN = "Another guide already uses this slug"
+_SLUG_TAKEN = "Another guide already uses this address"
+_CHANGED = "Someone else changed this guide while you were writing"
 _BAD_REVIEWER = "Every reviewer must be a verified health worker"
 
 
@@ -38,6 +41,21 @@ async def list_guides(
     viewer = await viewer_of(conn, current_user, place, language, audience)
     shown = status_filter if status_filter and is_admin(current_user) else "published"
     return await GuideModel(conn).listed(viewer, shown, topic_id, (q or "").strip() or None)
+
+
+@router.get("/admin/all", response_model=List[GuideRow])
+async def list_all_guides(admin: dict = Depends(admin_required), conn=Depends(get_connection)):
+    """Every guide, also drafts and archived ones, the last changed first."""
+    return await GuideModel(conn).all_rows()
+
+
+@router.get("/admin/reviewers", response_model=List[Reviewer])
+async def find_reviewers(
+    q: Optional[str] = Query(None, max_length=100, description="Words in the name"),
+    admin: dict = Depends(admin_required), conn=Depends(get_connection),
+):
+    """The verified health workers who can be named as reviewers."""
+    return await GuideModel(conn).possible_reviewers((q or "").strip())
 
 
 @router.get("/{slug}", response_model=GuideDetail)
@@ -65,6 +83,18 @@ async def _require_reviewers(conn, reviewer_ids) -> None:
         raise HTTPException(status_code=400, detail=_BAD_REVIEWER)
 
 
+async def _tell_new_reviewers(conn, guide: dict, named_before: set) -> None:
+    """Nobody's name should stand under a public guide without them knowing."""
+    if guide["status"] != "published":
+        return
+    new = [str(reviewer["id"]) for reviewer in guide["reviewers"] if reviewer["id"] not in named_before]
+    await NotificationService(conn).notify_bulk(new, NotificationType.VERIFICATION_UPDATE, {
+        "title": "You are named as a reviewer",
+        "message": f'The guide "{guide["title"]}" says that you reviewed it. If that is wrong, tell the VOCHE Team with the Feedback button.',
+        "link": f"/guides/{guide['slug']}",
+    })
+
+
 async def _record(conn, admin: dict, action: str, guide: dict) -> None:
     await AuditService(conn).log_action(
         user_id=str(admin["id"]), action=action, target_type="guide", target_id=str(guide["id"]),
@@ -85,6 +115,7 @@ async def create_guide(body: GuideCreate, admin: dict = Depends(admin_required),
         raise HTTPException(status_code=409, detail=_SLUG_TAKEN)
     guide = await model.detail(guide_id=guide_id, include_unpublished=True)
     await _record(conn, admin, "guide.published" if body.status == "published" else "guide.created", guide)
+    await _tell_new_reviewers(conn, guide, set())
     return guide
 
 
@@ -98,13 +129,19 @@ async def update_guide(
     try:
         async with conn.transaction():
             await _require_reviewers(conn, body.reviewer_ids)
-            previous = await conn.fetchval("SELECT status FROM guides WHERE id = $1 FOR UPDATE", guide_id)
-            if not await model.update(guide_id, fields):
+            previous = await conn.fetchrow("SELECT status, updated_at FROM guides WHERE id = $1 FOR UPDATE", guide_id)
+            if not previous:
                 raise HTTPException(status_code=404, detail=_NOT_FOUND)
+            if body.version and body.version != previous["updated_at"]:
+                raise HTTPException(status_code=409, detail=_CHANGED)
+            was_public = previous["status"] == "published"
+            named_before = {reviewer["id"] for reviewer in await model.reviewers(guide_id)} if was_public else set()
+            await model.update(guide_id, fields)
             await _save_links(conn, guide_id, body, fields)
     except asyncpg.UniqueViolationError:
         raise HTTPException(status_code=409, detail=_SLUG_TAKEN)
     guide = await model.detail(guide_id=guide_id, include_unpublished=True)
-    published = body.status == "published" and previous != "published"
-    await _record(conn, admin, "guide.published" if published else "guide.updated", guide)
+    is_public = guide["status"] == "published"
+    await _record(conn, admin, "guide.updated" if is_public == was_public else "guide.published" if is_public else "guide.hidden", guide)
+    await _tell_new_reviewers(conn, guide, named_before)
     return guide

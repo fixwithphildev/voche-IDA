@@ -355,10 +355,12 @@ def test_schema_and_migration_define_the_same_search_objects():
 
     db = MIGRATIONS_DIR.parent
     first, newer, schema = read(MIGRATION), read(MIGRATIONS_DIR / "058_search_and_communities.sql"), read(db / "schema.sql")
-    # 058 has newer versions of these two, because of the communities
-    for replaced in (("CREATE OR REPLACE FUNCTION search_source", "\n$$;"),
-                     ("DROP TRIGGER IF EXISTS events_search", "EXECUTE FUNCTION refresh_search_entry('event', 'event_id');")):
-        first = first.replace(section(first, *replaced), section(newer, *replaced))
+    # 058 and 060 have newer versions of these two, because of the communities and the topics that aren't public
+    for replacing, replaced in (
+        (read(MIGRATIONS_DIR / "060_topics_can_wait.sql"), ("CREATE OR REPLACE FUNCTION search_source", "\n$$;")),
+        (newer, ("DROP TRIGGER IF EXISTS events_search", "EXECUTE FUNCTION refresh_search_entry('event', 'event_id');")),
+    ):
+        first = first.replace(section(first, *replaced), section(replacing, *replaced))
     objects = ("-- unaccent and pg_trgm are optional", "EXECUTE FUNCTION refresh_reviewed_guides();")
     assert section(first, *objects) == section(schema, *objects)
     shared = ("CREATE OR REPLACE FUNCTION refresh_shared_event", "EXECUTE FUNCTION refresh_events_of_community();")
@@ -383,7 +385,9 @@ async def test_backfill_indexes_existing_rows(setup_test_db):
     await run("DELETE FROM global_search_index")
 
     async with PostgresDB.get_pool().acquire() as conn:
-        await conn.execute(MIGRATION.read_text(encoding="utf-8"))  # safe to run again
+        # Safe to run again. With the newer ones, or the tests after this one would use the first version of the search
+        for name in (MIGRATION.name, "058_search_and_communities.sql", "060_topics_can_wait.sql"):
+            await conn.execute((MIGRATIONS_DIR / name).read_text(encoding="utf-8"))
         rows = await conn.fetch("SELECT block_id FROM global_search_index")
     assert {str(row["block_id"]) for row in rows} == expected
     assert [str(t) for t in (await entry(trial_id))["topic_ids"]] == [hiv]

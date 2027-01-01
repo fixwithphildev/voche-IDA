@@ -1,4 +1,5 @@
 import { useTheme } from '../../contexts/ThemeContext';
+import type { GuideStatus } from '../../types/blocks';
 
 export type Tone = 'red' | 'amber' | 'green' | 'blue' | 'gray';
 
@@ -8,6 +9,10 @@ const TONES: Record<Tone, { light: string; dark: string }> = {
   green: { light: 'bg-emerald-50 text-emerald-700 border-emerald-200', dark: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
   blue: { light: 'trust-blue border-primary/30', dark: 'trust-blue border-primary/30' },
   gray: { light: 'bg-zinc-100 text-zinc-700 border-zinc-200', dark: 'bg-zinc-500/15 text-zinc-300 border-zinc-500/30' },
+};
+
+export const GUIDE_STATUS: Record<GuideStatus, { label: string; tone: Tone }> = {
+  published: { label: 'Published', tone: 'green' }, draft: { label: 'Draft', tone: 'amber' }, archived: { label: 'Hidden', tone: 'gray' },
 };
 
 /** Colours that follow the app's own light/dark switch (Tailwind's dark: follows the computer instead). */

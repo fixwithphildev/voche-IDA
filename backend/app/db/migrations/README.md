@@ -68,3 +68,4 @@ Each `.sql` file here runs **once** per database, in number order, when the back
 | 057 | Philip (The invented trials of seed.py say that they are samples) |
 | 058 | Philip (Search and topics together with the communities) |
 | 059 | Philip (The first three topics, and their trials) |
+| 060 | Philip (Topics that are a draft or hidden) |

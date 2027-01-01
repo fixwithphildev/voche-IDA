@@ -1,17 +1,19 @@
 import { useQuery } from '@tanstack/react-query';
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { BadgeCheck, Flag, Handshake, History, Loader2, ShieldAlert, UsersRound } from 'lucide-react';
+import { BadgeCheck, BookOpen, Flag, Handshake, History, Loader2, Shapes, ShieldAlert, UsersRound } from 'lucide-react';
 import WorkArea, { type WorkSection } from '../../components/WorkArea';
 import { useAuthContext } from '../../contexts/AuthContext';
 import { adminService } from '../../services/adminService';
 import AuditPanel from './AuditPanel';
 import CommunitiesPanel from './CommunitiesPanel';
+import GuidesPanel from './GuidesPanel';
 import ModerationPanel from './ModerationPanel';
 import ReportsPanel from './ReportsPanel';
 import RequestsPanel from './RequestsPanel';
+import TopicsPanel from './TopicsPanel';
 import VerificationQueue from './VerificationQueue';
 
-type TabId = 'moderation' | 'requests' | 'verifications' | 'reports' | 'communities' | 'audit';
+type TabId = 'moderation' | 'requests' | 'verifications' | 'reports' | 'communities' | 'topics' | 'guides' | 'audit';
 
 const GROUPS: { label: string; sections: (WorkSection<TabId> & { adminOnly?: boolean })[] }[] = [
   {
@@ -27,6 +29,8 @@ const GROUPS: { label: string; sections: (WorkSection<TabId> & { adminOnly?: boo
     label: 'VOCHE',
     sections: [
       { id: 'communities', label: 'Communities', icon: UsersRound, text: 'Who asks for a community, and the communities there are.', adminOnly: true },
+      { id: 'topics', label: 'Topics', icon: Shapes, text: 'The pages about one condition or theme, and what belongs to each of them.', adminOnly: true },
+      { id: 'guides', label: 'Guides', icon: BookOpen, text: 'Plain-language reading about trials and health.', adminOnly: true },
       { id: 'audit', label: 'Audit logs', icon: History, text: 'Who did what and when, and whether everything works.' },
     ],
   },
@@ -40,7 +44,7 @@ const OLD_TABS: Record<string, { tab: TabId; view?: string }> = {
 };
 
 /** The admin portal at /admin, for the VOCHE Team: Security and admins. Admins can also ban accounts,
- * export the audit log, and decide about new communities. */
+ * export the audit log, decide about new communities, and write topics and guides. */
 export default function AdminDashboard() {
   const { user, isAuthenticated, isLoading } = useAuthContext();
   const [params] = useSearchParams();
@@ -110,6 +114,8 @@ export default function AdminDashboard() {
         <ReportsPanel memberReports={queues?.open_member_reports} escalationsWaiting={queues?.escalations_waiting} />
       )}
       {tab === 'communities' && <CommunitiesPanel />}
+      {tab === 'topics' && <TopicsPanel />}
+      {tab === 'guides' && <GuidesPanel />}
       {tab === 'audit' && <AuditPanel overview={overview.data} loading={overview.isLoading} isAdmin={isAdmin} />}
     </WorkArea>
   );

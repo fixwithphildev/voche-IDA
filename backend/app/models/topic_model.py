@@ -19,9 +19,12 @@ _LANGUAGES = {language.value for language in Language}
 
 # The fields an admin writes
 FIELDS = (
-    "name", "slug", "topic_type", "plain_summary", "key_facts", "is_featured",
+    "name", "slug", "topic_type", "plain_summary", "key_facts", "is_featured", "is_published",
     "place_codes", "language", "audience",
 )
+
+MOST_TOPICS = 10  # of one block, as in BlockTags
+
 
 class Block(NamedTuple):
     section: str  # its key in the hub
@@ -29,6 +32,9 @@ class Block(NamedTuple):
     table: str = ""
     id_column: str = ""
     query: str = ""  # empty for Requests, which are only read through RequestModel
+    # For the admins who choose what belongs to a topic. `b` is the table
+    public: str = ""  # which rows anyone may see
+    note: str = ""    # what tells two rows with almost the same title apart
 
 
 def guide_label(alias: str) -> str:
@@ -44,6 +50,17 @@ def _linked(block_type: str, id_column: str) -> str:
             f"AND bt.block_id = {id_column} AND bt.topic_id = ANY($1::uuid[]))")
 
 
+def _public(alias: str) -> Dict[str, str]:
+    """Which rows of each table anyone may see."""
+    return {
+        "trial": f"{alias}.status <> 'Draft'",
+        "guide": f"{alias}.status = 'published'",
+        "event": (f"{alias}.approval_status = 'approved' AND {alias}.status IS DISTINCT FROM 'cancelled' "
+                  f"AND {alias}.event_date >= CURRENT_DATE AND {shown_in('event', alias, None)}"),
+        "resource": f"{alias}.approval_status = 'approved' AND {shown_in('resource', alias, None)}",
+    }
+
+
 BLOCKS: Dict[str, Block] = {
     "trial": Block(
         "trials", "/trials", "clinical_trials", "trial_id",
@@ -53,8 +70,9 @@ BLOCKS: Dict[str, Block] = {
                jsonb_build_object('status', t.status, 'phase', t.phase) AS meta
         FROM clinical_trials t
         WHERE {_linked('trial', 't.trial_id')}
-          AND t.status <> 'Draft'
+          AND {_public('t')['trial']}
         """,
+        _public("b")["trial"], "concat_ws(' · ', b.status, NULLIF(b.phase, ''), NULLIF(b.sponsor, ''))",
     ),
     "guide": Block(
         "guides", "/guides", "guides", "id",
@@ -65,8 +83,9 @@ BLOCKS: Dict[str, Block] = {
                jsonb_build_object('reading_time_mins', g.reading_time_mins) AS meta
         FROM guides g
         WHERE {_linked('guide', 'g.id')}
-          AND g.status = 'published'
+          AND {_public('g')['guide']}
         """,
+        _public("b")["guide"], "NULL",
     ),
     # A review belongs to the topics of its trial, so it is never linked by itself (no table)
     "experience_review": Block(
@@ -89,9 +108,9 @@ BLOCKS: Dict[str, Block] = {
                jsonb_build_object('date', e.event_date) AS meta
         FROM events e
         WHERE {_linked('event', 'e.event_id')}
-          AND e.approval_status = 'approved' AND e.status IS DISTINCT FROM 'cancelled' AND e.event_date >= CURRENT_DATE
-          AND {shown_in('event', 'e', None)}
+          AND {_public('e')['event']}
         """,
+        _public("b")["event"], "to_char(b.event_date, 'FMDD Mon YYYY')",
     ),
     # Resources have no place or audience: they are for anywhere and everyone
     "resource": Block(
@@ -102,8 +121,9 @@ BLOCKS: Dict[str, Block] = {
                jsonb_build_object('type', r.type) AS meta
         FROM resources r
         WHERE {_linked('resource', 'r.resource_id')}
-          AND r.approval_status = 'approved' AND {shown_in('resource', 'r', None)}
+          AND {_public('r')['resource']}
         """,
+        _public("b")["resource"], "b.type",
     ),
 }
 
@@ -121,25 +141,44 @@ class TopicModel:
 
     async def listed(self, featured: Optional[bool] = None) -> List[Dict[str, Any]]:
         rows = await self.conn.fetch(
-            "SELECT * FROM topics WHERE $1::boolean IS NULL OR is_featured = $1 "
+            "SELECT * FROM topics WHERE is_published AND ($1::boolean IS NULL OR is_featured = $1) "
             "ORDER BY is_featured DESC, name",
             featured,
         )
         return [_topic(row) for row in rows]
 
-    async def by_slug(self, slug: str) -> Optional[Dict[str, Any]]:
-        row = await self.conn.fetchrow("SELECT * FROM topics WHERE slug = $1", slug)
+    async def all_rows(self) -> List[Dict[str, Any]]:
+        """Every topic, also drafts and hidden ones, with its followers and how much belongs to it. For admins."""
+        rows = await self.conn.fetch(
+            "SELECT t.*, (SELECT COUNT(*) FROM user_topic_interests i WHERE i.topic_id = t.id) AS followers "
+            "FROM topics t ORDER BY lower(t.name), t.id",
+        )
+        topics = {row["id"]: {**_topic(row), "links": {}} for row in rows}
+        for block_type, block in BLOCKS.items():
+            if not block.table:
+                continue
+            for row in await self.conn.fetch(
+                f"SELECT bt.topic_id, COUNT(*) AS linked FROM block_topics bt "
+                f"JOIN {block.table} b ON b.{block.id_column} = bt.block_id "
+                f"WHERE bt.block_type = $1 GROUP BY bt.topic_id", block_type,
+            ):
+                if row["topic_id"] in topics:
+                    topics[row["topic_id"]]["links"][block_type] = row["linked"]
+        return list(topics.values())
+
+    async def by_slug(self, slug: str, include_hidden: bool = False) -> Optional[Dict[str, Any]]:
+        row = await self.conn.fetchrow("SELECT * FROM topics WHERE slug = $1 AND (is_published OR $2)", slug, include_hidden)
         return _topic(row) if row else None
 
     async def by_id(self, topic_id: Any) -> Optional[Dict[str, Any]]:
-        row = await self.conn.fetchrow("SELECT * FROM topics WHERE id = $1", topic_id)
+        row = await self.conn.fetchrow("SELECT * FROM topics WHERE id = $1 AND is_published", topic_id)
         return _topic(row) if row else None
 
     async def of_block(self, block_type: str, block_id: Any) -> List[Dict[str, Any]]:
-        """The topics one block belongs to, by name."""
+        """The public topics one block belongs to, by name."""
         rows = await self.conn.fetch(
             "SELECT t.* FROM topics t JOIN block_topics bt ON bt.topic_id = t.id "
-            "WHERE bt.block_type = $1 AND bt.block_id = $2 ORDER BY t.name",
+            "WHERE bt.block_type = $1 AND bt.block_id = $2 AND t.is_published ORDER BY t.name",
             block_type, block_id,
         )
         return [_topic(row) for row in rows]
@@ -159,8 +198,8 @@ class TopicModel:
             )
         return True
 
-    async def exists(self, topic_id: str) -> bool:
-        return bool(await self.conn.fetchval("SELECT 1 FROM topics WHERE id = $1", topic_id))
+    async def exists(self, topic_id: str, public: bool = False) -> bool:
+        return bool(await self.conn.fetchval("SELECT 1 FROM topics WHERE id = $1 AND (is_published OR NOT $2)", topic_id, public))
 
     async def create(self, fields: Dict[str, Any]) -> Dict[str, Any]:
         values = {**fields, "key_facts": json.dumps(fields["key_facts"])}
@@ -170,6 +209,23 @@ class TopicModel:
             *[values[name] for name in FIELDS],
         )
         return _topic(row)
+
+    async def add_trials_by_name(self, topic_id: Any) -> None:
+        """Trials whose condition has the name of the topic, as in migration 059. New trials: trial_sync_service.py."""
+        await self.conn.execute(
+            """
+            INSERT INTO block_topics (block_type, block_id, topic_id)
+            SELECT 'trial', c.trial_id, t.id
+            FROM topics t JOIN clinical_trials c ON lower(t.name) = lower(c.disease_area)
+                OR lower(t.name) IN (
+                    SELECT lower(area) FROM jsonb_array_elements_text(
+                        CASE WHEN jsonb_typeof(c.metadata -> 'areas') = 'array' THEN c.metadata -> 'areas' ELSE '[]'::jsonb END
+                    ) AS area)
+            WHERE t.id = $1
+            ON CONFLICT DO NOTHING
+            """,
+            topic_id,
+        )
 
     async def update(self, topic_id: str, fields: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         values = dict(fields)
@@ -217,6 +273,60 @@ class TopicModel:
                 "SELECT $2, unnest($3::uuid[]), $1", topic_id, block_type, ids,
             )
         return True
+
+    async def link_choices(
+        self, topic_id: Any, block_type: str, linked: bool, search: Optional[str], limit: int, offset: int,
+    ) -> Dict[str, Any]:
+        """What belongs to the topic, or (linked=False) what is public and could be added to it. For admins."""
+        block = BLOCKS[block_type]
+        if search:
+            search = "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        rows = await self.conn.fetch(
+            f"""
+            SELECT b.{block.id_column} AS id, b.title, {block.note} AS note, ({block.public}) AS is_public,
+                   COUNT(*) OVER () AS total
+            FROM {block.table} b
+            WHERE EXISTS (SELECT 1 FROM block_topics bt WHERE bt.block_type = $2 AND bt.block_id = b.{block.id_column}
+                          AND bt.topic_id = $1) = $3
+              AND ($3 OR ({block.public}))
+              AND ($4::text IS NULL OR b.title ILIKE $4)
+            ORDER BY lower(b.title), b.{block.id_column} LIMIT $5 OFFSET $6
+            """,
+            topic_id, block_type, linked, search or None, limit, offset,
+        )
+        return {"items": [dict(row) for row in rows], "total": rows[0]["total"] if rows else 0}
+
+    async def public_title(self, block_type: str, block_id: Any) -> Optional[str]:
+        """Its title, or None if the public can't see it."""
+        block = BLOCKS[block_type]
+        return await self.conn.fetchval(
+            f"SELECT b.title FROM {block.table} b WHERE b.{block.id_column} = $1 AND ({block.public})", block_id,
+        )
+
+    async def add_link(self, topic_id: Any, block_type: str, block_id: Any) -> bool:
+        """False, changing nothing, if it is in as many topics as it can be."""
+        others = await self.conn.fetchval(
+            "SELECT COUNT(*) FROM block_topics WHERE block_type = $1 AND block_id = $2 AND topic_id <> $3",
+            block_type, block_id, topic_id,
+        )
+        if others >= MOST_TOPICS:
+            return False
+        await self.conn.execute(
+            "INSERT INTO block_topics (block_type, block_id, topic_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
+            block_type, block_id, topic_id,
+        )
+        return True
+
+    async def remove_link(self, topic_id: Any, block_type: str, block_id: Any) -> Optional[str]:
+        """The title of what was taken out, or None if it wasn't in the topic."""
+        block = BLOCKS[block_type]
+        return await self.conn.fetchval(
+            f"""
+            WITH gone AS (DELETE FROM block_topics WHERE topic_id = $1 AND block_type = $2 AND block_id = $3 RETURNING block_id)
+            SELECT b.title FROM gone JOIN {block.table} b ON b.{block.id_column} = gone.block_id
+            """,
+            topic_id, block_type, block_id,
+        )
 
     async def hub_section(
         self, topic_id: Any, block_type: str, viewer: Viewer, limit: int = 3,

@@ -100,6 +100,34 @@ export interface TopicCard extends BlockTags {
 export interface TopicDetail extends TopicCard {
   key_facts: string[];
   following: boolean;
+  /** False for a draft or hidden topic: only admins see it. */
+  is_published: boolean;
+  updated_at: string;
+}
+
+/** What can belong to a topic. Requests carry their own topics, and a review has those of its trial. */
+export type LinkKind = 'trial' | 'guide' | 'event' | 'resource';
+
+/** A topic as the admin portal lists it. */
+export interface TopicRow extends TopicDetail {
+  followers: number;
+  links: Partial<Record<LinkKind, number>>;
+}
+
+export interface TopicValues extends Omit<BlockTags, 'topic_ids'> {
+  name: string;
+  slug: string;
+  topic_type: TopicCard['topic_type'];
+  plain_summary: string;
+  key_facts: string[];
+  is_featured: boolean;
+}
+
+export interface LinkChoice {
+  id: string;
+  title: string;
+  note: string | null;
+  is_public: boolean;
 }
 
 export interface TopicHub {
@@ -119,11 +147,39 @@ export interface GuideCard extends BlockTags {
   trust_label: TrustLabel | null;
 }
 
+export type GuideStatus = 'draft' | 'published' | 'archived';
+
+export interface Reviewer {
+  id: string;
+  name: string;
+  role_title: string;
+}
+
 export interface GuideDetail extends GuideCard {
   body_markdown: string;
-  reviewers: { id: string; name: string; role_title: string }[];
+  reviewers: Reviewer[];
   patient_coauthored: boolean;
   topics: TopicCard[];
+  /** Only admins see a guide that isn't published. */
+  status: GuideStatus;
+  updated_at: string;
+}
+
+/** A guide as the admin portal lists it. */
+export interface GuideRow extends GuideCard {
+  status: GuideStatus;
+  updated_at: string;
+  topic_names: string[];
+  reviewer_names: string[];
+}
+
+export interface GuideValues extends BlockTags {
+  title: string;
+  slug: string;
+  body_markdown: string;
+  is_universal_trial_guide: boolean;
+  patient_coauthored: boolean;
+  reviewer_ids: string[];
 }
 
 export interface TrialRelated {

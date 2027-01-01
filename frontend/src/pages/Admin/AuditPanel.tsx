@@ -66,10 +66,13 @@ const ACTION_LABELS: Record<string, { label: string; tone: Tone }> = {
   'event.rejected': { label: 'Rejected an event', tone: 'red' },
   'topic.created': { label: 'Created a topic', tone: 'blue' },
   'topic.updated': { label: 'Edited a topic', tone: 'blue' },
+  'topic.published': { label: 'Published a topic', tone: 'green' },
+  'topic.hidden': { label: 'Hid a topic', tone: 'amber' },
   'topic.links_changed': { label: "Changed a topic's links", tone: 'blue' },
   'guide.created': { label: 'Created a guide', tone: 'blue' },
   'guide.updated': { label: 'Edited a guide', tone: 'blue' },
   'guide.published': { label: 'Published a guide', tone: 'green' },
+  'guide.hidden': { label: 'Hid a guide', tone: 'amber' },
   'guide.trial_guides_changed': { label: "Changed a trial's guides", tone: 'blue' },
   'resource.published': { label: 'Published their own resource', tone: 'green' },
   'resource.changed': { label: 'Changed a resource', tone: 'blue' },
@@ -336,6 +339,8 @@ function AuditRow({ entry }: { entry: AuditLogEntry }) {
   const escalation = meta.escalation;
   const details = [
     text(meta.title) && `"${meta.title}"`,
+    text(meta.added) && `Added: ${meta.added}`,
+    text(meta.removed) && `Taken out: ${meta.removed}`,
     text(meta.community) && `Community: ${meta.community}`,
     text(meta.shared_with) && `"${meta.post ?? meta.event ?? meta.resource}" · Shared with: ${meta.shared_with}`,
     text(meta.request_title) && `"${meta.request_title}"`,

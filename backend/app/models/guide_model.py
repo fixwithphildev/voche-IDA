@@ -13,6 +13,13 @@ FIELDS = (
 
 WORDS_PER_MINUTE = 200
 
+# How a health worker `u` with the profile `up` is named under a guide. What they do only if their profile is public
+_NAMED = """
+    u.id, u.display_name AS name,
+    COALESCE(CASE WHEN COALESCE(up.profile_visibility, 'public') = 'public'
+                  THEN NULLIF(btrim(up.specialization), '') END, 'Health worker') AS role_title
+"""
+
 # What a card shows. A card carries at most 10 topics (BlockTags).
 _CARD = f"""
     g.id, g.slug, g.title, g.reading_time_mins, g.last_reviewed_at, g.is_universal_trial_guide,
@@ -51,6 +58,38 @@ class GuideModel:
         )
         return [dict(row) for row in rows]
 
+    async def all_rows(self) -> List[Dict[str, Any]]:
+        """Every guide, also drafts and archived ones, the last changed first. For admins."""
+        rows = await self.conn.fetch(
+            f"""
+            SELECT {_CARD}, g.status, g.updated_at,
+                   ARRAY(SELECT t.name FROM block_topics bt JOIN topics t ON t.id = bt.topic_id
+                         WHERE bt.block_type = 'guide' AND bt.block_id = g.id ORDER BY t.name) AS topic_names,
+                   ARRAY(SELECT u.display_name FROM guide_reviewers gr JOIN users u ON u.id = gr.user_id
+                         WHERE gr.guide_id = g.id AND u.is_verified AND u.user_type = $1
+                         ORDER BY u.display_name) AS reviewer_names
+            FROM guides g ORDER BY g.updated_at DESC, g.id
+            """,
+            HEALTH_WORKER,
+        )
+        return [dict(row) for row in rows]
+
+    async def possible_reviewers(self, search: Optional[str], limit: int = 20) -> List[Dict[str, Any]]:
+        """Verified health workers whose name has these words."""
+        if search:
+            search = "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        rows = await self.conn.fetch(
+            f"""
+            SELECT {_NAMED}
+            FROM users u LEFT JOIN user_profiles up ON up.user_id = u.id
+            WHERE u.is_verified AND u.user_type = $1 AND u.status = 'active'
+              AND ($2::text IS NULL OR u.display_name ILIKE $2)
+            ORDER BY lower(u.display_name), u.id LIMIT $3
+            """,
+            HEALTH_WORKER, search or None, limit,
+        )
+        return [dict(row) for row in rows]
+
     async def for_trial(self, trial_id: Any, viewer: Viewer) -> List[Dict[str, Any]]:
         """The published guides pinned to the trial, in their order, then the other universal ones."""
         rows = await self.conn.fetch(
@@ -70,7 +109,7 @@ class GuideModel:
         """One guide, found by slug or id, with its reviewers and topics."""
         column, value = ("slug", slug) if slug is not None else ("id", guide_id)
         row = await self.conn.fetchrow(
-            f"SELECT {_CARD}, g.body_markdown, g.patient_coauthored FROM guides g "
+            f"SELECT {_CARD}, g.body_markdown, g.patient_coauthored, g.status, g.updated_at FROM guides g "
             f"WHERE g.{column} = $1 AND ($2 OR g.status = 'published')",
             value, include_unpublished,
         )
@@ -85,10 +124,8 @@ class GuideModel:
     async def reviewers(self, guide_id: Any) -> List[Dict[str, Any]]:
         """Only those who are still verified health workers are named."""
         rows = await self.conn.fetch(
-            """
-            SELECT u.id, u.display_name AS name,
-                   COALESCE(CASE WHEN COALESCE(up.profile_visibility, 'public') = 'public'
-                                 THEN NULLIF(btrim(up.specialization), '') END, 'Health worker') AS role_title
+            f"""
+            SELECT {_NAMED}
             FROM guide_reviewers gr
             JOIN users u ON u.id = gr.user_id
             LEFT JOIN user_profiles up ON up.user_id = u.id

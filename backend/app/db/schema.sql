@@ -2543,6 +2543,7 @@ CREATE TABLE IF NOT EXISTS topics (
     key_facts JSONB NOT NULL DEFAULT '[]',             -- short strings
     lead_group_id UUID,                                -- no foreign key: groups come in Milestone 1.4
     is_featured BOOLEAN NOT NULL DEFAULT FALSE,
+    is_published BOOLEAN NOT NULL DEFAULT TRUE,        -- FALSE: only admins see it (migration 060)
     place_codes TEXT[] NOT NULL DEFAULT '{}',
     language VARCHAR(10) NOT NULL DEFAULT 'en',
     audience VARCHAR(20) NOT NULL DEFAULT 'everyone',
@@ -2803,6 +2804,7 @@ LANGUAGE sql STABLE AS $$
            t.place_codes, t.language, t.audience, '/topics/' || t.slug
     FROM topics t
     WHERE (p_type IS NULL OR p_type = 'topic') AND (p_id IS NULL OR t.id = p_id)
+      AND t.is_published
 
     UNION ALL
     SELECT 'trial'::varchar, c.trial_id, c.title::text, COALESCE(c.plain_summary, c.summary), c.trust_label,

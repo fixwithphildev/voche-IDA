@@ -44,3 +44,16 @@ export function useFollowTopic(topicId?: string) {
       handleError(err, following ? 'Could not unfollow. Please try again.' : 'Could not follow. Please try again.'),
   });
 }
+
+/** Every topic, also drafts and hidden ones. For admins. */
+export function useAllTopics() {
+  return useQuery({ queryKey: ['topics', 'all'], queryFn: topicService.all });
+}
+
+/** A topic to change: always the newest, and not refreshed while someone is writing. */
+export function useTopicToChange(slug: string | null) {
+  return useQuery({
+    queryKey: ['topics', 'change', slug], queryFn: async () => (await topicService.hub(slug!)).topic, enabled: !!slug,
+    gcTime: 0, staleTime: Infinity, retry: (count, error) => (error as { status?: number }).status !== 404 && count < 2,
+  });
+}

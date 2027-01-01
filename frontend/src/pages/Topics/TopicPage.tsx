@@ -3,6 +3,7 @@ import {
   BookOpen, Calendar, CheckCircle2, FileText, FlaskConical, Handshake, Loader2, MessageSquareQuote, Plus, Shapes,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { AdminNote } from '../../components/blocks/AdminNote';
 import { BlockCard } from '../../components/blocks/BlockCard';
 import { Button } from '../../components/ui/button';
 import { Card } from '../../components/ui/card';
@@ -170,11 +171,15 @@ export default function TopicPage() {
 
   return (
     <div className="space-y-8 animate-in fade-in duration-500">
+      <AdminNote
+        hidden={topic.is_published ? undefined : 'This topic is not public.'}
+        label="Change this topic" to={`/admin?tab=topics&topic=${topic.slug}`}
+      />
       <PageHeader
         title={topic.name}
         description={topic.plain_summary}
         badgeText={topic.topic_type === 'condition' ? 'Condition' : 'Theme'}
-        action={
+        action={topic.is_published && (
           <Button
             variant="hero"
             className="gap-2 font-semibold cursor-pointer"
@@ -185,7 +190,7 @@ export default function TopicPage() {
             {follow.isPending ? <Loader2 className="animate-spin" /> : following ? <CheckCircle2 /> : <Plus />}
             {following ? 'Following' : 'Follow'}
           </Button>
-        }
+        )}
       />
 
       {topic.key_facts.length > 0 && (
